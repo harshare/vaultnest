@@ -6,5 +6,125 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `now`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `from`
+
 /// Version of `vault_core`, for the diagnostics screen.
 String coreVersion() => RustLib.instance.api.crateApiVaultCoreVersion();
+
+/// Opens the store under `root_dir` (the app's private storage). Call once
+/// at startup. Calling it again locks any open vault.
+Future<void> openStore({required String rootDir}) =>
+    RustLib.instance.api.crateApiVaultOpenStore(rootDir: rootDir);
+
+/// Number of vaults in this install. Not secret: the directories are
+/// visible on disk. The app uses it to choose between create and unlock.
+Future<int> vaultCount() => RustLib.instance.api.crateApiVaultVaultCount();
+
+/// Creates a vault with `passphrase` (UTF-8 bytes) and unlocks it. Returns
+/// the 24-word recovery phrase, to show to the user once; it is not stored.
+Future<List<String>> createVault({required List<int> passphrase}) =>
+    RustLib.instance.api.crateApiVaultCreateVault(passphrase: passphrase);
+
+/// Unlocks whichever vault `passphrase` (UTF-8 bytes) opens, locking any
+/// open vault first. A wrong passphrase gives [`VaultError::WrongPassphrase`].
+Future<void> unlock({required List<int> passphrase}) =>
+    RustLib.instance.api.crateApiVaultUnlock(passphrase: passphrase);
+
+/// Locks: the master key and all decrypted metadata are zeroized. Safe to
+/// call at any time. Runs on the calling thread, so it waits for any vault
+/// call in progress (for example an unlock) to finish first.
+void lock() => RustLib.instance.api.crateApiVaultLock();
+
+/// Whether a vault is unlocked. Waits for any vault call in progress.
+bool isUnlocked() => RustLib.instance.api.crateApiVaultIsUnlocked();
+
+/// Encrypts a photo into the unlocked vault. JPEG and PNG get an encrypted
+/// thumbnail. `name` is stored only inside the sealed record. `created_at`
+/// is Unix seconds; `None` means now. Returns the item id.
+Future<String> importPhoto(
+        {required String name,
+        PlatformInt64? createdAt,
+        required List<int> bytes}) =>
+    RustLib.instance.api.crateApiVaultImportPhoto(
+        name: name, createdAt: createdAt, bytes: bytes);
+
+/// Photos in the unlocked vault, newest first.
+Future<List<PhotoSummary>> listPhotos() =>
+    RustLib.instance.api.crateApiVaultListPhotos();
+
+/// The decrypted thumbnail (JPEG, at most 256 px), if the item has one.
+/// For display only; Dart keeps it in memory only.
+Future<Uint8List?> readThumbnail({required String itemId}) =>
+    RustLib.instance.api.crateApiVaultReadThumbnail(itemId: itemId);
+
+/// The decrypted content of an item, returned only after the whole file
+/// verifies. For display only; Dart keeps it in memory only.
+Future<Uint8List> readItem({required String itemId}) =>
+    RustLib.instance.api.crateApiVaultReadItem(itemId: itemId);
+
+/// A photo in the unlocked vault, as the grid needs it. No name or other
+/// metadata beyond what the grid shows.
+class PhotoSummary {
+  /// Opaque item id (32 hex characters, random). Not secret.
+  final String id;
+
+  /// When the photo was taken or imported, as Unix seconds.
+  final PlatformInt64 createdAt;
+
+  /// Whether the vault has a thumbnail for it.
+  final bool hasThumbnail;
+
+  const PhotoSummary({
+    required this.id,
+    required this.createdAt,
+    required this.hasThumbnail,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ createdAt.hashCode ^ hasThumbnail.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PhotoSummary &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          createdAt == other.createdAt &&
+          hasThumbnail == other.hasThumbnail;
+}
+
+/// Why a vault call failed. Carries no data, so it can never leak plaintext,
+/// keys or names into Dart logs or crash output.
+enum VaultError {
+  /// No vault opens with that passphrase.
+  wrongPassphrase,
+
+  /// The passphrase is empty.
+  emptyPassphrase,
+
+  /// Another vault here already opens with that passphrase.
+  passphraseInUse,
+
+  /// [`open_store`] has not been called.
+  notOpen,
+
+  /// The call needs an unlocked vault.
+  locked,
+
+  /// No item with that id in the unlocked vault.
+  notFound,
+
+  /// An argument was invalid (bad id, empty name).
+  invalidInput,
+
+  /// Stored data is corrupted, tampered with or from an unknown version.
+  corrupted,
+
+  /// Reading or writing the vault's files failed.
+  storage,
+
+  /// Any other failure.
+  internal,
+  ;
+}

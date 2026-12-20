@@ -48,6 +48,13 @@ jobs:
         with:
           channel: stable
           cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
+      # test/bridge_host_test.dart runs the vault checks against this host build.
+      - name: Build vault_bridge for the host
+        run: cargo build --release --manifest-path rust/Cargo.toml
       - name: flutter pub get
         run: flutter pub get
       - name: flutter analyze

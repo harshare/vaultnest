@@ -14,6 +14,7 @@ dependencies:
   flutter_rust_bridge: 2.13.0
   go_router: ^18.2.1
   material_ui: ^1.14.0
+  path_provider: ^2.1.7
   rust_lib_vault:
     path: rust_builder
 
