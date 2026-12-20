@@ -1,45 +1,125 @@
 # Threat model
 
-Status: draft v0.1. Review whenever a feature touches keys, storage, backup or sharing.
+Status: v0.2. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
 
-## What we protect
+The app is a private photo/video vault and document hub (scan, OCR, expiry reminders, redacted sharing) for Android and iOS. No accounts, no ads, no tracking. Content is encrypted on the device before it is stored, backed up or shared.
 
-| Asset | Why it matters |
-|---|---|
-| Photos and videos in the vault | The core private content |
-| Documents, scans and OCR text | Often contain IDs, addresses, medical or financial data |
-| Metadata: file names, dates, sizes, albums, tags, expiry dates, thumbnails | Can reveal as much as the content |
-| Key material: master key, item keys, passphrase | Unlocks everything above |
-| That a given item exists at all | Counting or sizing items can leak information |
+## Assets
 
-## Who we defend against
-
-| Adversary | Capability | In scope? |
+| Asset | Includes | Why it matters |
 |---|---|---|
-| Thief or finder of a **locked** device | Physical access, can image storage | Yes: all content and metadata unreadable without the vault secret |
-| Cloud backup provider (Google, Apple, other) | Reads every backed-up byte | Yes: backups hold ciphertext only |
-| Other apps on the device | Shared storage, media scanner, clipboard, screenshots | Yes: nothing in shared storage, no clipboard of secrets, `FLAG_SECURE` / iOS snapshot blur |
-| Network observer | Sees all traffic | Yes: the app makes no network calls with user data; no analytics or ad SDKs |
-| Recipient of a shared (redacted) document | Gets the exported file | Yes: redaction must remove the underlying data, not just draw over it; export strips EXIF and metadata |
-| Supply chain (malicious dependency) | Code runs in our process | Partly: minimal dependencies, pinned lockfiles, audited crypto only, dependency review in CI |
-| Someone holding an **unlocked** device with the vault open | Full UI access | Limited: auto-lock on background and timeout |
-| Rooted or jailbroken device, malware with OS privileges | Reads process memory | Out of scope (best effort: zeroize secrets, short key lifetime) |
-| Coercion to unlock | Forces the user | Out of scope for v1 (decoy vault is a possible later feature) |
+| Media | Photos, videos, thumbnails, previews | The core private content |
+| Documents | Scans, PDFs, OCR text, expiry dates | IDs, medical, financial and legal data |
+| Metadata | Names, albums, tags, dates, sizes, item count, reminders | Can reveal as much as the content |
+| Keys | Vault secret, master key, item keys, backup key, share-link keys | Unlock everything above |
 
-## Main risks and mitigations
+## Assumptions
 
-1. **Plaintext leaking to disk.** Decrypt only into memory. No plaintext temp files, thumbnails or caches; any cache is encrypted. Camera capture and scanning write straight into the encrypted store.
-2. **Leaks through logs and crash reports.** Never log plaintext, keys or file names. No third-party crash reporter. Errors carry no user data.
-3. **Metadata leaks.** File names, albums, tags, dates and expiry reminders are encrypted. On-disk names are random ids. Notification text for expiry reminders stays generic (for example "A document needs attention").
-4. **Weak passphrase.** Passphrase goes through a memory-hard KDF (planned: Argon2id). Optionally bound to a hardware-backed key (Android Keystore / StrongBox, iOS Secure Enclave), so offline guessing needs the device.
-5. **Implementation bugs in crypto.** Only audited libraries, no home-made primitives, every crypto change has unit tests and an entry in `architecture.md`.
-6. **Tampering and swapping ciphertexts.** AEAD with associated data that binds each blob to its item id and format version.
-7. **Redaction that does not redact.** Redacted exports are re-rendered (rasterised) so hidden text and layers are gone; OCR text layer is not exported for redacted regions.
-8. **Data left after delete.** Delete removes ciphertext and its wrapped key; deleting the item key makes any remaining copies (backups, flash wear levelling) unreadable.
+- The OS, its sandbox and the hardware keystore (Android Keystore/StrongBox, iOS Secure Enclave) work as documented.
+- The audited crypto libraries we use are correct.
+- The user's vault secret is not the device PIN and has not been told to the adversary.
+- The source is public. Every adversary knows exactly how the app works, including that decoy vaults exist.
 
-## Open questions
+## Adversaries
 
-- Argon2id parameters per device class, and whether the RustCrypto `argon2` crate meets the "audited only" rule or we need another implementation.
-- Backup design: OS backup of the encrypted store vs. user-exported encrypted archive. How key recovery works without accounts.
-- Whether OCR runs fully on-device on both platforms (it must; no cloud OCR).
-- Biometric unlock: which keys it may release, and fallback rules.
+### 1. Someone who picks up an unlocked phone
+
+- **Defend:** a locked vault. With the vault locked, they see the app and nothing inside it.
+- **Don't defend:** a vault that is open on screen when the phone is taken. They see whatever is open until auto-lock fires.
+- **How:** separate vault secret. Lock immediately on backgrounding and after a short idle timeout. Keys are zeroized on lock. App-switcher snapshots are hidden (`FLAG_SECURE`, iOS snapshot blur). Notifications are generic ("A document needs attention").
+
+### 2. A partner or family member who knows the device PIN
+
+- **Defend:** vault contents, even with full device access, as long as they don't know the vault secret.
+- **Don't defend:**
+  - The fact that the app is installed, or deletion of the app and its data (availability).
+  - Stalkerware they install, or an observed or guessed vault secret.
+  - Biometric unlock with their own enrolled fingerprint or face.
+- **How:** the vault secret is never the device PIN and the app refuses to reuse it where it can tell. Biometric unlock is opt-in, warns about shared enrolments, and its key is invalidated when a new biometric is enrolled. Failed attempts are shown to the user on the next unlock.
+
+### 3. A thief with a locked phone
+
+- **Defend:** all content and metadata, beyond the OS file-based encryption.
+- **Don't defend:** getting the device or its data back. That needs a backup.
+- **How:** two layers: OS encryption plus our encryption. The vault key is derived with a memory-hard KDF and, where available, bound to a hardware-backed key, so guessing must happen on the device at hardware-limited speed.
+
+### 4. Someone with forensic tools
+
+Full filesystem extraction, possibly of a phone unlocked at OS level.
+
+- **Defend:** content and metadata of a locked vault. No plaintext, names or thumbnails on disk.
+- **Don't defend:**
+  - That the app is installed, how large the store is, and when it was modified.
+  - Keys in RAM if the vault was open when the phone was seized.
+  - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed.
+  - The existence of a decoy or hidden vault (see 5).
+- **How:** encrypt before write; random ids on disk; no plaintext temp files or caches; zeroize keys; Argon2id with documented parameters.
+
+### 5. A coercer forcing an unlock
+
+- **Defend:** casual coercion only, such as an abusive partner or a quick check at a border. A decoy vault opens with a second secret and shows content the user chose.
+- **Don't defend:**
+  - Anyone who knows the feature exists, which anyone can learn from the public source.
+  - Forensic analysis. Storage size, write patterns and app state can show that more data exists than the decoy explains.
+  - Repeated or physical coercion. We do not claim deniability.
+- **How:** the decoy has its own keys and looks the same in the UI. A quick lock gesture closes the vault. The app and its docs never call decoys undetectable.
+
+### 6. A compromised backup account (Google or iCloud)
+
+- **Defend:** content and metadata in backups. The attacker gets ciphertext only.
+- **Don't defend:**
+  - Deleting backups.
+  - Backup size and timing.
+  - Restoring an older backup to roll back the vault; we detect this but cannot prevent it.
+- **How:** backups contain only the encrypted store. The backup key comes from the vault secret or a recovery key the user writes down, and is never stored in the backup. A versioned, authenticated manifest lets the app detect rollback and swapped files.
+
+### 7. A malicious server for share links
+
+The share service is the only server we run, and it has no accounts.
+
+- **Defend:** the contents of shared items. The server stores ciphertext only.
+- **Don't defend:**
+  - IP addresses, sizes and timing of uploads and downloads.
+  - Ignoring expiry or deletion.
+  - Anyone who gets the full link.
+  - **A web viewer served by that same server:** it could be changed to steal the key from the link.
+- **How:**
+  - Encryption happens on the device, with a fresh key per share. The key sits in the URL fragment (`#…`), which browsers do not send to the server.
+  - Expiry is also enforced in the encrypted payload, so honest clients refuse expired shares.
+  - An optional passphrase on the link.
+  - Opening shares in the app is preferred. Any web viewer is static, versioned, hosted separately from the upload API and pinned with Subresource Integrity, and the doc states its residual risk.
+  - Redaction re-renders the page so hidden text, layers, EXIF and the OCR layer are removed, not just covered.
+
+## Out of scope
+
+- Rooted or jailbroken devices.
+- Malware with OS privileges or accessibility-service abuse.
+- Attacks on the secure element hardware.
+- A compromised OS or update channel.
+- Side channels such as power or EM.
+- A user who willingly hands over the vault secret.
+- Legal compulsion beyond what a decoy offers.
+
+For these we make a best effort only: short key lifetime and zeroization.
+
+Also in scope, though not listed above:
+- **Other apps on the device:** nothing goes in shared storage, and secrets never go on the clipboard.
+- **Network observers:** the only traffic is share-link ciphertext.
+- **Supply chain:** pinned lockfiles, minimal dependencies and audited crypto.
+
+## Security requirements
+
+Every later change must meet these. A change that cannot meet one must say so and update this document first.
+
+1. **R1 Encrypt before write.** No plaintext on disk, including temp files, thumbnails, caches, camera or scan output and OCR text.
+2. **R2 Metadata encrypted.** Names, albums, tags, dates, sizes where possible, and reminders. Use random ids on disk and generic notification text.
+3. **R3 Separate vault secret.** Use a memory-hard KDF (Argon2id) plus a hardware-backed key where available, with parameters in `architecture.md`.
+4. **R4 Biometrics opt-in.** Release keys only through the keystore with user authentication. Invalidate on new enrolment. Never make biometrics the only factor.
+5. **R5 Lock on background and idle.** Zeroize keys on lock. Use `FLAG_SECURE` or snapshot blur, no secrets on the clipboard, and no keyboard learning on secret fields.
+6. **R6 Decoy vaults.** Use separate keys and the same UI. Make no claims of undetectability in the app, store listing or docs.
+7. **R7 Backups are ciphertext only.** The backup key is never in the backup. An authenticated, versioned manifest detects rollback.
+8. **R8 Share links.** Encrypt on the client with a per-share key in the URL fragment. The server holds ciphertext only and keeps no user accounts and minimal logs with short retention. Expiry goes inside the payload. Offer an optional link passphrase. Any web viewer is static and pinned with SRI.
+9. **R9 Real redaction.** Redacted exports are re-rendered and stripped of EXIF, hidden layers and OCR text.
+10. **R10 No leaks.** Never log plaintext, keys or file names. No analytics, crash-reporting or ad SDKs. No network access except the share service.
+11. **R11 Audited crypto only.** Never write our own primitives. Every crypto change needs unit tests and a change-log entry in `architecture.md`.
+12. **R12 Honest UI.** Lock state is always visible. Show failed unlock attempts. Never imply protections from this out-of-scope list.
