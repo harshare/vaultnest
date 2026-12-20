@@ -48,15 +48,19 @@ cd app
 flutter pub get
 flutter analyze --fatal-infos
 flutter test
-dart format --set-exit-if-changed lib test
-flutter_rust_bridge_codegen generate   # after changing app/rust/src/api
+dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features test integration_test
+flutter_rust_bridge_codegen generate   # after changing app/rust/src/api; commit the output
+flutter test integration_test          # on a device/emulator: checks Dart -> Rust
 flutter run                            # Android device or emulator
 ```
 
+One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, and `cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked`.
+
 ## Conventions
 
-- Rust: `cargo clippy -D warnings` must pass; errors use `thiserror` enums (see `core/src/error.rs`); no `unsafe` (`forbid`); public items documented; no `unwrap`/`expect` outside tests.
-- Flutter: state with `riverpod`, navigation with `go_router`, lints from `very_good_analysis`. Package imports only (`package:vault/...`). Features live under `lib/src/features/<name>/`.
+- Rust: `cargo clippy -D warnings` must pass; errors use `thiserror` enums (see `core/src/error.rs`); public items documented; no `unwrap`/`expect` outside tests. `unsafe` is forbidden in `vault_core`; in `vault_bridge` it is denied everywhere except the generated `frb_generated` module.
+- Flutter: state with `riverpod`, navigation with `go_router`, lints from `very_good_analysis`. Import widgets from `package:material_ui/material_ui.dart` (`package:flutter/material.dart` is deprecated). Package imports only (`package:vault/...`). Features live under `lib/src/features/<name>/`.
+- Generated code (`app/lib/src/rust/`, `app/rust/src/frb_generated.rs`) and the vendored `app/rust_builder/` are not edited by hand.
 - `flutter_rust_bridge` versions in `app/pubspec.yaml` and `app/rust/Cargo.toml` must match exactly.
 
 ## Rule for crypto changes

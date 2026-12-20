@@ -5,6 +5,10 @@ analyzer:
     - lib/src/rust/**
     - "**/*.g.dart"
     - "**/*.freezed.dart"
+    - build/**
+    - android/**
+    - ios/**
+    - rust_builder/**
 
 linter:
   rules:

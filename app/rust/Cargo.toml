@@ -10,9 +10,10 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 # Must match the flutter_rust_bridge version in app/pubspec.yaml exactly.
-flutter_rust_bridge = "=2.11.1"
+flutter_rust_bridge = "=2.13.0"
 vault_core = { path = "../../core" }
 
 [lints.rust]
-unsafe_code = "forbid"
+# deny (not forbid) so the generated FFI module alone can opt in; vault_core stays forbid.
+unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

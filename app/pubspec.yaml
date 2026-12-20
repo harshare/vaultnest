@@ -9,15 +9,20 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_riverpod: ^3.5.0
   # Must match the flutter_rust_bridge version in rust/Cargo.toml exactly.
-  flutter_rust_bridge: 2.11.1
-  flutter_riverpod: ^2.6.1
-  go_router: ^14.6.2
+  flutter_rust_bridge: 2.13.0
+  go_router: ^18.2.1
+  material_ui: ^1.14.0
+  rust_lib_vault:
+    path: rust_builder
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  very_good_analysis: ^6.0.0
+  integration_test:
+    sdk: flutter
+  very_good_analysis: ^11.1.0
 
 flutter:
   uses-material-design: true

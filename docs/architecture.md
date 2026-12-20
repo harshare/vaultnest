@@ -23,13 +23,13 @@ Rules for the boundary:
 
 ## flutter_rust_bridge setup
 
-Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_bridge` versions must match exactly (currently 2.11.1).
+Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_bridge` versions must match exactly (currently 2.13.0).
 
-Still to do once the toolchains are installed:
-
-1. `cd app && flutter create --platforms=android,ios .` to add platform folders.
-2. `flutter_rust_bridge_codegen generate` to create `app/lib/src/rust/` and `app/rust/src/frb_generated.rs`; commit the output.
-3. Add the cargokit build glue (`flutter_rust_bridge_codegen integrate` produces a `rust_builder/` package) so `flutter build` compiles `vault_bridge` for each target.
+- `app/rust/src/api/` is the API that Dart sees. After changing it, run `flutter_rust_bridge_codegen generate` in `app/` and commit the regenerated `app/lib/src/rust/` and `app/rust/src/frb_generated.rs`. Never edit them by hand.
+- `app/rust_builder/` is the cargokit FFI plugin (package `rust_lib_vault`), taken from `flutter_rust_bridge_codegen integrate` and trimmed to Android and iOS. It compiles `vault_bridge` during `flutter build`/`flutter run`, and its library name is `vault_bridge`.
+- `vault_core` forbids `unsafe`. `vault_bridge` denies it, and only the generated `frb_generated` module is allowed to use it (FFI glue).
+- `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/bridge_test.dart` checks that the Dart → Rust call works on a device or emulator.
+- Android application id is the placeholder `com.example.vault`; change it before any release.
 
 ## Key hierarchy (planned)
 
