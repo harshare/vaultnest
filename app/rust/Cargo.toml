@@ -1,0 +1,18 @@
+[package]
+name = "vault_bridge"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "flutter_rust_bridge glue between the Flutter app and vault_core. No crypto logic here."
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+# Must match the flutter_rust_bridge version in app/pubspec.yaml exactly.
+flutter_rust_bridge = "=2.11.1"
+vault_core = { path = "../../core" }
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

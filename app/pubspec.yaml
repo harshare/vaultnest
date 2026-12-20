@@ -1,0 +1,23 @@
+name: vault
+description: Privacy-first encrypted photo/video vault and document hub.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Must match the flutter_rust_bridge version in rust/Cargo.toml exactly.
+  flutter_rust_bridge: 2.11.1
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.6.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  very_good_analysis: ^6.0.0
+
+flutter:
+  uses-material-design: true

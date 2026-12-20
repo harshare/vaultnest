@@ -1,0 +1,68 @@
+# CLAUDE.md
+
+## Product
+
+A privacy-first encrypted vault for Android and iOS: a private photo/video vault plus a document hub (scan, OCR, expiry reminders, redacted sharing).
+No accounts, no ads, no third-party tracking SDKs. All content is encrypted on device before it is stored or backed up.
+
+## Repo layout
+
+- `/core`: Rust crate `vault_core`. All crypto and encrypted storage. No UI, no platform code.
+- `/app`: Flutter app (Android first, iOS later). `/app/rust` is the `vault_bridge` crate that exposes `/core` to Dart through flutter_rust_bridge.
+- `/docs`: `threat-model.md`, `architecture.md`.
+
+## Security rules (non-negotiable)
+
+- Never log plaintext, keys or file names. Not in `print`/`debugPrint`/`log`, not in `println!`/`dbg!`/tracing, not in error messages, not in tests' failure output.
+- No analytics, crash-reporting, ad or tracking SDKs. Do not add any dependency that phones home.
+- Only audited crypto libraries. Never write our own crypto primitives; compose audited ones in `/core` only.
+- All metadata is encrypted: file names, albums, tags, dates, OCR text, expiry dates, thumbnails. On-disk names are random ids.
+- Zeroize secrets after use (`zeroize`, `Zeroizing<_>`, `ZeroizeOnDrop`). Secret types must redact `Debug`.
+- Key material never crosses into Dart; Dart holds opaque handles only.
+- No plaintext temp files or caches.
+
+## Commands
+
+### /core (Rust)
+
+```bash
+cd core
+cargo build
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+```
+
+### /app/rust (bridge crate)
+
+```bash
+cd app/rust
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+### /app (Flutter)
+
+```bash
+cd app
+flutter pub get
+flutter analyze --fatal-infos
+flutter test
+dart format --set-exit-if-changed lib test
+flutter_rust_bridge_codegen generate   # after changing app/rust/src/api
+flutter run                            # Android device or emulator
+```
+
+## Conventions
+
+- Rust: `cargo clippy -D warnings` must pass; errors use `thiserror` enums (see `core/src/error.rs`); no `unsafe` (`forbid`); public items documented; no `unwrap`/`expect` outside tests.
+- Flutter: state with `riverpod`, navigation with `go_router`, lints from `very_good_analysis`. Package imports only (`package:vault/...`). Features live under `lib/src/features/<name>/`.
+- `flutter_rust_bridge` versions in `app/pubspec.yaml` and `app/rust/Cargo.toml` must match exactly.
+
+## Rule for crypto changes
+
+Every change that touches crypto (algorithms, formats, key handling, KDF parameters, storage encryption) must:
+
+1. Include unit tests in `/core` (round trip plus failure cases: wrong key, tampering, truncation, wrong associated data).
+2. Add an entry to the crypto change log in `docs/architecture.md`, and update the format/primitive sections if they changed.
+3. Revisit `docs/threat-model.md` if it changes what is protected or from whom.

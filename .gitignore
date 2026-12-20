@@ -1,0 +1,27 @@
+# Rust
+target/
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+app/android/local.properties
+app/ios/Flutter/Generated.xcconfig
+app/ios/Pods/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Secrets: never commit signing keys or env files
+*.jks
+*.keystore
+key.properties
+.env
+.env.*
