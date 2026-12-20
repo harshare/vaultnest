@@ -21,6 +21,7 @@ pub mod file;
 pub mod kdf;
 pub mod keys;
 pub mod recovery;
+pub mod store;
 pub mod vault;
 
 pub use error::{CoreError, Result};
@@ -28,6 +29,7 @@ pub use file::{decrypt_bytes, decrypt_file, encrypt_bytes, encrypt_file};
 pub use kdf::KdfParams;
 pub use keys::{FileKey, MasterKey, PlatformKey};
 pub use recovery::RecoveryPhrase;
+pub use store::{CreatedVault, VaultStore};
 pub use vault::{NewVault, VaultHeader};
 
 /// Version of this crate, exposed for diagnostics.

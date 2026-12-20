@@ -117,11 +117,75 @@ What each protection relies on:
 
 **Deviation from the original spec:** the brief asked for the chunk index and final flag in the AAD. STREAM puts them in the nonce instead. They're authenticated either way, and this is the analysed construction also used by `age` and Tink, so we don't invent our own.
 
-## Encrypted storage (planned)
+## Vault storage (`vault_core::store`)
 
-- Each item is stored under a random id, which is passed as the file id above. There are no plaintext names, extensions or dates on disk.
-- Metadata (name, album, tags, dates, OCR text, expiry date) is a separate sealed record per item, with an encrypted index for search and reminders.
-- Large media uses the chunked file format, so video can stream without decrypting the whole file.
+### Why an encrypted record store, not SQLCipher
+
+**Decision:** metadata is stored as one sealed record per item or album, using the same AEAD as everything else, and indexed in memory while the vault is unlocked.
+
+- **One crypto stack:** records use our own AEAD and key types. SQLCipher would add a second stack (AES-CBC, HMAC, PBKDF2, written in C) to review.
+- **No C code:** SQLCipher would need C and OpenSSL cross-compiled for every Android ABI and iOS target. The record store keeps `/core` pure Rust with `unsafe` forbidden.
+- **Fewer leaks to manage:** SQLCipher's temp files, journal and page cache need careful settings not to leak. The record store writes nothing besides the sealed records.
+- **Cost:** no SQL, and unlock decrypts every record, which takes milliseconds for thousands of items. Past roughly 100k items we would revisit this.
+
+### On-disk layout
+
+```
+<root>/vaults/<vault id>/header            VaultHeader v1 (key slots)
+<root>/vaults/<vault id>/records/<id>      seal(MK, JSON record, AAD = "vaultnest/v1/record" ‖ vault id ‖ record id)
+<root>/vaults/<vault id>/blobs/<blob id>   encrypted file format v1, file id = vault id ‖ blob id
+```
+
+- All ids are 128-bit random values, written as 32 hex characters.
+- There are no names, extensions or dates on disk. Every file's modification time is set to 2000-01-01 (best effort).
+- Each record is bound to its own file name and vault, so swapping records between items or vaults makes them fail to decrypt.
+- Blobs are bound to their vault and blob id, so they can't be swapped either.
+- A record is JSON `{"v":1,"record":{"kind":"item"|"album",…}}`. An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id, document fields (type, expiry date, masked number) and OCR text.
+- Writes are atomic (temp file, fsync, rename).
+- **Crash cleanup at unlock:** leftover `.tmp` files are deleted. Blobs no record refers to are deleted too, but only if every record decrypted, so a corrupted record never causes data loss.
+- **Records that fail to decrypt** are skipped and counted (`skipped_records()`), not deleted.
+
+### Multiple vaults and the decoy
+
+- Each vault is an independent directory with its own master key.
+- `unlock(passphrase)` runs the KDF against **every** vault, with no early exit, and opens the one that matches. Real and decoy vaults share one unlock screen, and unlock time doesn't depend on which one opened.
+- `create_vault` refuses a passphrase that already opens another vault.
+- **Not hidden:** the number of vault directories and their sizes are visible on disk. A decoy resists casual coercion only, as the threat model says.
+
+### Search
+
+- At unlock, the decrypted records feed an in-memory inverted index of names, OCR text and document types.
+- Tokens are runs of letters or digits, lower-cased. A query matches when every query word is a prefix of some token.
+- No file content is decrypted to search, and the index is never written to disk.
+- **No searchable encryption on disk:** we deliberately avoid on-disk schemes such as blind indexes, which leak query and access patterns.
+
+### Thumbnails
+
+- Made at import and stored as their own encrypted blob.
+- `/core` decodes JPEG and PNG itself.
+- HEIC, video and PDF previews come from the app. `/core` re-encodes every thumbnail, including the app's, to a JPEG of at most 256 px, which strips EXIF and GPS data.
+- The decoder is limited to 16k × 16k pixels and 512 MiB, against decompression bombs.
+- Pixel buffers are zeroized afterwards.
+
+### Lock and memory
+
+- `lock()` drops the session. That zeroizes the master key, every `ItemMeta` and `Album` (`ZeroizeOnDrop`), and the search index's tokens.
+- There are no other caches.
+- **Best effort only:** allocator copies left by `HashMap`/`BTreeMap` resizing, and serde's temporary buffers, can't be guaranteed wiped.
+
+### Delete
+
+- The record is deleted first, then the content and thumbnail blobs.
+- Each file is overwritten with random bytes, fsynced, then removed.
+- On flash storage with wear levelling, old blocks may survive. They are still ciphertext under keys that need the vault secret.
+
+### Known leaks
+
+- Blob sizes reveal approximate file sizes; no padding yet.
+- The number of items is visible.
+- Directory modification times change.
+
+All of these are within what the threat model already concedes to forensic tools.
 
 ## Sealed format v1 (`vault_core::aead`)
 
@@ -142,3 +206,4 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 |---|---|---|
 | 2026-12-20 | Added `aead` module: XChaCha20-Poly1305 seal/open, sealed format v1, `SecretKey` with zeroize-on-drop | `core/src/aead.rs` tests: round trip, empty input, layout, nonce uniqueness, wrong key, wrong AAD, tampered ciphertext and nonce, unknown version, truncation, Debug redaction |
 | 2026-12-20 | Key hierarchy: `MasterKey`, passphrase slot (Argon2id 64 MiB/3/1, per-vault salt), 24-word recovery slot, platform-key slot, key check, vault header v1; per-file keys and chunked STREAM file format v1 (64 KiB chunks); new error variants | `core/src/{keys,kdf,recovery,vault}.rs` and `core/src/file/tests.rs`: round trips (passphrase incl. real mobile params, recovery, platform), wrong passphrase/phrase/platform key/master key/file id, tampered header and chunks, truncation at every chunk boundary and mid-chunk, reordered and duplicated chunks, chunks moved between files, slot swapping, header parsing; proptest: round trip, any bit flip, any truncation, swapping any two chunks, vault unlock |
+| 2026-12-20 | Vault storage: multiple vaults per install (decoy), unlock tries every vault with no early exit, sealed per-item/album records (AAD binds vault id and record id), blobs bound to vault id and blob id, in-memory search index, encrypted thumbnails, atomic writes, best-effort secure delete, orphan cleanup | `core/src/store/tests.rs` (plus `search`, `thumbnail`, `fsutil` unit tests): every API while locked and unlocked, lock/unlock cycles, search after re-unlock, no plaintext/names/dates on disk, swapped records skipped, blobs not movable between vaults, decoy isolation |

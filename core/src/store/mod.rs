@@ -1,0 +1,670 @@
+//! Vault storage: several independent vaults in one install, each a
+//! directory of opaque, randomly named ciphertext files.
+//!
+//! ```text
+//! <root>/vaults/<vault id>/header            key slots (VaultHeader v1)
+//! <root>/vaults/<vault id>/records/<id>      one sealed metadata record per item or album
+//! <root>/vaults/<vault id>/blobs/<blob id>   content and thumbnails, chunked file format v1
+//! ```
+//!
+//! No names, extensions or dates appear on disk; every file's modification
+//! time is set to a fixed value. All vaults look alike, and
+//! [`VaultStore::unlock`] tries the passphrase against every vault without
+//! stopping early, so a decoy vault and a real vault share one unlock
+//! screen and unlock time does not reveal which one opened.
+//!
+//! While a vault is unlocked, its master key, metadata and search index
+//! are held in memory; [`VaultStore::lock`] drops and zeroizes all of them.
+
+mod fsutil;
+pub mod model;
+mod search;
+mod thumbnail;
+
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{BufReader, BufWriter, Cursor, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use zeroize::Zeroizing;
+
+use crate::aead;
+use crate::error::{CoreError, Result};
+use crate::file::{decrypt_bytes, decrypt_file, encrypt_file};
+use crate::kdf::KdfParams;
+use crate::keys::{MasterKey, PlatformKey};
+use crate::recovery::RecoveryPhrase;
+use crate::vault::VaultHeader;
+
+pub use model::{
+    mask_number, Album, AlbumId, BlobId, DocumentFields, ImportRequest, ItemId, ItemMeta, ItemType,
+    ListFilter, VaultId,
+};
+pub use thumbnail::THUMBNAIL_MAX_SIDE;
+
+use model::{Record, RecordFile, RECORD_VERSION};
+use search::SearchIndex;
+
+const VAULTS_DIR: &str = "vaults";
+const HEADER_FILE: &str = "header";
+const RECORDS_DIR: &str = "records";
+const BLOBS_DIR: &str = "blobs";
+const LABEL_RECORD: &[u8] = b"vaultnest/v1/record";
+/// Photos up to this size are held in memory at import to make a thumbnail.
+/// Larger ones are streamed and get no generated thumbnail.
+const MAX_PHOTO_IN_MEMORY: u64 = 64 * 1024 * 1024;
+
+/// Result of [`VaultStore::create_vault`].
+#[derive(Debug)]
+pub struct CreatedVault {
+    /// The new vault's id.
+    pub vault_id: VaultId,
+    /// Show to the user once; it is not stored.
+    pub recovery_phrase: RecoveryPhrase,
+}
+
+/// Entry point to all vaults under one root directory (the app's private
+/// storage). At most one vault is unlocked at a time.
+pub struct VaultStore {
+    root: PathBuf,
+    session: Option<Session>,
+}
+
+impl core::fmt::Debug for VaultStore {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("VaultStore")
+            .field("unlocked", &self.session.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+/// State of the unlocked vault. Dropping it zeroizes the master key, every
+/// metadata record and the search index.
+struct Session {
+    vault_id: VaultId,
+    dir: PathBuf,
+    header: VaultHeader,
+    master_key: MasterKey,
+    items: HashMap<ItemId, ItemMeta>,
+    albums: HashMap<AlbumId, Album>,
+    index: SearchIndex,
+    skipped_records: usize,
+}
+
+impl VaultStore {
+    /// Opens (creating if needed) the store under `root`. No vault is
+    /// unlocked.
+    pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
+        let root = root.into();
+        fs::create_dir_all(root.join(VAULTS_DIR))?;
+        Ok(Self {
+            root,
+            session: None,
+        })
+    }
+
+    /// Creates a new, locked vault. Fails with
+    /// [`CoreError::PassphraseInUse`] if the passphrase already opens
+    /// another vault here, since one of the two would become unreachable.
+    pub fn create_vault(&mut self, passphrase: &[u8], params: KdfParams) -> Result<CreatedVault> {
+        if passphrase.is_empty() {
+            return Err(CoreError::EmptyPassphrase);
+        }
+        params.validate()?;
+        for (_, header) in self.vault_headers()? {
+            if header.unlock_with_passphrase(passphrase).is_ok() {
+                return Err(CoreError::PassphraseInUse);
+            }
+        }
+
+        let created = VaultHeader::create(passphrase, params)?;
+        let vault_id = VaultId::random();
+        let dir = self.vault_dir(vault_id);
+        fs::create_dir(&dir)?;
+        fs::create_dir(dir.join(RECORDS_DIR))?;
+        fs::create_dir(dir.join(BLOBS_DIR))?;
+        fsutil::write_atomic(&dir.join(HEADER_FILE), &created.header.to_bytes())?;
+        Ok(CreatedVault {
+            vault_id,
+            recovery_phrase: created.recovery_phrase,
+        })
+    }
+
+    /// Number of vaults in this install. Not secret: the directories are
+    /// visible on disk.
+    pub fn vault_count(&self) -> Result<usize> {
+        Ok(self.vault_headers()?.len())
+    }
+
+    /// Unlocks whichever vault `passphrase` opens, locking any open vault
+    /// first. Every vault is tried, with no early exit. Fails with
+    /// [`CoreError::Decrypt`] if none matches.
+    pub fn unlock(&mut self, passphrase: &[u8]) -> Result<VaultId> {
+        if passphrase.is_empty() {
+            return Err(CoreError::EmptyPassphrase);
+        }
+        self.unlock_by(|h| h.unlock_with_passphrase(passphrase))
+    }
+
+    /// Unlocks with a recovery phrase.
+    pub fn unlock_with_recovery_phrase(&mut self, phrase: &RecoveryPhrase) -> Result<VaultId> {
+        self.unlock_by(|h| h.unlock_with_recovery_phrase(phrase))
+    }
+
+    /// Unlocks with a platform key from the app (after biometrics).
+    pub fn unlock_with_platform_key(&mut self, key: &PlatformKey) -> Result<VaultId> {
+        self.unlock_by(|h| h.unlock_with_platform_key(key))
+    }
+
+    /// Locks: drops and zeroizes the master key, all metadata and the
+    /// search index. Safe to call when already locked.
+    pub fn lock(&mut self) {
+        self.session = None;
+    }
+
+    /// Whether a vault is unlocked.
+    pub fn is_unlocked(&self) -> bool {
+        self.session.is_some()
+    }
+
+    /// The unlocked vault's id.
+    pub fn current_vault(&self) -> Option<VaultId> {
+        self.session.as_ref().map(|s| s.vault_id)
+    }
+
+    /// Number of records that failed to decrypt at unlock (corrupted or
+    /// tampered). They are left on disk untouched.
+    pub fn skipped_records(&self) -> Result<usize> {
+        Ok(self.session()?.skipped_records)
+    }
+
+    /// Enrols a platform key for the unlocked vault.
+    pub fn enroll_platform_key(&mut self, key: &PlatformKey) -> Result<()> {
+        let s = self.session_mut()?;
+        let mut header = s.header.clone();
+        header.set_platform_key(&s.master_key, key)?;
+        fsutil::write_atomic(&s.dir.join(HEADER_FILE), &header.to_bytes())?;
+        s.header = header;
+        Ok(())
+    }
+
+    /// Removes the platform key slot of the unlocked vault.
+    pub fn remove_platform_key(&mut self) -> Result<()> {
+        let s = self.session_mut()?;
+        let mut header = s.header.clone();
+        header.remove_platform_key();
+        fsutil::write_atomic(&s.dir.join(HEADER_FILE), &header.to_bytes())?;
+        s.header = header;
+        Ok(())
+    }
+
+    /// Encrypts `input` into the vault as a new item and returns its id.
+    /// Makes an encrypted thumbnail when possible (see [`ImportRequest`]).
+    pub fn import<R: Read>(&mut self, input: R, mut request: ImportRequest) -> Result<ItemId> {
+        self.session_mut()?.import(input, &mut request)
+    }
+
+    /// Streams an item's plaintext to `output`. On error, discard what was
+    /// written (see [`decrypt_file`]).
+    pub fn read_stream<W: Write>(&self, id: ItemId, output: W) -> Result<u64> {
+        let s = self.session()?;
+        let meta = s.items.get(&id).ok_or(CoreError::NotFound)?;
+        let file = File::open(s.blob_path(meta.content_blob))?;
+        decrypt_file(
+            &s.master_key,
+            &s.blob_file_id(meta.content_blob),
+            BufReader::new(file),
+            output,
+        )
+    }
+
+    /// The decrypted thumbnail (JPEG), if the item has one.
+    pub fn read_thumbnail(&self, id: ItemId) -> Result<Option<Zeroizing<Vec<u8>>>> {
+        let s = self.session()?;
+        let meta = s.items.get(&id).ok_or(CoreError::NotFound)?;
+        match meta.thumbnail_blob {
+            None => Ok(None),
+            Some(blob) => {
+                let sealed = fs::read(s.blob_path(blob))?;
+                decrypt_bytes(&s.master_key, &s.blob_file_id(blob), &sealed).map(Some)
+            }
+        }
+    }
+
+    /// One item's metadata.
+    pub fn get(&self, id: ItemId) -> Result<ItemMeta> {
+        self.session()?
+            .items
+            .get(&id)
+            .cloned()
+            .ok_or(CoreError::NotFound)
+    }
+
+    /// Items matching `filter`, newest first.
+    pub fn list(&self, filter: ListFilter) -> Result<Vec<ItemMeta>> {
+        let s = self.session()?;
+        let items = s.items.values().filter(|m| {
+            filter.album.is_none_or(|a| m.album == Some(a))
+                && filter.item_type.is_none_or(|t| m.item_type == t)
+        });
+        Ok(sorted(items))
+    }
+
+    /// Items whose name, OCR text or document type match every word of
+    /// `query` by prefix, newest first. Uses the in-memory index only; no
+    /// file content is decrypted.
+    pub fn search(&self, query: &str) -> Result<Vec<ItemMeta>> {
+        let s = self.session()?;
+        let ids = s.index.search(query);
+        Ok(sorted(ids.iter().filter_map(|id| s.items.get(id))))
+    }
+
+    /// Deletes an item: its record, content and thumbnail are overwritten
+    /// with random bytes where the platform allows, then removed.
+    pub fn delete(&mut self, id: ItemId) -> Result<()> {
+        let s = self.session_mut()?;
+        let meta = s.items.get(&id).cloned().ok_or(CoreError::NotFound)?;
+        // Record first: if we crash after this, the blobs are orphans and
+        // are removed at the next unlock.
+        fsutil::secure_delete(&s.record_path(id.as_bytes()))?;
+        s.items.remove(&id);
+        s.index.remove(&meta);
+        fsutil::secure_delete(&s.blob_path(meta.content_blob))?;
+        if let Some(thumb) = meta.thumbnail_blob {
+            fsutil::secure_delete(&s.blob_path(thumb))?;
+        }
+        Ok(())
+    }
+
+    /// Moves an item into an album, or out of any album with `None`.
+    pub fn set_item_album(&mut self, id: ItemId, album: Option<AlbumId>) -> Result<()> {
+        let s = self.session_mut()?;
+        if let Some(a) = album {
+            if !s.albums.contains_key(&a) {
+                return Err(CoreError::NotFound);
+            }
+        }
+        let mut meta = s.items.get(&id).cloned().ok_or(CoreError::NotFound)?;
+        meta.album = album;
+        s.save_item(meta)
+    }
+
+    /// Creates an album.
+    pub fn create_album(&mut self, name: &str) -> Result<AlbumId> {
+        let s = self.session_mut()?;
+        let album = Album {
+            id: AlbumId::random(),
+            name: valid_name(name)?,
+            created_at: now(),
+        };
+        let id = album.id;
+        s.save_album(album)?;
+        Ok(id)
+    }
+
+    /// Renames an album.
+    pub fn rename_album(&mut self, id: AlbumId, name: &str) -> Result<()> {
+        let s = self.session_mut()?;
+        let mut album = s.albums.get(&id).cloned().ok_or(CoreError::NotFound)?;
+        album.name = valid_name(name)?;
+        s.save_album(album)
+    }
+
+    /// Deletes an album. Its items stay in the vault, outside any album.
+    pub fn delete_album(&mut self, id: AlbumId) -> Result<()> {
+        let s = self.session_mut()?;
+        if !s.albums.contains_key(&id) {
+            return Err(CoreError::NotFound);
+        }
+        let members: Vec<ItemMeta> = s
+            .items
+            .values()
+            .filter(|m| m.album == Some(id))
+            .cloned()
+            .collect();
+        for mut meta in members {
+            meta.album = None;
+            s.save_item(meta)?;
+        }
+        fsutil::secure_delete(&s.record_path(id.as_bytes()))?;
+        s.albums.remove(&id);
+        Ok(())
+    }
+
+    /// All albums, oldest first.
+    pub fn list_albums(&self) -> Result<Vec<Album>> {
+        let mut albums: Vec<Album> = self.session()?.albums.values().cloned().collect();
+        albums.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
+        Ok(albums)
+    }
+
+    fn session(&self) -> Result<&Session> {
+        self.session.as_ref().ok_or(CoreError::Locked)
+    }
+
+    fn session_mut(&mut self) -> Result<&mut Session> {
+        self.session.as_mut().ok_or(CoreError::Locked)
+    }
+
+    fn vault_dir(&self, id: VaultId) -> PathBuf {
+        self.root.join(VAULTS_DIR).join(id.to_hex())
+    }
+
+    /// Every readable vault header, in directory order.
+    fn vault_headers(&self) -> Result<Vec<(VaultId, VaultHeader)>> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(self.root.join(VAULTS_DIR))? {
+            let entry = entry?;
+            let Some(id) = entry
+                .file_name()
+                .to_str()
+                .and_then(|n| VaultId::from_hex(n).ok())
+            else {
+                continue;
+            };
+            let Ok(bytes) = fs::read(entry.path().join(HEADER_FILE)) else {
+                continue;
+            };
+            if let Ok(header) = VaultHeader::from_bytes(&bytes) {
+                out.push((id, header));
+            }
+        }
+        Ok(out)
+    }
+
+    fn unlock_by<F>(&mut self, try_unlock: F) -> Result<VaultId>
+    where
+        F: Fn(&VaultHeader) -> Result<MasterKey>,
+    {
+        self.lock();
+        let mut found = None;
+        // No early exit: try every vault so timing does not show which matched.
+        for (id, header) in self.vault_headers()? {
+            if let Ok(master_key) = try_unlock(&header) {
+                if found.is_none() {
+                    found = Some((id, header, master_key));
+                }
+            }
+        }
+        let (vault_id, header, master_key) = found.ok_or(CoreError::Decrypt)?;
+        let session = Session::load(vault_id, self.vault_dir(vault_id), header, master_key)?;
+        self.session = Some(session);
+        Ok(vault_id)
+    }
+}
+
+impl Session {
+    fn load(
+        vault_id: VaultId,
+        dir: PathBuf,
+        header: VaultHeader,
+        master_key: MasterKey,
+    ) -> Result<Self> {
+        fs::create_dir_all(dir.join(RECORDS_DIR))?;
+        fs::create_dir_all(dir.join(BLOBS_DIR))?;
+        let mut session = Self {
+            vault_id,
+            dir,
+            header,
+            master_key,
+            items: HashMap::new(),
+            albums: HashMap::new(),
+            index: SearchIndex::default(),
+            skipped_records: 0,
+        };
+
+        for entry in fs::read_dir(session.dir.join(RECORDS_DIR))? {
+            let entry = entry?;
+            let path = entry.path();
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            if name.ends_with(fsutil::TMP_SUFFIX) {
+                fsutil::secure_delete(&path)?; // interrupted write
+                continue;
+            }
+            let Ok(record_id) = ItemId::from_hex(name) else {
+                continue;
+            };
+            match session.read_record(&path, record_id.as_bytes()) {
+                Ok(Record::Item(meta)) if meta.id == record_id => {
+                    session.index.insert(&meta);
+                    session.items.insert(meta.id, meta);
+                }
+                Ok(Record::Album(album)) if album.id.as_bytes() == record_id.as_bytes() => {
+                    session.albums.insert(album.id, album);
+                }
+                _ => session.skipped_records += 1,
+            }
+        }
+
+        session.remove_orphan_blobs()?;
+        Ok(session)
+    }
+
+    fn import<R: Read>(&mut self, mut input: R, request: &mut ImportRequest) -> Result<ItemId> {
+        let name = valid_name(&request.name)?;
+        if let Some(album) = request.album {
+            if !self.albums.contains_key(&album) {
+                return Err(CoreError::NotFound);
+            }
+        }
+
+        let content_blob = BlobId::random();
+        let app_thumbnail = request.thumbnail.take().map(Zeroizing::new);
+        let mut thumbnail = None;
+
+        let size = if request.item_type == ItemType::Photo && app_thumbnail.is_none() {
+            let mut buffer = Zeroizing::new(Vec::new());
+            input
+                .by_ref()
+                .take(MAX_PHOTO_IN_MEMORY + 1)
+                .read_to_end(&mut buffer)?;
+            if buffer.len() as u64 <= MAX_PHOTO_IN_MEMORY {
+                thumbnail = thumbnail::make_thumbnail(&buffer);
+                self.write_blob(content_blob, &buffer[..])?
+            } else {
+                self.write_blob(content_blob, Cursor::new(&buffer[..]).chain(input))?
+            }
+        } else {
+            if let Some(source) = &app_thumbnail {
+                thumbnail = thumbnail::make_thumbnail(source);
+            }
+            self.write_blob(content_blob, input)?
+        };
+
+        let thumbnail_blob = match thumbnail {
+            Some(thumb) => {
+                let blob = BlobId::random();
+                if let Err(e) = self.write_blob(blob, &thumb[..]) {
+                    let _ = fsutil::secure_delete(&self.blob_path(content_blob));
+                    return Err(e);
+                }
+                Some(blob)
+            }
+            None => None,
+        };
+
+        let meta = ItemMeta {
+            id: ItemId::random(),
+            item_type: request.item_type,
+            name,
+            album: request.album,
+            created_at: request.created_at,
+            size,
+            content_blob,
+            thumbnail_blob,
+            document: request.document.take(),
+            ocr_text: request.ocr_text.take(),
+        };
+        let id = meta.id;
+        if let Err(e) = self.save_item(meta) {
+            let _ = fsutil::secure_delete(&self.blob_path(content_blob));
+            if let Some(t) = thumbnail_blob {
+                let _ = fsutil::secure_delete(&self.blob_path(t));
+            }
+            return Err(e);
+        }
+        Ok(id)
+    }
+
+    /// Encrypts `input` into a new blob file. Returns plaintext size.
+    fn write_blob<R: Read>(&self, blob: BlobId, input: R) -> Result<u64> {
+        let path = self.blob_path(blob);
+        let (file, tmp) = fsutil::create_tmp(&path)?;
+        let mut writer = BufWriter::new(file);
+        let written = encrypt_file(
+            &self.master_key,
+            &self.blob_file_id(blob),
+            input,
+            &mut writer,
+        )
+        .and_then(|size| {
+            let file = writer
+                .into_inner()
+                .map_err(|e| CoreError::from(e.into_error()))?;
+            fsutil::commit_tmp(file, &tmp, &path)?;
+            Ok(size)
+        });
+        if written.is_err() {
+            let _ = fsutil::secure_delete(&tmp);
+        }
+        written
+    }
+
+    /// Writes an item record and updates the in-memory state and index.
+    fn save_item(&mut self, meta: ItemMeta) -> Result<()> {
+        self.write_record(meta.id.as_bytes(), &RecordRef::Item(&meta))?;
+        if let Some(old) = self.items.remove(&meta.id) {
+            self.index.remove(&old);
+        }
+        self.index.insert(&meta);
+        self.items.insert(meta.id, meta);
+        Ok(())
+    }
+
+    fn save_album(&mut self, album: Album) -> Result<()> {
+        self.write_record(album.id.as_bytes(), &RecordRef::Album(&album))?;
+        self.albums.insert(album.id, album);
+        Ok(())
+    }
+
+    fn write_record(&self, record_id: &[u8; 16], record: &RecordRef<'_>) -> Result<()> {
+        let file = RecordFileRef {
+            v: RECORD_VERSION,
+            record,
+        };
+        let plaintext = Zeroizing::new(serde_json::to_vec(&file).map_err(|_| CoreError::Encrypt)?);
+        let sealed = aead::seal(
+            self.master_key.secret(),
+            &plaintext,
+            &self.record_aad(record_id),
+        )?;
+        fsutil::write_atomic(&self.record_path(record_id), &sealed)
+    }
+
+    fn read_record(&self, path: &Path, record_id: &[u8; 16]) -> Result<Record> {
+        let sealed = fs::read(path)?;
+        let plaintext = aead::open(
+            self.master_key.secret(),
+            &sealed,
+            &self.record_aad(record_id),
+        )?;
+        let file: RecordFile =
+            serde_json::from_slice(&plaintext).map_err(|_| CoreError::Malformed)?;
+        if file.v != RECORD_VERSION {
+            return Err(CoreError::UnsupportedVersion(file.v));
+        }
+        Ok(file.record)
+    }
+
+    /// Deletes blobs no record refers to (left by an interrupted import or
+    /// delete), and leftover temp files. Skipped when any record failed to
+    /// decrypt, so a corrupted record never causes its data to be deleted.
+    fn remove_orphan_blobs(&self) -> Result<()> {
+        let mut referenced = std::collections::HashSet::new();
+        for meta in self.items.values() {
+            referenced.insert(meta.content_blob);
+            referenced.extend(meta.thumbnail_blob);
+        }
+        for entry in fs::read_dir(self.dir.join(BLOBS_DIR))? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let orphan = if name.ends_with(fsutil::TMP_SUFFIX) {
+                true
+            } else {
+                match BlobId::from_hex(name) {
+                    Ok(blob) => self.skipped_records == 0 && !referenced.contains(&blob),
+                    Err(_) => false,
+                }
+            };
+            if orphan {
+                fsutil::secure_delete(&entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
+    fn record_aad(&self, record_id: &[u8; 16]) -> Vec<u8> {
+        let mut aad = LABEL_RECORD.to_vec();
+        aad.extend_from_slice(self.vault_id.as_bytes());
+        aad.extend_from_slice(record_id);
+        aad
+    }
+
+    fn record_path(&self, record_id: &[u8; 16]) -> PathBuf {
+        let hex: String = record_id.iter().map(|b| format!("{b:02x}")).collect();
+        self.dir.join(RECORDS_DIR).join(hex)
+    }
+
+    fn blob_path(&self, blob: BlobId) -> PathBuf {
+        self.dir.join(BLOBS_DIR).join(blob.to_hex())
+    }
+
+    /// File id bound into each blob: vault id || blob id.
+    fn blob_file_id(&self, blob: BlobId) -> [u8; 32] {
+        let mut id = [0u8; 32];
+        id[..16].copy_from_slice(self.vault_id.as_bytes());
+        id[16..].copy_from_slice(blob.as_bytes());
+        id
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum RecordRef<'a> {
+    Item(&'a ItemMeta),
+    Album(&'a Album),
+}
+
+#[derive(serde::Serialize)]
+struct RecordFileRef<'a> {
+    v: u8,
+    record: &'a RecordRef<'a>,
+}
+
+fn sorted<'a>(items: impl Iterator<Item = &'a ItemMeta>) -> Vec<ItemMeta> {
+    let mut out: Vec<ItemMeta> = items.cloned().collect();
+    out.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
+    out
+}
+
+fn valid_name(name: &str) -> Result<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        Err(CoreError::InvalidInput)
+    } else {
+        Ok(trimmed.to_string())
+    }
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests;

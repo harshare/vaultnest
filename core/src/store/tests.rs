@@ -1,0 +1,770 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+
+use tempfile::TempDir;
+
+use super::thumbnail::tests::png;
+use super::*;
+
+const REAL: &[u8] = b"real vault passphrase";
+const DECOY: &[u8] = b"decoy vault passphrase";
+
+struct Fixture {
+    _dir: TempDir,
+    root: PathBuf,
+    store: VaultStore,
+    recovery: RecoveryPhrase,
+    vault: VaultId,
+}
+
+/// A store with one vault (passphrase `REAL`), unlocked.
+fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_path_buf();
+    let mut store = VaultStore::open(&root).expect("open");
+    let created = store.create_vault(REAL, KdfParams::TEST).expect("create");
+    assert!(!store.is_unlocked(), "create leaves the vault locked");
+    let vault = store.unlock(REAL).expect("unlock");
+    assert_eq!(vault, created.vault_id);
+    Fixture {
+        _dir: dir,
+        root,
+        store,
+        recovery: created.recovery_phrase,
+        vault,
+    }
+}
+
+fn import_bytes(store: &mut VaultStore, data: &[u8], request: ImportRequest) -> ItemId {
+    store.import(data, request).expect("import")
+}
+
+fn read_all(store: &VaultStore, id: ItemId) -> Vec<u8> {
+    let mut out = Vec::new();
+    store.read_stream(id, &mut out).expect("read");
+    out
+}
+
+fn ids(items: &[ItemMeta]) -> Vec<ItemId> {
+    items.iter().map(|m| m.id).collect()
+}
+
+fn all_files(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(dir).expect("read_dir") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    out
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+fn doc_request(name: &str, ocr: &str) -> ImportRequest {
+    let mut r = ImportRequest::new(name, ItemType::Document, 1_700_000_000);
+    r.ocr_text = Some(ocr.into());
+    r.document = Some(DocumentFields {
+        doc_type: "passport".into(),
+        expiry_date: Some(1_900_000_000),
+        masked_number: Some(mask_number("X1234567")),
+    });
+    r
+}
+
+// ---- create / unlock / lock ----
+
+#[test]
+fn create_and_unlock_with_passphrase_recovery_and_platform_key() {
+    let mut f = fixture();
+    assert_eq!(f.store.vault_count().expect("count"), 1);
+    assert_eq!(f.store.current_vault(), Some(f.vault));
+
+    let pk = PlatformKey::from_bytes([9; 32]);
+    f.store.enroll_platform_key(&pk).expect("enrol");
+
+    f.store.lock();
+    assert!(!f.store.is_unlocked());
+    assert_eq!(f.store.current_vault(), None);
+
+    assert_eq!(
+        f.store.unlock_with_platform_key(&pk).expect("platform"),
+        f.vault
+    );
+    f.store.lock();
+    let typed = RecoveryPhrase::parse(&f.recovery.to_words()).expect("parse");
+    assert_eq!(
+        f.store
+            .unlock_with_recovery_phrase(&typed)
+            .expect("recovery"),
+        f.vault
+    );
+
+    f.store.remove_platform_key().expect("remove");
+    f.store.lock();
+    assert_eq!(
+        f.store.unlock_with_platform_key(&pk).unwrap_err(),
+        CoreError::Decrypt
+    );
+}
+
+#[test]
+fn wrong_or_empty_passphrase_fails_and_stays_locked() {
+    let mut f = fixture();
+    f.store.lock();
+    assert_eq!(f.store.unlock(b"nope").unwrap_err(), CoreError::Decrypt);
+    assert_eq!(f.store.unlock(b"").unwrap_err(), CoreError::EmptyPassphrase);
+    assert!(!f.store.is_unlocked());
+}
+
+#[test]
+fn create_rejects_empty_reused_passphrase_and_bad_params() {
+    let mut f = fixture();
+    assert_eq!(
+        f.store.create_vault(b"", KdfParams::TEST).unwrap_err(),
+        CoreError::EmptyPassphrase
+    );
+    assert_eq!(
+        f.store.create_vault(REAL, KdfParams::TEST).unwrap_err(),
+        CoreError::PassphraseInUse
+    );
+    let bad = KdfParams {
+        iterations: 0,
+        ..KdfParams::TEST
+    };
+    assert_eq!(
+        f.store.create_vault(DECOY, bad).unwrap_err(),
+        CoreError::Kdf
+    );
+    assert_eq!(f.store.vault_count().expect("count"), 1);
+}
+
+#[test]
+fn every_api_needs_an_unlocked_vault() {
+    let mut f = fixture();
+    let id = import_bytes(
+        &mut f.store,
+        b"x",
+        ImportRequest::new("a", ItemType::File, 0),
+    );
+    let album = f.store.create_album("Trips").expect("album");
+    f.store.lock();
+
+    let s = &mut f.store;
+    assert_eq!(
+        s.import(&b"x"[..], ImportRequest::new("b", ItemType::File, 0))
+            .unwrap_err(),
+        CoreError::Locked
+    );
+    assert_eq!(
+        s.read_stream(id, Vec::new()).unwrap_err(),
+        CoreError::Locked
+    );
+    assert_eq!(s.read_thumbnail(id).unwrap_err(), CoreError::Locked);
+    assert_eq!(s.get(id).unwrap_err(), CoreError::Locked);
+    assert_eq!(
+        s.list(ListFilter::default()).unwrap_err(),
+        CoreError::Locked
+    );
+    assert_eq!(s.search("a").unwrap_err(), CoreError::Locked);
+    assert_eq!(s.delete(id).unwrap_err(), CoreError::Locked);
+    assert_eq!(s.set_item_album(id, None).unwrap_err(), CoreError::Locked);
+    assert_eq!(s.create_album("x").unwrap_err(), CoreError::Locked);
+    assert_eq!(s.rename_album(album, "x").unwrap_err(), CoreError::Locked);
+    assert_eq!(s.delete_album(album).unwrap_err(), CoreError::Locked);
+    assert_eq!(s.list_albums().unwrap_err(), CoreError::Locked);
+    assert_eq!(s.skipped_records().unwrap_err(), CoreError::Locked);
+    let pk = PlatformKey::from_bytes([1; 32]);
+    assert_eq!(s.enroll_platform_key(&pk).unwrap_err(), CoreError::Locked);
+    assert_eq!(s.remove_platform_key().unwrap_err(), CoreError::Locked);
+    s.lock(); // locking twice is fine
+}
+
+#[test]
+fn lock_unlock_cycles_keep_everything() {
+    let mut f = fixture();
+    let data = vec![7u8; 150_000];
+    let album = f.store.create_album("Holiday").expect("album");
+    let mut req = ImportRequest::new("beach.png", ItemType::Photo, 1_600_000_000);
+    req.album = Some(album);
+    let photo = f.store.import(&png(300, 200)[..], req).expect("photo");
+    let doc = import_bytes(
+        &mut f.store,
+        &data,
+        doc_request("Passport scan.pdf", "REPUBLIC OF EXAMPLE"),
+    );
+
+    for _ in 0..3 {
+        f.store.lock();
+        f.store.unlock(REAL).expect("unlock");
+        assert_eq!(f.store.list(ListFilter::default()).expect("list").len(), 2);
+        assert_eq!(read_all(&f.store, doc), data);
+        assert!(f.store.read_thumbnail(photo).expect("thumb").is_some());
+        assert_eq!(ids(&f.store.search("republic").expect("search")), [doc]);
+        assert_eq!(ids(&f.store.search("beach").expect("search")), [photo]);
+        assert_eq!(f.store.list_albums().expect("albums")[0].name, "Holiday");
+        assert_eq!(f.store.get(photo).expect("get").album, Some(album));
+        assert_eq!(f.store.skipped_records().expect("skipped"), 0);
+    }
+}
+
+// ---- import / read ----
+
+#[test]
+fn import_and_read_stream_round_trip_multi_chunk() {
+    let mut f = fixture();
+    let data: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+    let id = import_bytes(
+        &mut f.store,
+        &data,
+        ImportRequest::new("clip.mov", ItemType::Video, 5),
+    );
+    let meta = f.store.get(id).expect("get");
+    assert_eq!(meta.size, data.len() as u64);
+    assert_eq!(meta.name, "clip.mov");
+    assert_eq!(meta.item_type, ItemType::Video);
+    assert_eq!(
+        meta.thumbnail_blob, None,
+        "no video thumbnail without app help"
+    );
+    assert_eq!(read_all(&f.store, id), data);
+    assert_eq!(f.store.read_thumbnail(id).expect("thumb"), None);
+}
+
+#[test]
+fn import_empty_file() {
+    let mut f = fixture();
+    let id = import_bytes(
+        &mut f.store,
+        b"",
+        ImportRequest::new("empty.txt", ItemType::File, 0),
+    );
+    assert_eq!(f.store.get(id).expect("get").size, 0);
+    assert!(read_all(&f.store, id).is_empty());
+}
+
+#[test]
+fn photo_import_makes_encrypted_thumbnail() {
+    let mut f = fixture();
+    let id = f
+        .store
+        .import(
+            &png(800, 400)[..],
+            ImportRequest::new("cat.png", ItemType::Photo, 0),
+        )
+        .expect("import");
+    let thumb = f
+        .store
+        .read_thumbnail(id)
+        .expect("read")
+        .expect("thumbnail");
+    let img = image::load_from_memory(&thumb).expect("decode");
+    assert_eq!((img.width(), img.height()), (256, 128));
+}
+
+#[test]
+fn app_supplied_thumbnail_is_re_encoded_as_jpeg() {
+    let mut f = fixture();
+    let mut req = ImportRequest::new("movie.mp4", ItemType::Video, 0);
+    req.thumbnail = Some(png(640, 360));
+    let id = import_bytes(&mut f.store, b"video bytes", req);
+    let thumb = f
+        .store
+        .read_thumbnail(id)
+        .expect("read")
+        .expect("thumbnail");
+    assert_eq!(&thumb[..2], &[0xFF, 0xD8], "re-encoded to JPEG");
+
+    // An undecodable thumbnail is dropped rather than stored as-is.
+    let mut req = ImportRequest::new("doc.pdf", ItemType::Document, 0);
+    req.thumbnail = Some(b"not an image".to_vec());
+    let id = import_bytes(&mut f.store, b"%PDF", req);
+    assert_eq!(f.store.read_thumbnail(id).expect("read"), None);
+}
+
+#[test]
+fn non_image_photo_imports_without_thumbnail() {
+    let mut f = fixture();
+    let id = import_bytes(
+        &mut f.store,
+        b"HEIC-ish bytes",
+        ImportRequest::new("x.heic", ItemType::Photo, 0),
+    );
+    assert_eq!(f.store.read_thumbnail(id).expect("read"), None);
+    assert_eq!(read_all(&f.store, id), b"HEIC-ish bytes");
+}
+
+#[test]
+fn import_validates_name_and_album() {
+    let mut f = fixture();
+    assert_eq!(
+        f.store
+            .import(&b"x"[..], ImportRequest::new("  ", ItemType::File, 0))
+            .unwrap_err(),
+        CoreError::InvalidInput
+    );
+    let mut req = ImportRequest::new("a", ItemType::File, 0);
+    req.album = Some(AlbumId::random());
+    assert_eq!(
+        f.store.import(&b"x"[..], req).unwrap_err(),
+        CoreError::NotFound
+    );
+    // Failed imports leave nothing behind.
+    assert!(
+        fs::read_dir(f.root.join("vaults").join(f.vault.to_hex()).join("blobs"))
+            .expect("blobs")
+            .next()
+            .is_none()
+    );
+}
+
+#[test]
+fn document_fields_round_trip() {
+    let mut f = fixture();
+    let id = import_bytes(&mut f.store, b"scan", doc_request("ID card", "NAME DOE"));
+    f.store.lock();
+    f.store.unlock(REAL).expect("unlock");
+    let doc = f.store.get(id).expect("get").document.clone().expect("doc");
+    assert_eq!(doc.doc_type, "passport");
+    assert_eq!(doc.expiry_date, Some(1_900_000_000));
+    assert_eq!(doc.masked_number.as_deref(), Some("•••• 4567"));
+}
+
+#[test]
+fn read_unknown_item_is_not_found() {
+    let f = fixture();
+    let missing = ItemId::random();
+    assert_eq!(
+        f.store.read_stream(missing, Vec::new()).unwrap_err(),
+        CoreError::NotFound
+    );
+    assert_eq!(
+        f.store.read_thumbnail(missing).unwrap_err(),
+        CoreError::NotFound
+    );
+    assert_eq!(f.store.get(missing).unwrap_err(), CoreError::NotFound);
+}
+
+// ---- nothing readable on disk ----
+
+#[test]
+fn disk_holds_no_names_extensions_dates_or_plaintext() {
+    let mut f = fixture();
+    let secret_content = b"TOP-SECRET-CONTENT-0123456789";
+    let mut req = doc_request("Bank_Statement_March.pdf", "ACCOUNT 99887766 BALANCE");
+    req.created_at = 1_234_567_890;
+    import_bytes(&mut f.store, secret_content, req);
+    f.store.create_album("Finances").expect("album");
+    f.store.lock();
+
+    let needles: [&[u8]; 6] = [
+        b"Bank_Statement",
+        b".pdf",
+        b"ACCOUNT",
+        b"Finances",
+        b"passport",
+        secret_content,
+    ];
+    let fixed = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800);
+    for path in all_files(&f.root) {
+        let name = path
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .to_string();
+        assert!(
+            name == "header" || (name.len() == 32 && name.chars().all(|c| c.is_ascii_hexdigit())),
+            "unexpected file name {name}"
+        );
+        let bytes = fs::read(&path).expect("read");
+        for needle in needles {
+            assert!(!contains(&bytes, needle), "plaintext found in {name}");
+        }
+        assert!(!contains(&bytes, b"1234567890"));
+        assert_eq!(
+            fs::metadata(&path)
+                .expect("meta")
+                .modified()
+                .expect("mtime"),
+            fixed
+        );
+    }
+}
+
+// ---- delete ----
+
+#[test]
+fn delete_removes_files_index_and_list_entry() {
+    let mut f = fixture();
+    let keep = import_bytes(
+        &mut f.store,
+        b"keep",
+        ImportRequest::new("keep note", ItemType::File, 1),
+    );
+    let gone = f
+        .store
+        .import(
+            &png(64, 64)[..],
+            ImportRequest::new("gone note.png", ItemType::Photo, 2),
+        )
+        .expect("import");
+    let blob_dir = f.root.join("vaults").join(f.vault.to_hex()).join("blobs");
+    assert_eq!(fs::read_dir(&blob_dir).expect("dir").count(), 3); // keep + gone + thumbnail
+
+    f.store.delete(gone).expect("delete");
+    assert_eq!(fs::read_dir(&blob_dir).expect("dir").count(), 1);
+    assert_eq!(ids(&f.store.search("note").expect("search")), [keep]);
+    assert_eq!(
+        ids(&f.store.list(ListFilter::default()).expect("list")),
+        [keep]
+    );
+    assert_eq!(f.store.delete(gone).unwrap_err(), CoreError::NotFound);
+
+    f.store.lock();
+    f.store.unlock(REAL).expect("unlock");
+    assert_eq!(ids(&f.store.search("note").expect("search")), [keep]);
+    assert_eq!(f.store.get(gone).unwrap_err(), CoreError::NotFound);
+}
+
+// ---- list / search ----
+
+#[test]
+fn list_filters_and_orders_newest_first() {
+    let mut f = fixture();
+    let album = f.store.create_album("A").expect("album");
+    let old = import_bytes(
+        &mut f.store,
+        b"1",
+        ImportRequest::new("old", ItemType::File, 100),
+    );
+    let mut req = ImportRequest::new("new", ItemType::Video, 300);
+    req.album = Some(album);
+    let new = import_bytes(&mut f.store, b"2", req);
+    let mid = import_bytes(
+        &mut f.store,
+        b"3",
+        ImportRequest::new("mid", ItemType::Document, 200),
+    );
+
+    assert_eq!(
+        ids(&f.store.list(ListFilter::default()).expect("list")),
+        [new, mid, old]
+    );
+    let in_album = ListFilter {
+        album: Some(album),
+        ..Default::default()
+    };
+    assert_eq!(ids(&f.store.list(in_album).expect("list")), [new]);
+    let docs = ListFilter {
+        item_type: Some(ItemType::Document),
+        ..Default::default()
+    };
+    assert_eq!(ids(&f.store.list(docs).expect("list")), [mid]);
+}
+
+#[test]
+fn search_names_ocr_and_doc_type_after_re_unlock() {
+    let mut f = fixture();
+    let passport = import_bytes(
+        &mut f.store,
+        b"p",
+        doc_request("Passport_2031.pdf", "REPUBLIC OF EXAMPLE"),
+    );
+    let receipt = import_bytes(
+        &mut f.store,
+        b"r",
+        ImportRequest::new("Receipt cafe.jpg", ItemType::File, 0),
+    );
+
+    f.store.lock();
+    f.store.unlock(REAL).expect("unlock");
+
+    let found = |q: &str| -> BTreeSet<ItemId> {
+        f.store
+            .search(q)
+            .expect("search")
+            .iter()
+            .map(|m| m.id)
+            .collect()
+    };
+    assert_eq!(found("pass"), BTreeSet::from([passport]));
+    assert_eq!(found("passport 2031"), BTreeSet::from([passport]));
+    assert_eq!(found("example"), BTreeSet::from([passport]));
+    assert_eq!(found("CAFE"), BTreeSet::from([receipt]));
+    assert!(found("passport cafe").is_empty());
+    assert!(found("").is_empty());
+}
+
+// ---- albums ----
+
+#[test]
+fn albums_crud() {
+    let mut f = fixture();
+    let a = f.store.create_album("  Trips ").expect("create");
+    let b = f.store.create_album("Work").expect("create");
+    assert_eq!(
+        f.store.create_album(" ").unwrap_err(),
+        CoreError::InvalidInput
+    );
+
+    let item = import_bytes(
+        &mut f.store,
+        b"x",
+        ImportRequest::new("ticket", ItemType::File, 0),
+    );
+    f.store.set_item_album(item, Some(a)).expect("move");
+    assert_eq!(f.store.get(item).expect("get").album, Some(a));
+    assert_eq!(
+        f.store
+            .set_item_album(item, Some(AlbumId::random()))
+            .unwrap_err(),
+        CoreError::NotFound
+    );
+    assert_eq!(
+        f.store.set_item_album(ItemId::random(), None).unwrap_err(),
+        CoreError::NotFound
+    );
+
+    f.store.rename_album(a, "Travel").expect("rename");
+    assert_eq!(
+        f.store.rename_album(a, "").unwrap_err(),
+        CoreError::InvalidInput
+    );
+    assert_eq!(
+        f.store.rename_album(AlbumId::random(), "x").unwrap_err(),
+        CoreError::NotFound
+    );
+
+    f.store.lock();
+    f.store.unlock(REAL).expect("unlock");
+    let names: Vec<String> = f
+        .store
+        .list_albums()
+        .expect("list")
+        .iter()
+        .map(|x| x.name.clone())
+        .collect();
+    assert_eq!(names.len(), 2);
+    assert!(names.contains(&"Travel".to_string()) && names.contains(&"Work".to_string()));
+
+    f.store.delete_album(a).expect("delete");
+    assert_eq!(
+        f.store.get(item).expect("get").album,
+        None,
+        "item survives, outside the album"
+    );
+    assert_eq!(f.store.delete_album(a).unwrap_err(), CoreError::NotFound);
+    f.store.lock();
+    f.store.unlock(REAL).expect("unlock");
+    assert_eq!(f.store.list_albums().expect("list").len(), 1);
+    assert_eq!(f.store.list_albums().expect("list")[0].id, b);
+    assert_eq!(f.store.get(item).expect("get").album, None);
+}
+
+// ---- multiple vaults (decoy) ----
+
+#[test]
+fn decoy_and_real_vaults_are_independent() {
+    let mut f = fixture();
+    let real_item = import_bytes(
+        &mut f.store,
+        b"real",
+        ImportRequest::new("real diary", ItemType::File, 0),
+    );
+    f.store.lock();
+
+    let decoy = f.store.create_vault(DECOY, KdfParams::TEST).expect("decoy");
+    assert_eq!(f.store.vault_count().expect("count"), 2);
+
+    assert_eq!(f.store.unlock(DECOY).expect("decoy"), decoy.vault_id);
+    assert!(f
+        .store
+        .list(ListFilter::default())
+        .expect("list")
+        .is_empty());
+    assert!(f.store.search("diary").expect("search").is_empty());
+    assert_eq!(f.store.get(real_item).unwrap_err(), CoreError::NotFound);
+    let decoy_item = import_bytes(
+        &mut f.store,
+        b"decoy",
+        ImportRequest::new("shopping list", ItemType::File, 0),
+    );
+
+    // Unlocking with the other passphrase switches vaults (and locks the first).
+    assert_eq!(f.store.unlock(REAL).expect("real"), f.vault);
+    assert_eq!(
+        ids(&f.store.list(ListFilter::default()).expect("list")),
+        [real_item]
+    );
+    assert_eq!(f.store.get(decoy_item).unwrap_err(), CoreError::NotFound);
+
+    // Each recovery phrase opens only its own vault.
+    assert_eq!(
+        f.store
+            .unlock_with_recovery_phrase(&decoy.recovery_phrase)
+            .expect("r"),
+        decoy.vault_id
+    );
+    assert_eq!(
+        f.store.unlock_with_recovery_phrase(&f.recovery).expect("r"),
+        f.vault
+    );
+}
+
+#[test]
+fn blobs_cannot_be_moved_between_vaults() {
+    let mut f = fixture();
+    let real_item = import_bytes(
+        &mut f.store,
+        b"real data",
+        ImportRequest::new("r", ItemType::File, 0),
+    );
+    let real_blob = f.store.get(real_item).expect("get").content_blob;
+    f.store.lock();
+    let decoy = f.store.create_vault(DECOY, KdfParams::TEST).expect("decoy");
+    f.store.unlock(DECOY).expect("unlock");
+    let decoy_item = import_bytes(
+        &mut f.store,
+        b"decoy data",
+        ImportRequest::new("d", ItemType::File, 0),
+    );
+    let decoy_blob = f.store.get(decoy_item).expect("get").content_blob;
+
+    // Overwrite the decoy blob with the real vault's blob: decryption must fail.
+    let vaults = f.root.join("vaults");
+    fs::copy(
+        vaults
+            .join(f.vault.to_hex())
+            .join("blobs")
+            .join(real_blob.to_hex()),
+        vaults
+            .join(decoy.vault_id.to_hex())
+            .join("blobs")
+            .join(decoy_blob.to_hex()),
+    )
+    .expect("copy");
+    assert!(f.store.read_stream(decoy_item, Vec::new()).is_err());
+}
+
+// ---- integrity and recovery from crashes ----
+
+#[test]
+fn tampered_or_swapped_records_are_skipped_and_their_blobs_kept() {
+    let mut f = fixture();
+    let a = import_bytes(
+        &mut f.store,
+        b"a",
+        ImportRequest::new("alpha", ItemType::File, 0),
+    );
+    let b = import_bytes(
+        &mut f.store,
+        b"b",
+        ImportRequest::new("beta", ItemType::File, 0),
+    );
+    f.store.lock();
+
+    let vault_dir = f.root.join("vaults").join(f.vault.to_hex());
+    let records = vault_dir.join("records");
+    // Swap the two record files: AAD binds each record to its file name.
+    let (pa, pb) = (records.join(a.to_hex()), records.join(b.to_hex()));
+    let (ra, rb) = (fs::read(&pa).expect("a"), fs::read(&pb).expect("b"));
+    fs::write(&pa, &rb).expect("write");
+    fs::write(&pb, &ra).expect("write");
+
+    f.store.unlock(REAL).expect("unlock still works");
+    assert_eq!(f.store.skipped_records().expect("skipped"), 2);
+    assert!(f
+        .store
+        .list(ListFilter::default())
+        .expect("list")
+        .is_empty());
+    // Blobs are not garbage-collected while records are unreadable.
+    assert_eq!(
+        fs::read_dir(vault_dir.join("blobs")).expect("dir").count(),
+        2
+    );
+}
+
+#[test]
+fn orphan_blobs_and_temp_files_are_removed_on_unlock() {
+    let mut f = fixture();
+    let keep = import_bytes(
+        &mut f.store,
+        b"keep",
+        ImportRequest::new("keep", ItemType::File, 0),
+    );
+    f.store.lock();
+
+    let vault_dir = f.root.join("vaults").join(f.vault.to_hex());
+    let orphan = vault_dir.join("blobs").join(BlobId::random().to_hex());
+    let tmp_blob = vault_dir
+        .join("blobs")
+        .join(format!("{}.tmp", BlobId::random().to_hex()));
+    let tmp_record = vault_dir
+        .join("records")
+        .join(format!("{}.tmp", ItemId::random().to_hex()));
+    for p in [&orphan, &tmp_blob, &tmp_record] {
+        fs::write(p, b"leftover").expect("write");
+    }
+
+    f.store.unlock(REAL).expect("unlock");
+    assert!(!orphan.exists() && !tmp_blob.exists() && !tmp_record.exists());
+    assert_eq!(read_all(&f.store, keep), b"keep");
+}
+
+#[test]
+fn unreadable_vault_directories_are_ignored() {
+    let mut f = fixture();
+    f.store.lock();
+    fs::create_dir(f.root.join("vaults").join("not-a-vault")).expect("dir");
+    let broken = f.root.join("vaults").join(VaultId::random().to_hex());
+    fs::create_dir(&broken).expect("dir");
+    fs::write(broken.join("header"), b"garbage").expect("write");
+    assert_eq!(f.store.vault_count().expect("count"), 1);
+    assert_eq!(f.store.unlock(REAL).expect("unlock"), f.vault);
+}
+
+#[test]
+fn reopening_the_store_sees_existing_vaults() {
+    let mut f = fixture();
+    let id = import_bytes(
+        &mut f.store,
+        b"persist",
+        ImportRequest::new("p", ItemType::File, 0),
+    );
+    drop(f.store);
+    let mut store = VaultStore::open(&f.root).expect("reopen");
+    assert!(!store.is_unlocked());
+    store.unlock(REAL).expect("unlock");
+    let mut out = Vec::new();
+    store.read_stream(id, &mut out).expect("read");
+    assert_eq!(out, b"persist");
+}
+
+#[test]
+fn mask_number_keeps_last_four() {
+    assert_eq!(mask_number("AB 1234 5678"), "•••• 5678");
+    assert_eq!(mask_number("1234"), "••••");
+    assert_eq!(mask_number(""), "••••");
+}
+
+#[test]
+fn debug_output_hides_names() {
+    let mut f = fixture();
+    let id = import_bytes(
+        &mut f.store,
+        b"x",
+        doc_request("Secret Name.pdf", "hidden text"),
+    );
+    let shown = format!("{:?} {:?}", f.store.get(id).expect("get"), f.store);
+    assert!(!shown.contains("Secret") && !shown.contains("hidden") && !shown.contains("4567"));
+}

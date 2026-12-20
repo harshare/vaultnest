@@ -36,6 +36,18 @@ pub enum CoreError {
     /// The vault has no platform-key slot.
     #[error("no platform key is enrolled")]
     NoPlatformSlot,
+    /// The operation needs an unlocked vault.
+    #[error("vault is locked")]
+    Locked,
+    /// No item or album with that id in the unlocked vault.
+    #[error("not found")]
+    NotFound,
+    /// Another vault in this install already opens with that passphrase.
+    #[error("passphrase already used by another vault")]
+    PassphraseInUse,
+    /// An argument was invalid (for example an empty name).
+    #[error("invalid input")]
+    InvalidInput,
     /// Reading the input or writing the output failed.
     #[error("i/o error: {0:?}")]
     Io(std::io::ErrorKind),
