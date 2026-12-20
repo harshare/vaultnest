@@ -5,18 +5,46 @@
 use thiserror::Error;
 
 /// Errors returned by `vault_core`.
-#[derive(Debug, Error, PartialEq, Eq)]
+#[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 pub enum CoreError {
     /// Encryption failed.
     #[error("encryption failed")]
     Encrypt,
-    /// Decryption or authentication failed (wrong key, tampered data, or wrong
-    /// associated data). Deliberately does not say which.
+    /// Decryption or authentication failed: wrong key, wrong passphrase,
+    /// tampered, reordered or truncated data, or wrong associated data.
+    /// Deliberately does not say which.
     #[error("decryption failed")]
     Decrypt,
-    /// The sealed data is too short or has an unknown format version.
-    #[error("sealed data is malformed")]
+    /// The data is too short or structurally invalid.
+    #[error("data is malformed")]
     Malformed,
+    /// The data uses a format version this build does not understand.
+    #[error("unsupported format version {0}")]
+    UnsupportedVersion(u8),
+    /// Key derivation failed or its parameters are outside the allowed range.
+    #[error("key derivation failed or parameters out of range")]
+    Kdf,
+    /// The passphrase is empty.
+    #[error("passphrase must not be empty")]
+    EmptyPassphrase,
+    /// The recovery phrase is not 24 valid words with a correct checksum.
+    #[error("invalid recovery phrase")]
+    InvalidRecoveryPhrase,
+    /// A key had the wrong length.
+    #[error("invalid key length")]
+    InvalidKeyLength,
+    /// The vault has no platform-key slot.
+    #[error("no platform key is enrolled")]
+    NoPlatformSlot,
+    /// Reading the input or writing the output failed.
+    #[error("i/o error: {0:?}")]
+    Io(std::io::ErrorKind),
+}
+
+impl From<std::io::Error> for CoreError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err.kind())
+    }
 }
 
 /// Result alias for `vault_core`.

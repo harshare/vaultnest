@@ -29,6 +29,15 @@ pub const TAG_LEN: usize = 16;
 pub const FORMAT_VERSION: u8 = 1;
 
 const HEADER_LEN: usize = 1 + NONCE_LEN;
+/// Bytes added by [`seal`]: version, nonce and tag.
+pub(crate) const SEALED_OVERHEAD: usize = HEADER_LEN + TAG_LEN;
+
+/// Fills an array from the OS CSPRNG.
+pub(crate) fn random_array<const N: usize>() -> [u8; N] {
+    let mut out = [0u8; N];
+    OsRng.fill_bytes(&mut out);
+    out
+}
 
 /// A 256-bit symmetric key. Zeroized on drop; `Debug` never prints the bytes.
 #[derive(Zeroize, ZeroizeOnDrop)]
@@ -37,9 +46,10 @@ pub struct SecretKey([u8; KEY_LEN]);
 impl SecretKey {
     /// Generates a new random key from the OS CSPRNG.
     pub fn generate() -> Self {
-        let mut bytes = [0u8; KEY_LEN];
-        OsRng.fill_bytes(&mut bytes);
-        Self(bytes)
+        let mut bytes = random_array::<KEY_LEN>();
+        let key = Self(bytes);
+        bytes.zeroize();
+        key
     }
 
     /// Wraps existing key bytes. The caller should zeroize its copy.
@@ -47,7 +57,12 @@ impl SecretKey {
         Self(bytes)
     }
 
-    fn cipher(&self) -> Result<XChaCha20Poly1305> {
+    /// Raw key bytes, for wrapping this key under another key.
+    pub(crate) fn as_bytes(&self) -> &[u8; KEY_LEN] {
+        &self.0
+    }
+
+    pub(crate) fn cipher(&self) -> Result<XChaCha20Poly1305> {
         XChaCha20Poly1305::new_from_slice(&self.0).map_err(|_| CoreError::Encrypt)
     }
 }

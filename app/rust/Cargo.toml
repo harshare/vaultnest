@@ -17,3 +17,10 @@ vault_core = { path = "../../core" }
 # deny (not forbid) so the generated FFI module alone can opt in; vault_core stays forbid.
 unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+# Keep passphrase unlock fast in debug builds of the app (see core/Cargo.toml).
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
