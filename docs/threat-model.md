@@ -112,6 +112,9 @@ Also in scope, though not listed above:
 Every later change must meet these. A change that cannot meet one must say so and update this document first.
 
 1. **R1 Encrypt before write.** No plaintext on disk, including temp files, thumbnails, caches, camera or scan output and OCR text.
+   - **Current exception, video playback:** platform players need a file path, so a decrypted copy is written to the app-private cache directory (permissions 0600, excluded from backups). It's overwritten and deleted on lock, on background and at launch.
+   - **Residual risk:** forensic recovery of those flash blocks, and anyone who gets the device while a video is open.
+   - **To remove:** a native player data source. See `architecture.md`, "Reading content".
 2. **R2 Metadata encrypted.** Names, albums, tags, dates, sizes where possible, and reminders. Use random ids on disk and generic notification text.
 3. **R3 Separate vault secret.** Use a memory-hard KDF (Argon2id) plus a hardware-backed key where available, with parameters in `architecture.md`.
 4. **R4 Biometrics opt-in.** Release keys only through the keystore with user authentication. Invalidate on new enrolment. Never make biometrics the only factor.

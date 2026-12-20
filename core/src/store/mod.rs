@@ -43,6 +43,32 @@ pub use model::{
 };
 pub use thumbnail::THUMBNAIL_MAX_SIDE;
 
+/// Overwrites a file with random bytes, syncs and deletes it (best effort
+/// on flash storage). For plaintext the app had to put on disk, such as a
+/// video handed to a platform player. A missing file is not an error.
+pub fn wipe_file(path: &Path) -> Result<()> {
+    fsutil::secure_delete(path)
+}
+
+/// Wipes every regular file directly inside `dir` with [`wipe_file`] and
+/// returns how many were removed. A missing directory counts as empty.
+pub fn wipe_dir(dir: &Path) -> Result<usize> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(e.into()),
+    };
+    let mut removed = 0;
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            fsutil::secure_delete(&entry.path())?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 use model::{Record, RecordFile, RECORD_VERSION};
 use search::SearchIndex;
 
@@ -217,6 +243,46 @@ impl VaultStore {
             BufReader::new(file),
             output,
         )
+    }
+
+    /// Decrypts an item to a new plaintext file inside `dir`, for platform
+    /// players that only accept a file path (video). **This writes
+    /// plaintext to disk**: use an app-private, non-backed-up directory and
+    /// wipe it with [`wipe_dir`] on lock, on background and at launch.
+    ///
+    /// The file gets a random name plus the original extension (AVPlayer
+    /// needs it), permissions 0600, and is wiped again if decryption fails.
+    pub fn export_for_playback(&self, id: ItemId, dir: &Path) -> Result<PathBuf> {
+        let s = self.session()?;
+        let meta = s.items.get(&id).ok_or(CoreError::NotFound)?;
+        let extension = Path::new(&meta.name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .filter(|e| e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()))
+            .map(|e| format!(".{}", e.to_ascii_lowercase()))
+            .unwrap_or_default();
+        fs::create_dir_all(dir)?;
+        let path = dir.join(format!("{}{extension}", BlobId::random().to_hex()));
+
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut writer = BufWriter::new(options.open(&path)?);
+        let result = self
+            .read_stream(id, &mut writer)
+            .and_then(|_| writer.flush().map_err(CoreError::from));
+        drop(writer);
+        match result {
+            Ok(_) => Ok(path),
+            Err(e) => {
+                let _ = fsutil::secure_delete(&path);
+                Err(e)
+            }
+        }
     }
 
     /// The decrypted thumbnail (JPEG), if the item has one.

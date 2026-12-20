@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1975263477;
+  int get rustContentHash => 2102698968;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -82,9 +82,92 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Future<String> crateApiVaultVaultApiCreateAlbum(
+      {required VaultApi that, required String name});
+
+  Future<CreatedVault> crateApiVaultVaultApiCreateVault(
+      {required VaultApi that, required List<int> passphrase});
+
+  Future<void> crateApiVaultVaultApiDelete(
+      {required VaultApi that, required String id});
+
+  Future<void> crateApiVaultVaultApiDeleteAlbum(
+      {required VaultApi that, required String id});
+
+  Future<void> crateApiVaultVaultApiEnrollPlatformKey(
+      {required VaultApi that, required List<int> key});
+
+  Future<String> crateApiVaultVaultApiExportForPlayback(
+      {required VaultApi that, required String id, required String dir});
+
+  Future<VaultItem> crateApiVaultVaultApiGet(
+      {required VaultApi that, required String id});
+
+  Future<VaultItem> crateApiVaultVaultApiImportBytes(
+      {required VaultApi that,
+      required List<int> data,
+      required ImportOptions options});
+
+  Future<VaultItem> crateApiVaultVaultApiImportFile(
+      {required VaultApi that,
+      required String path,
+      required ImportOptions options});
+
+  bool crateApiVaultVaultApiIsUnlocked({required VaultApi that});
+
+  Future<List<VaultItem>> crateApiVaultVaultApiList(
+      {required VaultApi that, String? albumId, ItemKind? kind});
+
+  Future<List<VaultAlbum>> crateApiVaultVaultApiListAlbums(
+      {required VaultApi that});
+
+  Future<void> crateApiVaultVaultApiLock({required VaultApi that});
+
+  Future<VaultApi> crateApiVaultVaultApiOpen({required String root});
+
+  Stream<ReadChunk> crateApiVaultVaultApiReadStream(
+      {required VaultApi that, required String id});
+
+  Future<Uint8List?> crateApiVaultVaultApiReadThumbnail(
+      {required VaultApi that, required String id});
+
+  Future<void> crateApiVaultVaultApiRemovePlatformKey({required VaultApi that});
+
+  Future<void> crateApiVaultVaultApiRenameAlbum(
+      {required VaultApi that, required String id, required String name});
+
+  Future<List<VaultItem>> crateApiVaultVaultApiSearch(
+      {required VaultApi that, required String query});
+
+  Future<void> crateApiVaultVaultApiSetItemAlbum(
+      {required VaultApi that, required String id, String? albumId});
+
+  Future<String> crateApiVaultVaultApiUnlock(
+      {required VaultApi that, required List<int> passphrase});
+
+  Future<String> crateApiVaultVaultApiUnlockWithPlatformKey(
+      {required VaultApi that, required List<int> key});
+
+  Future<String> crateApiVaultVaultApiUnlockWithRecoveryPhrase(
+      {required VaultApi that, required String words});
+
+  Future<int> crateApiVaultVaultApiVaultCount({required VaultApi that});
+
   String crateApiVaultCoreVersion();
 
   Future<void> crateApiVaultInitApp();
+
+  String crateApiVaultMaskNumber({required String number});
+
+  Future<int> crateApiVaultWipePlaintextDir({required String dir});
+
+  RustArcIncrementStrongCountFnType
+      get rust_arc_increment_strong_count_VaultApi;
+
+  RustArcDecrementStrongCountFnType
+      get rust_arc_decrement_strong_count_VaultApi;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_VaultApiPtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -96,11 +179,681 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  Future<String> crateApiVaultVaultApiCreateAlbum(
+      {required VaultApi that, required String name}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(name, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 1, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiCreateAlbumConstMeta,
+      argValues: [that, name],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiCreateAlbumConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_create_album",
+        argNames: ["that", "name"],
+      );
+
+  @override
+  Future<CreatedVault> crateApiVaultVaultApiCreateVault(
+      {required VaultApi that, required List<int> passphrase}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_list_prim_u_8_loose(passphrase, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 2, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_created_vault,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiCreateVaultConstMeta,
+      argValues: [that, passphrase],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiCreateVaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_create_vault",
+        argNames: ["that", "passphrase"],
+      );
+
+  @override
+  Future<void> crateApiVaultVaultApiDelete(
+      {required VaultApi that, required String id}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(id, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 3, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiDeleteConstMeta,
+      argValues: [that, id],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiDeleteConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_delete",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiVaultVaultApiDeleteAlbum(
+      {required VaultApi that, required String id}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(id, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 4, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiDeleteAlbumConstMeta,
+      argValues: [that, id],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiDeleteAlbumConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_delete_album",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiVaultVaultApiEnrollPlatformKey(
+      {required VaultApi that, required List<int> key}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_list_prim_u_8_loose(key, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 5, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiEnrollPlatformKeyConstMeta,
+      argValues: [that, key],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiEnrollPlatformKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_enroll_platform_key",
+        argNames: ["that", "key"],
+      );
+
+  @override
+  Future<String> crateApiVaultVaultApiExportForPlayback(
+      {required VaultApi that, required String id, required String dir}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(id, serializer);
+        sse_encode_String(dir, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 6, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiExportForPlaybackConstMeta,
+      argValues: [that, id, dir],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiExportForPlaybackConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_export_for_playback",
+        argNames: ["that", "id", "dir"],
+      );
+
+  @override
+  Future<VaultItem> crateApiVaultVaultApiGet(
+      {required VaultApi that, required String id}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(id, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 7, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_vault_item,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiGetConstMeta,
+      argValues: [that, id],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiGetConstMeta => const TaskConstMeta(
+        debugName: "VaultApi_get",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<VaultItem> crateApiVaultVaultApiImportBytes(
+      {required VaultApi that,
+      required List<int> data,
+      required ImportOptions options}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_list_prim_u_8_loose(data, serializer);
+        sse_encode_box_autoadd_import_options(options, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 8, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_vault_item,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiImportBytesConstMeta,
+      argValues: [that, data, options],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiImportBytesConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_import_bytes",
+        argNames: ["that", "data", "options"],
+      );
+
+  @override
+  Future<VaultItem> crateApiVaultVaultApiImportFile(
+      {required VaultApi that,
+      required String path,
+      required ImportOptions options}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(path, serializer);
+        sse_encode_box_autoadd_import_options(options, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 9, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_vault_item,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiImportFileConstMeta,
+      argValues: [that, path, options],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiImportFileConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_import_file",
+        argNames: ["that", "path", "options"],
+      );
+
+  @override
+  bool crateApiVaultVaultApiIsUnlocked({required VaultApi that}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_bool,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiVaultVaultApiIsUnlockedConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiIsUnlockedConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_is_unlocked",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<List<VaultItem>> crateApiVaultVaultApiList(
+      {required VaultApi that, String? albumId, ItemKind? kind}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_opt_String(albumId, serializer);
+        sse_encode_opt_box_autoadd_item_kind(kind, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 11, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_vault_item,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiListConstMeta,
+      argValues: [that, albumId, kind],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiListConstMeta => const TaskConstMeta(
+        debugName: "VaultApi_list",
+        argNames: ["that", "albumId", "kind"],
+      );
+
+  @override
+  Future<List<VaultAlbum>> crateApiVaultVaultApiListAlbums(
+      {required VaultApi that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 12, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_vault_album,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiListAlbumsConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiListAlbumsConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_list_albums",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiVaultVaultApiLock({required VaultApi that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 13, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiLockConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiLockConstMeta => const TaskConstMeta(
+        debugName: "VaultApi_lock",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<VaultApi> crateApiVaultVaultApiOpen({required String root}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(root, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 14, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData:
+            sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiOpenConstMeta,
+      argValues: [root],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiOpenConstMeta => const TaskConstMeta(
+        debugName: "VaultApi_open",
+        argNames: ["root"],
+      );
+
+  @override
+  Stream<ReadChunk> crateApiVaultVaultApiReadStream(
+      {required VaultApi that, required String id}) {
+    final sink = RustStreamSink<ReadChunk>();
+    unawaited(handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(id, serializer);
+        sse_encode_StreamSink_read_chunk_Sse(sink, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 15, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiVaultVaultApiReadStreamConstMeta,
+      argValues: [that, id, sink],
+      apiImpl: this,
+    )));
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiReadStreamConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_read_stream",
+        argNames: ["that", "id", "sink"],
+      );
+
+  @override
+  Future<Uint8List?> crateApiVaultVaultApiReadThumbnail(
+      {required VaultApi that, required String id}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(id, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 16, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiReadThumbnailConstMeta,
+      argValues: [that, id],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiReadThumbnailConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_read_thumbnail",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiVaultVaultApiRemovePlatformKey(
+      {required VaultApi that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 17, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiRemovePlatformKeyConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiRemovePlatformKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_remove_platform_key",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiVaultVaultApiRenameAlbum(
+      {required VaultApi that, required String id, required String name}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(id, serializer);
+        sse_encode_String(name, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 18, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiRenameAlbumConstMeta,
+      argValues: [that, id, name],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiRenameAlbumConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_rename_album",
+        argNames: ["that", "id", "name"],
+      );
+
+  @override
+  Future<List<VaultItem>> crateApiVaultVaultApiSearch(
+      {required VaultApi that, required String query}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(query, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 19, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_vault_item,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiSearchConstMeta,
+      argValues: [that, query],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiSearchConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_search",
+        argNames: ["that", "query"],
+      );
+
+  @override
+  Future<void> crateApiVaultVaultApiSetItemAlbum(
+      {required VaultApi that, required String id, String? albumId}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(id, serializer);
+        sse_encode_opt_String(albumId, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 20, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiSetItemAlbumConstMeta,
+      argValues: [that, id, albumId],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiSetItemAlbumConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_set_item_album",
+        argNames: ["that", "id", "albumId"],
+      );
+
+  @override
+  Future<String> crateApiVaultVaultApiUnlock(
+      {required VaultApi that, required List<int> passphrase}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_list_prim_u_8_loose(passphrase, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 21, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiUnlockConstMeta,
+      argValues: [that, passphrase],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiUnlockConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_unlock",
+        argNames: ["that", "passphrase"],
+      );
+
+  @override
+  Future<String> crateApiVaultVaultApiUnlockWithPlatformKey(
+      {required VaultApi that, required List<int> key}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_list_prim_u_8_loose(key, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 22, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiUnlockWithPlatformKeyConstMeta,
+      argValues: [that, key],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiUnlockWithPlatformKeyConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_unlock_with_platform_key",
+        argNames: ["that", "key"],
+      );
+
+  @override
+  Future<String> crateApiVaultVaultApiUnlockWithRecoveryPhrase(
+      {required VaultApi that, required String words}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_String(words, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 23, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiUnlockWithRecoveryPhraseConstMeta,
+      argValues: [that, words],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiUnlockWithRecoveryPhraseConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_unlock_with_recovery_phrase",
+        argNames: ["that", "words"],
+      );
+
+  @override
+  Future<int> crateApiVaultVaultApiVaultCount({required VaultApi that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 24, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_u_32,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiVaultCountConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiVaultCountConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_vault_count",
+        argNames: ["that"],
+      );
+
+  @override
   String crateApiVaultCoreVersion() {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -123,7 +876,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 2, port: port_);
+            funcId: 26, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -140,6 +893,98 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: [],
       );
 
+  @override
+  String crateApiVaultMaskNumber({required String number}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(number, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiVaultMaskNumberConstMeta,
+      argValues: [number],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultMaskNumberConstMeta => const TaskConstMeta(
+        debugName: "mask_number",
+        argNames: ["number"],
+      );
+
+  @override
+  Future<int> crateApiVaultWipePlaintextDir({required String dir}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(dir, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 28, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_u_32,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultWipePlaintextDirConstMeta,
+      argValues: [dir],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultWipePlaintextDirConstMeta =>
+      const TaskConstMeta(
+        debugName: "wipe_plaintext_dir",
+        argNames: ["dir"],
+      );
+
+  RustArcIncrementStrongCountFnType
+      get rust_arc_increment_strong_count_VaultApi => wire
+          .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi;
+
+  RustArcDecrementStrongCountFnType
+      get rust_arc_decrement_strong_count_VaultApi => wire
+          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi;
+
+  @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AnyhowException(raw as String);
+  }
+
+  @protected
+  VaultApi
+      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return VaultApiImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  VaultApi
+      dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return VaultApiImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  VaultApi
+      dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return VaultApiImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  RustStreamSink<ReadChunk> dco_decode_StreamSink_read_chunk_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
   @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -147,9 +992,178 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  DocumentInfo dco_decode_box_autoadd_document_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_document_info(raw);
+  }
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_i_64(raw);
+  }
+
+  @protected
+  ImportOptions dco_decode_box_autoadd_import_options(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_import_options(raw);
+  }
+
+  @protected
+  ItemKind dco_decode_box_autoadd_item_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_item_kind(raw);
+  }
+
+  @protected
+  VaultError dco_decode_box_autoadd_vault_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_vault_error(raw);
+  }
+
+  @protected
+  CreatedVault dco_decode_created_vault(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CreatedVault(
+      vaultId: dco_decode_String(arr[0]),
+      recoveryWords: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  DocumentInfo dco_decode_document_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return DocumentInfo(
+      docType: dco_decode_String(arr[0]),
+      expiryDate: dco_decode_opt_box_autoadd_i_64(arr[1]),
+      maskedNumber: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeI64(raw);
+  }
+
+  @protected
+  ImportOptions dco_decode_import_options(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return ImportOptions(
+      name: dco_decode_String(arr[0]),
+      kind: dco_decode_item_kind(arr[1]),
+      createdAt: dco_decode_i_64(arr[2]),
+      albumId: dco_decode_opt_String(arr[3]),
+      document: dco_decode_opt_box_autoadd_document_info(arr[4]),
+      ocrText: dco_decode_opt_String(arr[5]),
+      thumbnail: dco_decode_opt_list_prim_u_8_strict(arr[6]),
+    );
+  }
+
+  @protected
+  ItemKind dco_decode_item_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ItemKind.values[raw as int];
+  }
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<VaultAlbum> dco_decode_list_vault_album(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_vault_album).toList();
+  }
+
+  @protected
+  List<VaultItem> dco_decode_list_vault_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_vault_item).toList();
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  DocumentInfo? dco_decode_opt_box_autoadd_document_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_document_info(raw);
+  }
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  ItemKind? dco_decode_opt_box_autoadd_item_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_item_kind(raw);
+  }
+
+  @protected
+  VaultError? dco_decode_opt_box_autoadd_vault_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_vault_error(raw);
+  }
+
+  @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
+  }
+
+  @protected
+  ReadChunk dco_decode_read_chunk(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ReadChunk(
+      data: dco_decode_list_prim_u_8_strict(arr[0]),
+      error: dco_decode_opt_box_autoadd_vault_error(arr[1]),
+      end: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
+  int dco_decode_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -165,6 +1179,91 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt dco_decode_usize(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeU64(raw);
+  }
+
+  @protected
+  VaultAlbum dco_decode_vault_album(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return VaultAlbum(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      createdAt: dco_decode_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  VaultError dco_decode_vault_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return VaultError.values[raw as int];
+  }
+
+  @protected
+  VaultItem dco_decode_vault_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return VaultItem(
+      id: dco_decode_String(arr[0]),
+      kind: dco_decode_item_kind(arr[1]),
+      name: dco_decode_String(arr[2]),
+      albumId: dco_decode_opt_String(arr[3]),
+      createdAt: dco_decode_i_64(arr[4]),
+      size: dco_decode_i_64(arr[5]),
+      hasThumbnail: dco_decode_bool(arr[6]),
+      document: dco_decode_opt_box_autoadd_document_info(arr[7]),
+      ocrText: dco_decode_opt_String(arr[8]),
+    );
+  }
+
+  @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_String(deserializer);
+    return AnyhowException(inner);
+  }
+
+  @protected
+  VaultApi
+      sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return VaultApiImpl.frbInternalSseDecode(
+        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  VaultApi
+      sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return VaultApiImpl.frbInternalSseDecode(
+        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  VaultApi
+      sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return VaultApiImpl.frbInternalSseDecode(
+        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  RustStreamSink<ReadChunk> sse_decode_StreamSink_read_chunk_Sse(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
@@ -172,10 +1271,221 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  DocumentInfo sse_decode_box_autoadd_document_info(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_document_info(deserializer));
+  }
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_64(deserializer));
+  }
+
+  @protected
+  ImportOptions sse_decode_box_autoadd_import_options(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_import_options(deserializer));
+  }
+
+  @protected
+  ItemKind sse_decode_box_autoadd_item_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_item_kind(deserializer));
+  }
+
+  @protected
+  VaultError sse_decode_box_autoadd_vault_error(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_vault_error(deserializer));
+  }
+
+  @protected
+  CreatedVault sse_decode_created_vault(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_vaultId = sse_decode_String(deserializer);
+    var var_recoveryWords = sse_decode_String(deserializer);
+    return CreatedVault(vaultId: var_vaultId, recoveryWords: var_recoveryWords);
+  }
+
+  @protected
+  DocumentInfo sse_decode_document_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_docType = sse_decode_String(deserializer);
+    var var_expiryDate = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_maskedNumber = sse_decode_opt_String(deserializer);
+    return DocumentInfo(
+        docType: var_docType,
+        expiryDate: var_expiryDate,
+        maskedNumber: var_maskedNumber);
+  }
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getPlatformInt64();
+  }
+
+  @protected
+  ImportOptions sse_decode_import_options(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_kind = sse_decode_item_kind(deserializer);
+    var var_createdAt = sse_decode_i_64(deserializer);
+    var var_albumId = sse_decode_opt_String(deserializer);
+    var var_document = sse_decode_opt_box_autoadd_document_info(deserializer);
+    var var_ocrText = sse_decode_opt_String(deserializer);
+    var var_thumbnail = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    return ImportOptions(
+        name: var_name,
+        kind: var_kind,
+        createdAt: var_createdAt,
+        albumId: var_albumId,
+        document: var_document,
+        ocrText: var_ocrText,
+        thumbnail: var_thumbnail);
+  }
+
+  @protected
+  ItemKind sse_decode_item_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ItemKind.values[inner];
+  }
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<VaultAlbum> sse_decode_list_vault_album(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <VaultAlbum>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_vault_album(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<VaultItem> sse_decode_list_vault_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <VaultItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_vault_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  DocumentInfo? sse_decode_opt_box_autoadd_document_info(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_document_info(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  ItemKind? sse_decode_opt_box_autoadd_item_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_item_kind(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  VaultError? sse_decode_opt_box_autoadd_vault_error(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_vault_error(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_prim_u_8_strict(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  ReadChunk sse_decode_read_chunk(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_data = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_error = sse_decode_opt_box_autoadd_vault_error(deserializer);
+    var var_end = sse_decode_bool(deserializer);
+    return ReadChunk(data: var_data, error: var_error, end: var_end);
+  }
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint32();
   }
 
   @protected
@@ -190,15 +1500,96 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
+  BigInt sse_decode_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
+    return deserializer.buffer.getBigUint64();
   }
 
   @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
+  VaultAlbum sse_decode_vault_album(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_createdAt = sse_decode_i_64(deserializer);
+    return VaultAlbum(id: var_id, name: var_name, createdAt: var_createdAt);
+  }
+
+  @protected
+  VaultError sse_decode_vault_error(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return VaultError.values[inner];
+  }
+
+  @protected
+  VaultItem sse_decode_vault_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_kind = sse_decode_item_kind(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_albumId = sse_decode_opt_String(deserializer);
+    var var_createdAt = sse_decode_i_64(deserializer);
+    var var_size = sse_decode_i_64(deserializer);
+    var var_hasThumbnail = sse_decode_bool(deserializer);
+    var var_document = sse_decode_opt_box_autoadd_document_info(deserializer);
+    var var_ocrText = sse_decode_opt_String(deserializer);
+    return VaultItem(
+        id: var_id,
+        kind: var_kind,
+        name: var_name,
+        albumId: var_albumId,
+        createdAt: var_createdAt,
+        size: var_size,
+        hasThumbnail: var_hasThumbnail,
+        document: var_document,
+        ocrText: var_ocrText);
+  }
+
+  @protected
+  void sse_encode_AnyhowException(
+      AnyhowException self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void
+      sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          VaultApi self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+        (self as VaultApiImpl).frbInternalSseEncode(move: true), serializer);
+  }
+
+  @protected
+  void
+      sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          VaultApi self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+        (self as VaultApiImpl).frbInternalSseEncode(move: false), serializer);
+  }
+
+  @protected
+  void
+      sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          VaultApi self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+        (self as VaultApiImpl).frbInternalSseEncode(move: null), serializer);
+  }
+
+  @protected
+  void sse_encode_StreamSink_read_chunk_Sse(
+      RustStreamSink<ReadChunk> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+        self.setupAndSerialize(
+            codec: SseCodec(
+          decodeSuccessData: sse_decode_read_chunk,
+          decodeErrorData: sse_decode_AnyhowException,
+        )),
+        serializer);
   }
 
   @protected
@@ -208,11 +1599,205 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_document_info(
+      DocumentInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_document_info(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+      PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_import_options(
+      ImportOptions self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_import_options(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_item_kind(
+      ItemKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_item_kind(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_vault_error(
+      VaultError self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_vault_error(self, serializer);
+  }
+
+  @protected
+  void sse_encode_created_vault(CreatedVault self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.vaultId, serializer);
+    sse_encode_String(self.recoveryWords, serializer);
+  }
+
+  @protected
+  void sse_encode_document_info(DocumentInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.docType, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.expiryDate, serializer);
+    sse_encode_opt_String(self.maskedNumber, serializer);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putPlatformInt64(self);
+  }
+
+  @protected
+  void sse_encode_import_options(ImportOptions self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_item_kind(self.kind, serializer);
+    sse_encode_i_64(self.createdAt, serializer);
+    sse_encode_opt_String(self.albumId, serializer);
+    sse_encode_opt_box_autoadd_document_info(self.document, serializer);
+    sse_encode_opt_String(self.ocrText, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.thumbnail, serializer);
+  }
+
+  @protected
+  void sse_encode_item_kind(ItemKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(
+      List<int> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer
+        .putUint8List(self is Uint8List ? self : Uint8List.fromList(self));
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
       Uint8List self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_vault_album(
+      List<VaultAlbum> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_vault_album(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_vault_item(
+      List<VaultItem> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_vault_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_document_info(
+      DocumentInfo? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_document_info(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+      PlatformInt64? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_item_kind(
+      ItemKind? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_item_kind(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_vault_error(
+      VaultError? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_vault_error(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+      Uint8List? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_prim_u_8_strict(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_read_chunk(ReadChunk self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.data, serializer);
+    sse_encode_opt_box_autoadd_vault_error(self.error, serializer);
+    sse_encode_bool(self.end, serializer);
+  }
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint32(self);
   }
 
   @protected
@@ -227,14 +1812,182 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
+  void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
+    serializer.buffer.putBigUint64(self);
   }
 
   @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
+  void sse_encode_vault_album(VaultAlbum self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_i_64(self.createdAt, serializer);
   }
+
+  @protected
+  void sse_encode_vault_error(VaultError self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_vault_item(VaultItem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_item_kind(self.kind, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.albumId, serializer);
+    sse_encode_i_64(self.createdAt, serializer);
+    sse_encode_i_64(self.size, serializer);
+    sse_encode_bool(self.hasThumbnail, serializer);
+    sse_encode_opt_box_autoadd_document_info(self.document, serializer);
+    sse_encode_opt_String(self.ocrText, serializer);
+  }
+}
+
+@sealed
+class VaultApiImpl extends RustOpaque implements VaultApi {
+  // Not to be used by end users
+  VaultApiImpl.frbInternalDcoDecode(List<dynamic> wire)
+      : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  VaultApiImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+      : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_VaultApi,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_VaultApi,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_VaultApiPtr,
+  );
+
+  /// Creates an album and returns its id.
+  Future<String> createAlbum({required String name}) => RustLib.instance.api
+      .crateApiVaultVaultApiCreateAlbum(that: this, name: name);
+
+  /// Creates a locked vault. `passphrase` is zeroized here; the caller
+  /// should also clear its copy.
+  Future<CreatedVault> createVault({required List<int> passphrase}) =>
+      RustLib.instance.api
+          .crateApiVaultVaultApiCreateVault(that: this, passphrase: passphrase);
+
+  /// Deletes an item (best-effort secure overwrite).
+  Future<void> delete({required String id}) =>
+      RustLib.instance.api.crateApiVaultVaultApiDelete(that: this, id: id);
+
+  /// Deletes an album; its items stay in the vault.
+  Future<void> deleteAlbum({required String id}) =>
+      RustLib.instance.api.crateApiVaultVaultApiDeleteAlbum(that: this, id: id);
+
+  /// Enrols a 32-byte platform key for the unlocked vault.
+  Future<void> enrollPlatformKey({required List<int> key}) =>
+      RustLib.instance.api
+          .crateApiVaultVaultApiEnrollPlatformKey(that: this, key: key);
+
+  /// Decrypts an item to a plaintext file in `dir` for a platform player
+  /// that needs a path (video). Returns the path. The app must wipe `dir`
+  /// with [`wipe_plaintext_dir`] on lock, on background and at launch.
+  Future<String> exportForPlayback({required String id, required String dir}) =>
+      RustLib.instance.api
+          .crateApiVaultVaultApiExportForPlayback(that: this, id: id, dir: dir);
+
+  /// One item.
+  Future<VaultItem> get_({required String id}) =>
+      RustLib.instance.api.crateApiVaultVaultApiGet(that: this, id: id);
+
+  /// Imports bytes already in memory (e.g. a camera capture or scan).
+  Future<VaultItem> importBytes(
+          {required List<int> data, required ImportOptions options}) =>
+      RustLib.instance.api.crateApiVaultVaultApiImportBytes(
+          that: this, data: data, options: options);
+
+  /// Imports a file the app can read by path (e.g. from a picker).
+  Future<VaultItem> importFile(
+          {required String path, required ImportOptions options}) =>
+      RustLib.instance.api.crateApiVaultVaultApiImportFile(
+          that: this, path: path, options: options);
+
+  /// Whether a vault is unlocked. Cheap; runs on the calling isolate.
+  bool isUnlocked() => RustLib.instance.api.crateApiVaultVaultApiIsUnlocked(
+        that: this,
+      );
+
+  /// Items, newest first, optionally filtered.
+  Future<List<VaultItem>> list({String? albumId, ItemKind? kind}) =>
+      RustLib.instance.api
+          .crateApiVaultVaultApiList(that: this, albumId: albumId, kind: kind);
+
+  /// All albums, oldest first.
+  Future<List<VaultAlbum>> listAlbums() =>
+      RustLib.instance.api.crateApiVaultVaultApiListAlbums(
+        that: this,
+      );
+
+  /// Locks and zeroizes all keys, metadata and the search index.
+  Future<void> lock() => RustLib.instance.api.crateApiVaultVaultApiLock(
+        that: this,
+      );
+
+  /// Streams an item's plaintext to Dart in chunks of up to 64 KiB.
+  ///
+  /// The stream always finishes with exactly one event whose `end` is
+  /// true: with `error` set on failure (locked, not found, tampered or
+  /// truncated data), unset on success. The consumer must treat a stream
+  /// without that final event, or with an error, as failed and discard
+  /// everything received.
+  ///
+  /// Errors are not returned as `Err`: flutter_rust_bridge reports a
+  /// stream function's `Err` outside the stream, so the Dart stream would
+  /// end normally and partial plaintext would look complete.
+  Stream<ReadChunk> readStream({required String id}) =>
+      RustLib.instance.api.crateApiVaultVaultApiReadStream(that: this, id: id);
+
+  /// The decrypted thumbnail (JPEG), if any.
+  Future<Uint8List?> readThumbnail({required String id}) => RustLib.instance.api
+      .crateApiVaultVaultApiReadThumbnail(that: this, id: id);
+
+  /// Removes the platform key slot.
+  Future<void> removePlatformKey() =>
+      RustLib.instance.api.crateApiVaultVaultApiRemovePlatformKey(
+        that: this,
+      );
+
+  /// Renames an album.
+  Future<void> renameAlbum({required String id, required String name}) =>
+      RustLib.instance.api
+          .crateApiVaultVaultApiRenameAlbum(that: this, id: id, name: name);
+
+  /// Prefix search over names, OCR text and document types.
+  Future<List<VaultItem>> search({required String query}) =>
+      RustLib.instance.api
+          .crateApiVaultVaultApiSearch(that: this, query: query);
+
+  /// Moves an item into an album, or out with `None`.
+  Future<void> setItemAlbum({required String id, String? albumId}) => RustLib
+      .instance.api
+      .crateApiVaultVaultApiSetItemAlbum(that: this, id: id, albumId: albumId);
+
+  /// Unlocks whichever vault the passphrase opens. Returns its id.
+  Future<String> unlock({required List<int> passphrase}) => RustLib.instance.api
+      .crateApiVaultVaultApiUnlock(that: this, passphrase: passphrase);
+
+  /// Unlocks with a 32-byte platform key released by biometrics.
+  Future<String> unlockWithPlatformKey({required List<int> key}) =>
+      RustLib.instance.api
+          .crateApiVaultVaultApiUnlockWithPlatformKey(that: this, key: key);
+
+  /// Unlocks with the 24-word recovery phrase.
+  Future<String> unlockWithRecoveryPhrase({required String words}) => RustLib
+      .instance.api
+      .crateApiVaultVaultApiUnlockWithRecoveryPhrase(that: this, words: words);
+
+  /// Number of vaults in this install.
+  Future<int> vaultCount() =>
+      RustLib.instance.api.crateApiVaultVaultApiVaultCount(
+        that: this,
+      );
 }
