@@ -52,7 +52,7 @@ AR_aarch64_linux_android=$NDK/toolchains/llvm/prebuilt/<host>/bin/llvm-ar \
 cd app
 flutter pub get
 flutter analyze --fatal-infos
-flutter test
+flutter test                           # vault checks against real Rust need: cargo build --release --manifest-path rust/Cargo.toml
 dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features lib/src/vault test integration_test
 flutter_rust_bridge_codegen generate   # after changing app/rust/src/api; commit the output
 flutter test integration_test          # on a device/emulator: checks Dart -> Rust

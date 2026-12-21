@@ -16,6 +16,8 @@ class SecretTextField extends StatelessWidget {
     this.onSubmitted,
     this.errorText,
     this.autofocus = false,
+    this.enabled = true,
+    this.textInputAction = TextInputAction.done,
     super.key,
   });
 
@@ -26,11 +28,14 @@ class SecretTextField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final String? errorText;
   final bool autofocus;
+  final bool enabled;
+  final TextInputAction textInputAction;
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      enabled: enabled,
       autofocus: autofocus,
       obscureText: obscureText,
       keyboardType: keyboardType,
@@ -42,9 +47,13 @@ class SecretTextField extends StatelessWidget {
       enableInteractiveSelection: false,
       contextMenuBuilder: null,
       autofillHints: null,
-      textInputAction: TextInputAction.done,
+      textInputAction: textInputAction,
       onSubmitted: onSubmitted,
-      decoration: InputDecoration(labelText: label, errorText: errorText),
+      decoration: InputDecoration(
+        labelText: label,
+        errorText: errorText,
+        border: const OutlineInputBorder(),
+      ),
     );
   }
 }
