@@ -47,3 +47,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // BiometricPrompt + CryptoObject for the Keystore-bound platform key.
+    // 1.4.0 needs compileSdk 36.1, which the vendored cargokit plugin can't
+    // parse yet; 1.1.0 has the same BiometricPrompt API used here.
+    implementation("androidx.biometric:biometric:1.1.0")
+}

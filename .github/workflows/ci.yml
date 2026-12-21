@@ -27,14 +27,40 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ matrix.crate }}
+      - name: cargo fmt
+        run: cargo fmt --check
       - name: cargo test
         run: cargo test --all-targets
       - name: cargo clippy
         run: cargo clippy --all-targets -- -D warnings
+
+  # The JNI entry points (app/rust/src/android.rs) only compile for Android.
+  bridge-android:
+    name: Rust (app/rust, Android)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
+          key: android
+      - name: cargo clippy (aarch64-linux-android)
+        # dart-sys builds a small C file, so point cc at the runner's NDK.
+        run: |
+          export CC_aarch64_linux_android="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          cargo clippy --target aarch64-linux-android -- -D warnings
 
   flutter:
     name: Flutter
@@ -50,6 +76,8 @@ jobs:
           cache: true
       - name: flutter pub get
         run: flutter pub get
+      - name: dart format
+        run: dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features lib/src/vault test integration_test
       - name: flutter analyze
         run: flutter analyze --fatal-infos
       - name: flutter test

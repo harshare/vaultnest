@@ -79,4 +79,38 @@ void main() {
     expect(repository.lockCalls, 0);
     await bringToForeground(tester);
   });
+
+  testWidgets('locks after a minute without input', (tester) async {
+    final container = await pumpGuard(tester);
+    await container
+        .read(vaultControllerProvider.notifier)
+        .unlock('correct horse');
+    await tester.pump();
+
+    await tester.pump(const Duration(seconds: 59));
+    expect(container.read(vaultControllerProvider), isA<VaultUnlocked>());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+    expect(repository.lockCalls, 1);
+  });
+
+  testWidgets('biometric unlock outside Dart shows up after refresh', (
+    tester,
+  ) async {
+    final container = await pumpGuard(tester);
+    repository.unlockNatively();
+    container
+        .read(vaultControllerProvider.notifier)
+        .refreshAfterBiometricUnlock();
+    expect(
+      container.read(vaultControllerProvider),
+      isA<VaultUnlocked>().having((s) => s.vaultId, 'vaultId', 'v1'),
+    );
+    await container.read(vaultControllerProvider.notifier).lock();
+    container
+        .read(vaultControllerProvider.notifier)
+        .refreshAfterBiometricUnlock();
+    expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+  });
 }

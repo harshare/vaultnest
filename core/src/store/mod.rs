@@ -215,6 +215,12 @@ impl VaultStore {
         Ok(())
     }
 
+    /// Whether the unlocked vault has a platform key slot. Only the open
+    /// vault is reported, so a decoy never reveals another vault's settings.
+    pub fn has_platform_key(&self) -> Result<bool> {
+        Ok(self.session()?.header.has_platform_key())
+    }
+
     /// Removes the platform key slot of the unlocked vault.
     pub fn remove_platform_key(&mut self) -> Result<()> {
         let s = self.session_mut()?;

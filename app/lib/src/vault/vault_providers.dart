@@ -73,6 +73,13 @@ class VaultController extends Notifier<VaultState> {
     state = const VaultLocked();
   }
 
+  /// Re-reads the lock state from Rust after biometric unlock, which runs
+  /// in Kotlin and Rust and never passes the key through Dart.
+  void refreshAfterBiometricUnlock() {
+    final id = _repository.currentVaultId;
+    state = id == null ? const VaultLocked() : VaultUnlocked(id);
+  }
+
   /// Whether auto-lock on background is currently suspended.
   bool get autoLockSuspended => _autoLockSuspensions > 0;
 

@@ -38,6 +38,17 @@ abstract interface class VaultRepository {
   /// Whether a vault is unlocked.
   bool get isUnlocked;
 
+  /// The open vault's id, or null when locked. Read after a biometric
+  /// unlock, which happens in Kotlin and Rust, outside Dart.
+  String? get currentVaultId;
+
+  /// Whether the open vault has biometric unlock enrolled. Only the open
+  /// vault is reported, so a decoy reveals nothing about other vaults.
+  Future<bool> hasPlatformKey();
+
+  /// Removes biometric unlock from the open vault.
+  Future<void> removePlatformKey();
+
   Future<VaultItem> importBytes(Uint8List data, ImportOptions options);
   Future<VaultItem> importFile(String path, ImportOptions options);
   Future<List<VaultItem>> list({String? albumId, ItemKind? kind});
@@ -119,6 +130,15 @@ class BridgeVaultRepository implements VaultRepository {
 
   @override
   bool get isUnlocked => _api.isUnlocked();
+
+  @override
+  String? get currentVaultId => _api.currentVaultId();
+
+  @override
+  Future<bool> hasPlatformKey() => _guard(_api.hasPlatformKey());
+
+  @override
+  Future<void> removePlatformKey() => _guard(_api.removePlatformKey());
 
   @override
   Future<VaultItem> importBytes(Uint8List data, ImportOptions options) async {

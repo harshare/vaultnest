@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `parse_album`, `parse_item`, `read`, `to_item`, `to_request`, `write`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SinkWriter`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `write`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `write`
 
 /// Version of `vault_core`, for the diagnostics screen.
 String coreVersion() => RustLib.instance.api.crateApiVaultCoreVersion();
@@ -31,14 +31,15 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// should also clear its copy.
   Future<CreatedVault> createVault({required List<int> passphrase});
 
+  /// The open vault's id, if any. Used after a biometric unlock, which
+  /// happens outside Dart.
+  String? currentVaultId();
+
   /// Deletes an item (best-effort secure overwrite).
   Future<void> delete({required String id});
 
   /// Deletes an album; its items stay in the vault.
   Future<void> deleteAlbum({required String id});
-
-  /// Enrols a 32-byte platform key for the unlocked vault.
-  Future<void> enrollPlatformKey({required List<int> key});
 
   /// Decrypts an item to a plaintext file in `dir` for a platform player
   /// that needs a path (video). Returns the path. The app must wipe `dir`
@@ -47,6 +48,10 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// One item.
   Future<VaultItem> get_({required String id});
+
+  /// Whether the open vault has biometric unlock enrolled. Only the open
+  /// vault is reported, so a decoy reveals nothing about other vaults.
+  Future<bool> hasPlatformKey();
 
   /// Imports bytes already in memory (e.g. a camera capture or scan).
   Future<VaultItem> importBytes(
@@ -69,6 +74,10 @@ abstract class VaultApi implements RustOpaqueInterface {
   Future<void> lock();
 
   /// Opens the store under `root` (the app's private support directory).
+  ///
+  /// The store is also registered for biometric unlock, which reaches it
+  /// from Kotlin over JNI (`crate::platform`), so the platform key never
+  /// passes through Dart.
   static Future<VaultApi> open({required String root}) =>
       RustLib.instance.api.crateApiVaultVaultApiOpen(root: root);
 
@@ -102,9 +111,6 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Unlocks whichever vault the passphrase opens. Returns its id.
   Future<String> unlock({required List<int> passphrase});
-
-  /// Unlocks with a 32-byte platform key released by biometrics.
-  Future<String> unlockWithPlatformKey({required List<int> key});
 
   /// Unlocks with the 24-word recovery phrase.
   Future<String> unlockWithRecoveryPhrase({required String words});

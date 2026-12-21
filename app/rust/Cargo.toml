@@ -14,6 +14,14 @@ flutter_rust_bridge = "=2.13.0"
 vault_core = { path = "../../core" }
 zeroize = "1"
 
+# JNI entry points so Kotlin can hand the Keystore-released platform key
+# straight to Rust without it passing through Dart (see src/android.rs).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+
 [lints.rust]
 # deny (not forbid) so the generated FFI module alone can opt in; vault_core stays forbid.
 unsafe_code = "deny"
