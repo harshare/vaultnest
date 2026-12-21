@@ -71,7 +71,10 @@ class PlatformPhotoPicker implements PhotoPicker {
     if (name is! String || bytes is! Uint8List) {
       throw const PhotoPickException(PhotoPickFailure.unreadable);
     }
-    return PickedPhoto(name: name, bytes: bytes);
+    // Channel replies arrive as unmodifiable views on Android, which the
+    // repository could not zero after import. Hand over a writable copy;
+    // the read-only original can only be freed, not wiped.
+    return PickedPhoto(name: name, bytes: Uint8List.fromList(bytes));
   }
 }
 

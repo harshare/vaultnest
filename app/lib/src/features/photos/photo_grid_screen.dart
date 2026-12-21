@@ -38,6 +38,7 @@ class _PhotoGridScreenState extends ConsumerState<PhotoGridScreen> {
         ),
       );
       ref.invalidate(vaultItemsProvider);
+      _showMessage('Photo imported');
     } on PhotoPickException catch (e) {
       final message = switch (e.reason) {
         PhotoPickFailure.tooLarge => 'That photo is too large to import.',
@@ -45,18 +46,22 @@ class _PhotoGridScreenState extends ConsumerState<PhotoGridScreen> {
           "Importing photos isn't available on this device yet.",
         PhotoPickFailure.unreadable => "That photo couldn't be read.",
       };
-      _showError(message);
+      _showMessage(message);
     } on VaultException catch (e) {
       // A lock while importing sends us to the unlock screen anyway.
       if (e.code != VaultError.locked) {
-        _showError("The photo couldn't be imported.");
+        _showMessage("The photo couldn't be imported.");
       }
+    } on Object {
+      // Never fail silently; the message says nothing about the photo.
+      _showMessage("The photo couldn't be imported.");
+      rethrow;
     } finally {
       if (mounted) setState(() => _importing = false);
     }
   }
 
-  void _showError(String message) {
+  void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

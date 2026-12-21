@@ -91,6 +91,7 @@ void main() {
         isFalse,
       );
       expect(repo.importedNames, ['beach.png']);
+      expect(find.text('Photo imported'), findsOneWidget);
       expect(find.byType(Image), findsOneWidget);
       expect(find.text('No photos yet'), findsNothing);
 
