@@ -7,8 +7,8 @@
 
 use std::fs::File;
 use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::path::PathBuf;
+use std::sync::{Arc, RwLockReadGuard, RwLockWriteGuard};
 
 use flutter_rust_bridge::frb;
 use vault_core::store::{
@@ -19,6 +19,7 @@ use vault_core::{CoreError, KdfParams, RecoveryPhrase, VaultStore};
 use zeroize::Zeroize;
 
 use crate::frb_generated::StreamSink;
+use crate::shared::SharedStore;
 
 /// Called once by the generated Dart `RustLib.init()`.
 #[frb(init)]
@@ -222,16 +223,10 @@ pub fn mask_number(number: String) -> String {
     store::mask_number(&number)
 }
 
-/// Wipes every file in `dir` (overwrite, sync, delete). Used for the video
-/// playback directory on lock, on background and at launch.
-pub fn wipe_plaintext_dir(dir: String) -> Result<u32, VaultError> {
-    Ok(store::wipe_dir(Path::new(&dir))? as u32)
-}
-
 /// Handle to all vaults under one directory. Opaque to Dart.
 #[frb(opaque)]
 pub struct VaultApi {
-    store: Arc<RwLock<VaultStore>>,
+    store: Arc<SharedStore>,
 }
 
 impl VaultApi {
@@ -241,7 +236,7 @@ impl VaultApi {
     /// from Kotlin over JNI (`crate::platform`), so the platform key never
     /// passes through Dart.
     pub fn open(root: String) -> Result<VaultApi, VaultError> {
-        let store = Arc::new(RwLock::new(VaultStore::open(PathBuf::from(root))?));
+        let store = Arc::new(SharedStore::new(VaultStore::open(PathBuf::from(root))?));
         crate::platform::register(&store);
         Ok(VaultApi { store })
     }
@@ -333,8 +328,7 @@ impl VaultApi {
     /// happens outside Dart.
     #[frb(sync)]
     pub fn current_vault_id(&self) -> Option<String> {
-        self.store
-            .read()
+        self.read()
             .ok()
             .and_then(|s| s.current_vault())
             .map(|id| id.to_hex())
@@ -345,16 +339,16 @@ impl VaultApi {
         Ok(self.write()?.remove_platform_key()?)
     }
 
-    /// Locks and zeroizes all keys, metadata and the search index.
+    /// Locks and zeroizes all keys, metadata and the search index. Running
+    /// imports, exports and reads are stopped, not waited for.
     pub fn lock(&self) -> Result<(), VaultError> {
-        self.write()?.lock();
-        Ok(())
+        self.store.lock()
     }
 
     /// Whether a vault is unlocked. Cheap; runs on the calling isolate.
     #[frb(sync)]
     pub fn is_unlocked(&self) -> bool {
-        self.store.read().map(|s| s.is_unlocked()).unwrap_or(false)
+        self.read().map(|s| s.is_unlocked()).unwrap_or(false)
     }
 
     /// Imports a file the app can read by path (e.g. from a picker).
@@ -365,9 +359,8 @@ impl VaultApi {
     ) -> Result<VaultItem, VaultError> {
         let request = to_request(options)?;
         let input = std::io::BufReader::new(File::open(path)?);
-        let mut store = self.write()?;
-        let id = store.import(input, request)?;
-        Ok(to_item(&store.get(id)?))
+        let id = self.store.import(input, request)?;
+        Ok(to_item(&self.read()?.get(id)?))
     }
 
     /// Imports bytes already in memory (e.g. a camera capture or scan).
@@ -378,9 +371,8 @@ impl VaultApi {
     ) -> Result<VaultItem, VaultError> {
         let request = to_request(options);
         let result = request.and_then(|request| {
-            let mut store = self.write()?;
-            let id = store.import(&data[..], request)?;
-            Ok(to_item(&store.get(id)?))
+            let id = self.store.import(&data[..], request)?;
+            Ok(to_item(&self.read()?.get(id)?))
         });
         data.zeroize();
         result
@@ -421,11 +413,7 @@ impl VaultApi {
     /// stream function's `Err` outside the stream, so the Dart stream would
     /// end normally and partial plaintext would look complete.
     pub fn read_stream(&self, id: String, sink: StreamSink<ReadChunk>) {
-        let result = parse_item(&id).and_then(|id| {
-            let store = self.read()?;
-            store.read_stream(id, SinkWriter(&sink))?;
-            Ok(())
-        });
+        let result = parse_item(&id).and_then(|id| self.store.read_to(id, SinkWriter(&sink)));
         let _ = sink.add(ReadChunk {
             data: Vec::new(),
             error: result.err(),
@@ -439,14 +427,10 @@ impl VaultApi {
         Ok(thumb.map(|t| t.to_vec()))
     }
 
-    /// Decrypts an item to a plaintext file in `dir` for a platform player
-    /// that needs a path (video). Returns the path. The app must wipe `dir`
-    /// with [`wipe_plaintext_dir`] on lock, on background and at launch.
-    pub fn export_for_playback(&self, id: String, dir: String) -> Result<String, VaultError> {
-        let path = self
-            .read()?
-            .export_for_playback(parse_item(&id)?, Path::new(&dir))?;
-        Ok(path.to_string_lossy().into_owned())
+    /// Checks that an item reads back in full. Call before the user deletes
+    /// the original it was imported from.
+    pub fn verify(&self, id: String) -> Result<(), VaultError> {
+        self.store.verify(parse_item(&id)?)
     }
 
     /// Deletes an item (best-effort secure overwrite).
@@ -489,12 +473,12 @@ impl VaultApi {
             .collect())
     }
 
-    fn read(&self) -> Result<std::sync::RwLockReadGuard<'_, VaultStore>, VaultError> {
-        self.store.read().map_err(|_| VaultError::Internal)
+    fn read(&self) -> Result<RwLockReadGuard<'_, VaultStore>, VaultError> {
+        self.store.read()
     }
 
-    fn write(&self) -> Result<std::sync::RwLockWriteGuard<'_, VaultStore>, VaultError> {
-        self.store.write().map_err(|_| VaultError::Internal)
+    fn write(&self) -> Result<RwLockWriteGuard<'_, VaultStore>, VaultError> {
+        self.store.write()
     }
 }
 
@@ -529,11 +513,11 @@ impl Write for SinkWriter<'_> {
     }
 }
 
-fn parse_item(id: &str) -> Result<ItemId, VaultError> {
+pub(crate) fn parse_item(id: &str) -> Result<ItemId, VaultError> {
     ItemId::from_hex(id).map_err(|_| VaultError::InvalidInput)
 }
 
-fn parse_album(id: &str) -> Result<AlbumId, VaultError> {
+pub(crate) fn parse_album(id: &str) -> Result<AlbumId, VaultError> {
     AlbumId::from_hex(id).map_err(|_| VaultError::InvalidInput)
 }
 

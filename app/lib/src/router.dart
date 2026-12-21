@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/home/home_screen.dart';
+import 'package:vault/src/features/media/albums_screen.dart';
+import 'package:vault/src/features/media/items_screen.dart';
+import 'package:vault/src/features/media/media_providers.dart';
+import 'package:vault/src/features/media/viewer_screen.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/onboarding/setup_screen.dart';
-import 'package:vault/src/features/photos/photo_grid_screen.dart';
-import 'package:vault/src/features/photos/photo_viewer_screen.dart';
 import 'package:vault/src/features/unlock/recovery_unlock_screen.dart';
 import 'package:vault/src/features/unlock/unlock_screen.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -58,12 +60,36 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/photos',
-        builder: (context, state) => const PhotoGridScreen(),
+        builder: (context, state) => const ItemsScreen(),
         routes: [
           GoRoute(
             path: ':id',
             builder: (context, state) =>
-                PhotoViewerScreen(id: state.pathParameters['id']!),
+                ViewerScreen(id: state.pathParameters['id']!),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/files',
+        builder: (context, state) => const ItemsScreen(source: PlainFiles()),
+      ),
+      GoRoute(
+        path: '/albums',
+        builder: (context, state) => const AlbumsScreen(),
+        routes: [
+          GoRoute(
+            path: ':album',
+            builder: (context, state) =>
+                ItemsScreen(source: InAlbum(state.pathParameters['album']!)),
+            routes: [
+              GoRoute(
+                path: ':id',
+                builder: (context, state) => ViewerScreen(
+                  id: state.pathParameters['id']!,
+                  source: InAlbum(state.pathParameters['album']!),
+                ),
+              ),
+            ],
           ),
         ],
       ),

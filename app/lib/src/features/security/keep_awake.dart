@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Keeps the screen on while [child] is shown, for screens the user copies
-/// onto paper. The phone going to sleep would lock the vault half-way.
+/// onto paper or watches. The phone going to sleep would lock the vault
+/// half-way.
 class KeepAwake extends StatefulWidget {
   const KeepAwake({required this.child, super.key});
 

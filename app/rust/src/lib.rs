@@ -7,6 +7,7 @@
 mod android;
 pub mod api;
 mod platform;
+mod shared;
 // Generated FFI glue needs `unsafe`; nothing else in this crate may use it.
 #[allow(unsafe_code)]
 mod frb_generated;

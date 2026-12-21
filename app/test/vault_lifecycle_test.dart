@@ -57,17 +57,6 @@ void main() {
 
     expect(container.read(vaultControllerProvider), isA<VaultLocked>());
     expect(repository.lockCalls, 1);
-    expect(repository.wipeCalls, greaterThanOrEqualTo(1));
-    await bringToForeground(tester);
-  });
-
-  testWidgets('background while locked still wipes playback files', (
-    tester,
-  ) async {
-    await pumpGuard(tester);
-    await sendToBackground(tester);
-    expect(repository.lockCalls, 0);
-    expect(repository.wipeCalls, greaterThanOrEqualTo(1));
     await bringToForeground(tester);
   });
 

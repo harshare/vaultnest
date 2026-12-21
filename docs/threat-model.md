@@ -56,6 +56,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
   - The number of recent wrong unlock attempts and the time of the last one.
   - The existence of a decoy or hidden vault (see 5).
 - **How:** encrypt before write; random ids on disk; no plaintext temp files or caches; zeroize keys; Argon2id with documented parameters.
+- **Originals:** importing copies. Until the user deletes the original from the gallery, it is still there unencrypted. After deleting, flash storage, a cloud photo library or a backup may still have it. The app offers the deletion but can't guarantee it.
 - **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new vault's recovery phrase until the user has typed 3 of its words back, are held in Dart memory, which cannot be zeroized. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
 
 ### 5. A coercer forcing an unlock
@@ -106,7 +107,7 @@ The share service is the only server we run, and it has no accounts.
 For these we make a best effort only: short key lifetime and zeroization.
 
 Also in scope, though not listed above:
-- **Other apps on the device:** nothing goes in shared storage, and secrets never go on the clipboard.
+- **Other apps on the device:** nothing goes in shared storage unless the user exports it, and secrets never go on the clipboard.
 - **Network observers:** the only traffic is share-link ciphertext.
 - **Supply chain:** pinned lockfiles, minimal dependencies and audited crypto.
 
@@ -115,9 +116,8 @@ Also in scope, though not listed above:
 Every later change must meet these. A change that cannot meet one must say so and update this document first.
 
 1. **R1 Encrypt before write.** No plaintext on disk, including temp files, thumbnails, caches, camera or scan output and OCR text.
-   - **Current exception, video playback:** platform players need a file path, so a decrypted copy is written to the app-private cache directory (permissions 0600, excluded from backups). It's overwritten and deleted on lock, on background and at launch.
-   - **Residual risk:** forensic recovery of those flash blocks, and anyone who gets the device while a video is open.
-   - **To remove:** a native player data source. See `architecture.md`, "Reading content".
+   - Video plays from memory, a chunk at a time; no decrypted file is written.
+   - **Export is the user's choice to leave the vault:** it writes an unencrypted copy to the gallery or Downloads, after a warning that says so.
 2. **R2 Metadata encrypted.** Names, albums, tags, dates, sizes where possible, and reminders. Use random ids on disk and generic notification text.
 3. **R3 Separate vault secret.** Use a memory-hard KDF (Argon2id) plus a hardware-backed key where available, with parameters in `architecture.md`.
 4. **R4 Biometrics opt-in.** Release keys only through the keystore with user authentication. Invalidate on new enrolment. Never make biometrics the only factor.

@@ -1,29 +1,28 @@
-import 'dart:typed_data';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
-import 'package:vault/src/features/vault/photo_picker.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
 import 'fake_biometrics.dart';
-import 'fake_photo_picker.dart';
+import 'fake_media.dart';
 import 'fake_vault_repository.dart';
 
 void main() {
   late FakeVaultRepository repo;
-  late FakePhotoPicker picker;
+  late FakeMediaTransfer transfer;
   late ProviderContainer container;
 
   Future<void> pumpApp(WidgetTester tester) async {
+    transfer = FakeMediaTransfer(repo);
     container = ProviderContainer(
       overrides: [
         vaultRepositoryProvider.overrideWithValue(repo),
-        photoPickerProvider.overrideWithValue(picker),
+        mediaTransferProvider.overrideWithValue(transfer),
         biometricUnlockProvider.overrideWithValue(
           FakeBiometrics(availabilityValue: BiometricAvailability.unavailable),
         ),
@@ -31,7 +30,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    picker.autoLockSuspended = () =>
+    transfer.autoLockSuspended = () =>
         container.read(vaultControllerProvider.notifier).autoLockSuspended;
     await tester.pumpWidget(
       UncontrolledProviderScope(container: container, child: const VaultApp()),
@@ -57,8 +56,6 @@ void main() {
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
   }
-
-  setUp(() => picker = FakePhotoPicker());
 
   group('fresh install', () {
     setUp(() {
@@ -93,23 +90,21 @@ void main() {
       // Home, then the empty grid.
       await tester.tap(find.text('Photos & videos'));
       await tester.pumpAndSettle();
-      expect(find.text('No photos yet'), findsOneWidget);
+      expect(find.text('No photos or videos yet'), findsOneWidget);
 
       // Import, with auto-lock suspended only while the picker is open.
-      picker.queue.add(
-        PickedPhoto(name: 'beach.png', bytes: Uint8List.fromList(tinyPng)),
-      );
-      await tester.tap(find.text('Import photo'));
+      transfer.phone = [PhoneItem('beach.png', inGallery: false)];
+      await tester.tap(find.text('Import'));
       await tester.pumpAndSettle();
-      expect(picker.autoLockSuspendedDuringPick, isTrue);
+      expect(transfer.suspendedWhileAway, [true]);
       expect(
         container.read(vaultControllerProvider.notifier).autoLockSuspended,
         isFalse,
       );
       expect(repo.importedNames, ['beach.png']);
-      expect(find.text('Photo imported'), findsOneWidget);
+      expect(find.text('1 item imported'), findsOneWidget);
       expect(find.byType(Image), findsOneWidget);
-      expect(find.text('No photos yet'), findsNothing);
+      expect(find.text('No photos or videos yet'), findsNothing);
 
       // Viewer.
       await tester.tap(find.byType(Image));
@@ -144,10 +139,10 @@ void main() {
     ) async {
       await pumpApp(tester);
       await unlock(tester);
-      picker.queue.add(PickedPhoto(name: 'a.png', bytes: tinyPng));
+      transfer.phone = [PhoneItem('a.png', inGallery: false)];
       await tester.tap(find.text('Photos & videos'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Import photo'));
+      await tester.tap(find.text('Import'));
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsOneWidget);
 
@@ -165,13 +160,11 @@ void main() {
         await unlock(tester);
         await tester.tap(find.text('Photos & videos'));
         await tester.pumpAndSettle();
-        for (var i = 0; i < count; i++) {
-          picker.queue.add(
-            PickedPhoto(name: '$i.png', bytes: Uint8List.fromList(tinyPng)),
-          );
-          await tester.tap(find.text('Import photo'));
-          await tester.pumpAndSettle();
-        }
+        transfer.phone = [
+          for (var i = 0; i < count; i++) PhoneItem('$i.png', inGallery: false),
+        ];
+        await tester.tap(find.text('Import'));
+        await tester.pumpAndSettle();
         expect(find.byType(Image), findsNWidgets(count));
       }
 
@@ -220,7 +213,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(await stored(), 1);
         expect(find.text('2 photos deleted'), findsOneWidget);
-        expect(find.text('Photos'), findsOneWidget);
+        expect(find.text('Photos & videos'), findsOneWidget);
         expect(tile(1), findsOneWidget);
       });
 
@@ -233,13 +226,13 @@ void main() {
         expect(find.text('0 selected'), findsOneWidget);
         await tester.tap(find.byTooltip('Cancel selection'));
         await tester.pumpAndSettle();
-        expect(find.text('Photos'), findsOneWidget);
+        expect(find.text('Photos & videos'), findsOneWidget);
 
         await tester.longPress(tile(0));
         await tester.pumpAndSettle();
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expect(find.text('Photos'), findsOneWidget);
+        expect(find.text('Photos & videos'), findsOneWidget);
         expect(tile(0), findsOneWidget);
         expect(await stored(), 1);
       });

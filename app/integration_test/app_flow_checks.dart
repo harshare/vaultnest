@@ -1,32 +1,22 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/security/secret_text_field.dart';
-import 'package:vault/src/features/vault/photo_picker.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
-/// A valid 2x2 PNG. The core decodes it to make a thumbnail.
-final Uint8List testPng = Uint8List.fromList(const [
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, //
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02,
-  0x08, 0x02, 0x00, 0x00, 0x00, 0xFD, 0xD4, 0x9A, 0x73, 0x00, 0x00, 0x00,
-  0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
-  0x44, 0x0C, 0x10, 0x0A, 0x00, 0x1F, 0xEE, 0x03, 0xFD, 0x8B, 0x5F, 0x14,
-  0xD4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60,
-  0x82,
-]);
+import '../test/fake_media.dart';
 
 const _pin = '839201';
 const _newPin = '47108265';
 
 /// The whole app against the real Rust vault: create, recovery phrase,
-/// import, grid, viewer, delete, lock. Shared by `integration_test/app_flow_test.dart`
-/// (on a device or emulator) and `test/bridge_host_test.dart` (on the host,
+/// import, delete originals, album, viewer, delete, lock. Shared by
+/// `integration_test/app_flow_test.dart` (on a device or emulator) and `test/bridge_host_test.dart` (on the host,
 /// with a host build of `vault_bridge`). `RustLib.init` must already have
 /// run.
 void appFlowChecks() {
@@ -47,18 +37,20 @@ void appFlowChecks() {
     final repository = (await tester.runAsync(
       () => BridgeVaultRepository.open(
         root: Directory('${root.path}/vaults'),
-        playbackDir: Directory('${root.path}/playback'),
       ),
     ))!;
     addTearDown(() => tester.runAsync(repository.lock));
-    final picker = _OnePhotoPicker(
-      PickedPhoto(name: 'test.png', bytes: Uint8List.fromList(testPng)),
-    );
+    final transfer = FakeMediaTransfer(repository)
+      ..phone = [
+        PhoneItem('one.png'),
+        PhoneItem('broken.png', readable: false),
+        PhoneItem('two.png'),
+      ];
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           vaultRepositoryProvider.overrideWithValue(repository),
-          photoPickerProvider.overrideWithValue(picker),
+          mediaTransferProvider.overrideWithValue(transfer),
         ],
         child: const VaultApp(),
       ),
@@ -99,11 +91,35 @@ void appFlowChecks() {
 
     await tester.tap(find.text('Photos & videos'));
     await _settle(tester);
-    expect(find.text('No photos yet'), findsOneWidget);
+    expect(find.text('No photos or videos yet'), findsOneWidget);
 
-    await tester.tap(find.text('Import photo'));
+    await tester.tap(find.text('Import'));
     await _settle(tester);
-    expect(find.byType(Image), findsOneWidget, reason: 'thumbnail tile');
+    expect(find.text("1 of 3 items couldn't be imported."), findsOneWidget);
+    // The originals go only after the real vault has read both copies back.
+    await tester.tap(find.text('Delete originals'));
+    await _settle(tester);
+    expect(transfer.deletedOriginals, ['one.png', 'two.png']);
+    expect(find.byType(Image), findsNWidgets(2), reason: 'thumbnail tiles');
+
+    // Into a new album, and shown from there.
+    await tester.longPress(find.byType(Image).first);
+    await _settle(tester);
+    await tester.tap(find.byTooltip('Move selected'));
+    await _settle(tester);
+    await tester.tap(find.text('New album'));
+    await _settle(tester);
+    await tester.enterText(find.byKey(const Key('album-name')), 'Summer');
+    await tester.tap(find.text('Create'));
+    await _settle(tester);
+    expect(find.text('1 photo moved'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await _settle(tester);
+    await tester.tap(find.text('Albums & files'));
+    await _settle(tester);
+    await tester.tap(find.text('Summer'));
+    await _settle(tester);
+    expect(find.byType(Image), findsOneWidget);
 
     await tester.tap(find.byType(Image));
     await _settle(tester);
@@ -114,8 +130,8 @@ void appFlowChecks() {
     await tester.tap(find.text('Delete'));
     await _settle(tester);
     expect(find.text('Photo deleted'), findsOneWidget);
-    expect(find.text('No photos yet'), findsOneWidget);
-    expect(await tester.runAsync(repository.list), isEmpty);
+    expect(find.text('No photos or videos yet'), findsOneWidget);
+    expect(await tester.runAsync(repository.list), hasLength(1));
 
     await tester.tap(find.byTooltip('Lock vault'));
     await _settle(tester);
@@ -181,17 +197,4 @@ Future<void> _settle(WidgetTester tester) async {
     if (quiet >= 3) return;
   }
   fail('UI did not settle');
-}
-
-class _OnePhotoPicker implements PhotoPicker {
-  _OnePhotoPicker(this.photo);
-
-  PickedPhoto? photo;
-
-  @override
-  Future<PickedPhoto?> pickPhoto() async {
-    final picked = photo;
-    photo = null;
-    return picked;
-  }
 }

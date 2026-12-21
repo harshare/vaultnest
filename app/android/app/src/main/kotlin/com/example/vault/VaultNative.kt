@@ -1,9 +1,12 @@
 package com.example.vault
 
+import java.io.InputStream
+import java.io.OutputStream
+
 /**
  * JNI entry points implemented in Rust (app/rust/src/android.rs). The
- * platform key goes from the Keystore straight to Rust and never through
- * Dart. Status codes must match android.rs.
+ * platform key and the bytes of imported, exported and played media go
+ * straight between Kotlin and Rust, never through Dart. Status codes must match android.rs.
  */
 internal object VaultNative {
     const val OK = 0
@@ -20,4 +23,36 @@ internal object VaultNative {
     @JvmStatic external fun unlockWithPlatformKey(key: ByteArray): Int
 
     @JvmStatic external fun enrollPlatformKey(key: ByteArray): Int
+
+    /**
+     * Encrypts everything from [input] into the open vault. [kind] is 0
+     * photo, 1 video, 2 file. Returns the new item's id (32 characters), or a
+     * status code as a decimal string.
+     */
+    @JvmStatic external fun importStream(
+        input: InputStream,
+        name: String,
+        kind: Int,
+        createdAt: Long,
+        albumId: String?,
+        thumbnail: ByteArray?,
+    ): String
+
+    /**
+     * Decrypts an item to [output] and returns a status code. Unless it is
+     * [OK], discard what was written.
+     */
+    @JvmStatic external fun exportStream(id: String, output: OutputStream): Int
+
+    /**
+     * Decrypts part of an item into [buffer]. Returns the number of bytes
+     * copied, 0 at the end, or a negated status code.
+     */
+    @JvmStatic external fun readAt(
+        id: String,
+        position: Long,
+        buffer: ByteArray,
+        offset: Int,
+        size: Int,
+    ): Int
 }

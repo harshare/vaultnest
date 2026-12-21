@@ -932,56 +932,133 @@ fn debug_output_hides_names() {
     assert!(!shown.contains("Secret") && !shown.contains("hidden") && !shown.contains("4567"));
 }
 
-#[test]
-fn wipe_dir_removes_files_only_and_tolerates_missing_dir() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    fs::write(dir.path().join("a.mp4"), b"plain video").expect("write");
-    fs::write(dir.path().join("b"), b"more").expect("write");
-    fs::create_dir(dir.path().join("sub")).expect("dir");
-    assert_eq!(wipe_dir(dir.path()).expect("wipe"), 2);
-    assert!(!dir.path().join("a.mp4").exists());
-    assert!(dir.path().join("sub").exists());
-    assert_eq!(wipe_dir(&dir.path().join("missing")).expect("missing"), 0);
-    wipe_file(&dir.path().join("missing-file")).expect("missing file is fine");
+// ---- playback, verify, interrupted imports ----
+
+fn blob_files(f: &Fixture) -> Vec<PathBuf> {
+    fs::read_dir(f.store.vault_dir(f.vault).join(BLOBS_DIR))
+        .expect("blobs")
+        .map(|e| e.expect("entry").path())
+        .collect()
 }
 
 #[test]
-fn export_for_playback_writes_private_plaintext_then_wipe_removes_it() {
+fn read_at_seeks_and_stops_on_lock_and_delete() {
     let mut f = fixture();
-    let data = vec![42u8; 200_000];
-    let id = import_bytes(
-        &mut f.store,
-        &data,
-        ImportRequest::new("Clip.MOV", ItemType::Video, 0),
-    );
-    let play_dir = f.root.join("playback");
+    let data: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+    let mut import = |name: &str, data: &[u8]| {
+        import_bytes(
+            &mut f.store,
+            data,
+            ImportRequest::new(name, ItemType::Video, 0),
+        )
+    };
+    let id = import("a.mp4", &data);
+    let other = import("b.mp4", b"other");
 
-    let path = f.store.export_for_playback(id, &play_dir).expect("export");
-    assert_eq!(fs::read(&path).expect("read"), data);
-    let name = path
-        .file_name()
-        .expect("name")
-        .to_string_lossy()
-        .to_string();
-    assert!(
-        name.ends_with(".mov") && !name.contains("Clip"),
-        "random name, original extension"
-    );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(
-            fs::metadata(&path).expect("meta").permissions().mode() & 0o777,
-            0o600
-        );
+    let mut buf = vec![0u8; 1000];
+    for offset in [199_500usize, 0, 65_000, 131_072] {
+        let n = f.store.read_at(id, offset as u64, &mut buf).expect("read");
+        assert_eq!(buf[..n], data[offset..(offset + 1000).min(data.len())]);
     }
+    assert_eq!(f.store.read_at(id, 200_000, &mut buf).expect("end"), 0);
+    // Switching items reads the right one.
+    assert_eq!(f.store.read_at(other, 0, &mut buf).expect("other"), 5);
+    assert_eq!(&buf[..5], b"other");
+    assert_eq!(f.store.read_at(id, 0, &mut buf).expect("back"), 1000);
+    assert_eq!(buf, data[..1000]);
 
-    assert_eq!(wipe_dir(&play_dir).expect("wipe"), 1);
-    assert!(!path.exists());
-
+    f.store.delete(id).expect("delete");
+    assert_eq!(
+        f.store.read_at(id, 0, &mut buf).unwrap_err(),
+        CoreError::NotFound
+    );
     f.store.lock();
     assert_eq!(
-        f.store.export_for_playback(id, &play_dir).unwrap_err(),
+        f.store.read_at(other, 0, &mut buf).unwrap_err(),
         CoreError::Locked
     );
+}
+
+#[test]
+fn verify_catches_a_damaged_copy() {
+    let mut f = fixture();
+    let id = import_bytes(
+        &mut f.store,
+        &[7; 200_000],
+        ImportRequest::new("a.mp4", ItemType::Video, 0),
+    );
+    f.store.verify(id, std::io::sink()).expect("intact");
+    let blob = blob_files(&f).remove(0);
+    let mut sealed = fs::read(&blob).expect("read");
+    sealed[100_000] ^= 1;
+    fs::write(&blob, sealed).expect("write");
+    assert_eq!(
+        f.store.verify(id, std::io::sink()).unwrap_err(),
+        CoreError::Decrypt
+    );
+}
+
+#[test]
+fn failed_or_dropped_import_leaves_no_files() {
+    struct FailsAfter(usize);
+    impl Read for FailsAfter {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0 == 0 {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            let n = buf.len().min(self.0);
+            self.0 -= n;
+            Ok(n)
+        }
+    }
+    let f = fixture();
+    let request = || {
+        let mut r = ImportRequest::new("a.mp4", ItemType::Video, 0);
+        r.thumbnail = Some(png(40, 30));
+        r
+    };
+    assert_eq!(
+        f.store
+            .prepare_import(FailsAfter(200_000), request())
+            .unwrap_err(),
+        CoreError::Io(std::io::ErrorKind::BrokenPipe)
+    );
+    assert_eq!(blob_files(&f), Vec::<PathBuf>::new());
+
+    let prepared = f
+        .store
+        .prepare_import(&b"video"[..], request())
+        .expect("prepare");
+    assert_eq!(blob_files(&f).len(), 2);
+    assert!(f
+        .store
+        .list(ListFilter::default())
+        .expect("list")
+        .is_empty());
+    drop(prepared);
+    assert_eq!(blob_files(&f), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn import_prepared_before_a_lock_cannot_be_committed_after_it() {
+    let mut f = fixture();
+    let request = || ImportRequest::new("a.mp4", ItemType::Video, 0);
+    let prepared = f
+        .store
+        .prepare_import(&b"video"[..], request())
+        .expect("prepare");
+    f.store.lock();
+    f.store.unlock(REAL).expect("unlock again");
+    assert_eq!(
+        f.store.commit_import(prepared).unwrap_err(),
+        CoreError::Locked
+    );
+    assert_eq!(blob_files(&f), Vec::<PathBuf>::new());
+
+    let prepared = f
+        .store
+        .prepare_import(&b"video"[..], request())
+        .expect("prepare");
+    let id = f.store.commit_import(prepared).expect("commit");
+    assert_eq!(read_all(&f.store, id), b"video");
 }

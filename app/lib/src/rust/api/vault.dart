@@ -25,11 +25,6 @@ SecretStrength checkPassphrase({required List<int> passphrase}) =>
 String maskNumber({required String number}) =>
     RustLib.instance.api.crateApiVaultMaskNumber(number: number);
 
-/// Wipes every file in `dir` (overwrite, sync, delete). Used for the video
-/// playback directory on lock, on background and at launch.
-Future<int> wipePlaintextDir({required String dir}) =>
-    RustLib.instance.api.crateApiVaultWipePlaintextDir(dir: dir);
-
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>>
 abstract class VaultApi implements RustOpaqueInterface {
   /// Replaces the open vault's passphrase.
@@ -54,11 +49,6 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Deletes an album; its items stay in the vault.
   Future<void> deleteAlbum({required String id});
-
-  /// Decrypts an item to a plaintext file in `dir` for a platform player
-  /// that needs a path (video). Returns the path. The app must wipe `dir`
-  /// with [`wipe_plaintext_dir`] on lock, on background and at launch.
-  Future<String> exportForPlayback({required String id, required String dir});
 
   /// Wrong passphrases entered since the previous unlock, to show to the
   /// user. 0 while locked.
@@ -88,7 +78,8 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// All albums, oldest first.
   Future<List<VaultAlbum>> listAlbums();
 
-  /// Locks and zeroizes all keys, metadata and the search index.
+  /// Locks and zeroizes all keys, metadata and the search index. Running
+  /// imports, exports and reads are stopped, not waited for.
   Future<void> lock();
 
   /// Opens the store under `root` (the app's private support directory).
@@ -147,6 +138,10 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Number of vaults in this install.
   Future<int> vaultCount();
+
+  /// Checks that an item reads back in full. Call before the user deletes
+  /// the original it was imported from.
+  Future<void> verify({required String id});
 }
 
 /// Result of creating a vault.

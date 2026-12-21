@@ -11,7 +11,7 @@ import 'package:vault/src/vault/vault_state.dart';
 /// down 24 words takes longer than the usual timeout, with no touches.
 const kPhraseIdleTimeout = Duration(minutes: 5);
 
-/// Locks the vault and wipes plaintext playback files whenever the app is
+/// Locks the vault whenever the app is
 /// hidden or paused (sent to the background), unless the app is deliberately
 /// away for a picker or camera (see [VaultController.whileAway]).
 ///
@@ -55,9 +55,7 @@ class _VaultLifecycleGuardState extends ConsumerState<VaultLifecycleGuard> {
     if (controller.autoLockSuspended) return;
     // Also while unlocking, so the vault doesn't open in the background.
     if (ref.read(vaultControllerProvider) is! VaultLocked) {
-      await controller.lock(); // also wipes playback files
-    } else {
-      await ref.read(vaultRepositoryProvider).wipePlaybackFiles();
+      await controller.lock();
     }
   }
 
@@ -72,7 +70,7 @@ class _VaultLifecycleGuardState extends ConsumerState<VaultLifecycleGuard> {
     return IdleLock(
       unlocked: unlocked,
       idleTimeout: copyingPhrase ? kPhraseIdleTimeout : widget.idleTimeout,
-      isSuspended: () => controller.autoLockSuspended,
+      isSuspended: () => controller.idleLockSuspended,
       onLock: () => unawaited(controller.lock()),
       child: widget.child,
     );

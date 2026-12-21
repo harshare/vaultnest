@@ -4,11 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
-import 'package:vault/src/features/vault/photo_picker.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
 import 'fake_biometrics.dart';
-import 'fake_photo_picker.dart';
 import 'fake_vault_repository.dart';
 
 /// Starts the whole app on fakes. The recovery check asks for words 2, 9
@@ -21,7 +19,6 @@ Future<ProviderContainer> pumpVaultApp(
   final container = ProviderContainer(
     overrides: [
       vaultRepositoryProvider.overrideWithValue(repository),
-      photoPickerProvider.overrideWithValue(FakePhotoPicker()),
       biometricUnlockProvider.overrideWithValue(biometrics),
       confirmPositionsProvider.overrideWithValue((_) => [1, 8, 23]),
     ],

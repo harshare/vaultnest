@@ -1,0 +1,465 @@
+package com.example.vault
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Process
+import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.util.Size
+import android.webkit.MimeTypeMap
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.Executors
+
+/**
+ * Moves photos, videos and files between the phone and the vault, for
+ * `lib/src/features/media/media_transfer.dart`.
+ *
+ * Content goes straight between a content URI's stream and the Rust core
+ * ([VaultNative]), a chunk at a time. It never enters Dart, and no copy is
+ * written anywhere on import. Dart knows picked items only by their position
+ * in the pick. No name, URI or exception text is logged or sent in an error.
+ */
+internal class MediaTransfer(
+    private val activity: FragmentActivity,
+    messenger: BinaryMessenger,
+) {
+    private class Picked(val uri: Uri, val kind: Int)
+
+    private class Details(val name: String, val size: Long?, val createdAt: Long)
+
+    private val channel = MethodChannel(messenger, "vaultnest/media")
+    private val resolver = activity.contentResolver
+    private val worker = Executors.newSingleThreadExecutor()
+
+    private var picked = emptyList<Picked>()
+    private var pickingFiles = false
+    private var exportTree: Uri? = null
+
+    /** The call waiting for a system screen to close. */
+    private var waiting: MethodChannel.Result? = null
+
+    @Volatile private var cancelled = false
+
+    private val pickMedia = activity.registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxPicks()),
+        ::onPicked,
+    )
+    private val pickFiles = activity.registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+        ::onPicked,
+    )
+    private val confirmDelete = activity.registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { answer(it.resultCode == android.app.Activity.RESULT_OK) }
+    private val pickExportFolder = activity.registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) {
+        exportTree = it
+        answer(it != null)
+    }
+
+    init {
+        channel.setMethodCallHandler(::handle)
+    }
+
+    fun close() {
+        cancelled = true
+        channel.setMethodCallHandler(null)
+        worker.shutdown()
+    }
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "pick" -> waitFor(result) {
+                pickingFiles = call.arguments == "files"
+                if (pickingFiles) {
+                    pickFiles.launch(arrayOf("*/*"))
+                } else {
+                    pickMedia.launch(
+                        PickVisualMediaRequest(
+                            ActivityResultContracts.PickVisualMedia.ImageAndVideo,
+                        ),
+                    )
+                }
+            }
+            "import" -> {
+                val item = picked.getOrNull(call.argument<Int>("index") ?: -1)
+                if (item == null) {
+                    result.error("unreadable", null, null)
+                    return
+                }
+                cancelled = false
+                val album = call.argument<String>("albumId")
+                inBackground(result) { import(item, album) }
+            }
+            "cancelImport" -> {
+                cancelled = true
+                result.success(null)
+            }
+            "deleteOriginals" -> deleteOriginals(call.arguments<List<Int>>().orEmpty(), result)
+            "release" -> {
+                picked = emptyList()
+                result.success(null)
+            }
+            "prepareExport" -> when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> result.success(true)
+                else -> waitFor(result) { pickExportFolder.launch(null) }
+            }
+            "export" -> {
+                val id = call.argument<String>("id").orEmpty()
+                val name = call.argument<String>("name").orEmpty()
+                val kind = call.argument<Int>("kind") ?: KIND_FILE
+                val createdAt = call.argument<Number>("createdAt")?.toLong() ?: 0
+                inBackground(result) { export(id, name, kind, createdAt) }
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    /** Runs [launch], which opens a system screen; [answer] replies later. */
+    private fun waitFor(result: MethodChannel.Result, launch: () -> Unit) {
+        if (waiting != null) {
+            result.error("busy", null, null)
+            return
+        }
+        waiting = result
+        try {
+            launch()
+        } catch (e: Exception) {
+            // No app on the phone handles it.
+            waiting = null
+            result.error("unsupported", null, null)
+        }
+    }
+
+    private fun answer(value: Any?) {
+        waiting?.success(value)
+        waiting = null
+    }
+
+    private fun inBackground(result: MethodChannel.Result, work: () -> Any?) {
+        worker.execute {
+            val outcome = runCatching(work)
+            activity.runOnUiThread {
+                outcome.fold(
+                    onSuccess = result::success,
+                    onFailure = { e ->
+                        val code = if (e is TransferException) e.code else "unreadable"
+                        result.error(code, null, null)
+                    },
+                )
+            }
+        }
+    }
+
+    // ---- import ----
+
+    private fun onPicked(uris: List<Uri>) {
+        picked = uris.map { uri ->
+            val kind = when {
+                pickingFiles -> KIND_FILE
+                resolver.getType(uri)?.startsWith("video/") == true -> KIND_VIDEO
+                else -> KIND_PHOTO
+            }
+            Picked(uri, kind)
+        }
+        answer(picked.size)
+    }
+
+    /** Returns the new item's id, and whether its original can be deleted. */
+    private fun import(item: Picked, album: String?): Map<String, Any> {
+        val details = details(item)
+        val preview = preview(item)
+        val input = resolver.openInputStream(item.uri) ?: throw TransferException("unreadable")
+        val stream = CountingInput(input, details.size)
+        val reply = try {
+            stream.use {
+                VaultNative.importStream(
+                    it, details.name, item.kind, details.createdAt, album, preview,
+                )
+            }
+        } finally {
+            preview?.fill(0)
+        }
+        if (reply.length != ID_LENGTH) {
+            throw TransferException(
+                when {
+                    cancelled -> "cancelled"
+                    stream.failed -> "unreadable"
+                    reply == VaultNative.LOCKED.toString() -> "locked"
+                    else -> "failed"
+                },
+            )
+        }
+        // If less arrived than the phone says there is, keep the original.
+        val complete = details.size == null || stream.count >= details.size
+        return mapOf("id" to reply, "deletable" to (complete && original(item) != null))
+    }
+
+    private fun details(item: Picked): Details {
+        var name: String? = null
+        var size: Long? = null
+        var millis: Long? = null
+        try {
+            resolver.query(item.uri, null, null, null, null)?.use { row ->
+                if (!row.moveToFirst()) return@use
+                fun column(column: String) =
+                    row.getColumnIndex(column).takeIf { it >= 0 && !row.isNull(it) }
+                name = column(OpenableColumns.DISPLAY_NAME)?.let(row::getString)
+                size = column(OpenableColumns.SIZE)?.let(row::getLong)?.takeIf { it > 0 }
+                millis = (
+                    column(MediaStore.MediaColumns.DATE_TAKEN)
+                        ?: column(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    )?.let(row::getLong)?.takeIf { it > 0 }
+            }
+        } catch (e: Exception) {
+            // Some providers refuse to describe their files. Not needed.
+        }
+        val fallback = when (item.kind) {
+            KIND_PHOTO -> "Photo"
+            KIND_VIDEO -> "Video"
+            else -> "File"
+        }
+        return Details(
+            name?.takeIf { it.isNotBlank() } ?: fallback,
+            size,
+            (millis ?: System.currentTimeMillis()) / 1000,
+        )
+    }
+
+    /**
+     * A small JPEG for the thumbnail, or null to let the core try. The system
+     * decoders also know HEIC, WebP and video, which the core doesn't.
+     */
+    private fun preview(item: Picked): ByteArray? {
+        val bitmap = try {
+            when (item.kind) {
+                KIND_PHOTO -> photoPreview(item.uri)
+                KIND_VIDEO -> videoPreview(item.uri)
+                else -> null
+            }
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        val out = WipeableOutput()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        bitmap.recycle()
+        return out.toByteArray().also { out.wipe() }
+    }
+
+    private fun photoPreview(uri: Uri): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val fit = fit(info.size)
+            decoder.setTargetSize(fit.width, fit.height)
+        }
+    }
+
+    private fun videoPreview(uri: Uri): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(activity, uri)
+            val sync = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(-1, sync, PREVIEW_SIDE, PREVIEW_SIDE)
+            } else {
+                retriever.getFrameAtTime(-1, sync)
+            }
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun fit(size: Size): Size {
+        val scale = minOf(1f, PREVIEW_SIDE.toFloat() / maxOf(size.width, size.height))
+        return Size(
+            maxOf(1, (size.width * scale).toInt()),
+            maxOf(1, (size.height * scale).toInt()),
+        )
+    }
+
+    // ---- delete originals ----
+
+    /**
+     * The gallery entry behind a picked item, which is what a delete request
+     * needs, or null if there is none we can be sure of (a cloud photo, another
+     * profile, a plain file).
+     */
+    private fun original(item: Picked): Uri? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || item.kind == KIND_FILE) return null
+        val uri = item.uri
+        if (DocumentsContract.isDocumentUri(activity, uri)) {
+            // Picked through the file browser, on phones without a photo picker.
+            return runCatching { MediaStore.getMediaUri(activity, uri) }.getOrNull()
+        }
+        // content://media/picker/<user>/<provider>/media/<id>. For the phone's
+        // own provider, the id is the gallery's.
+        val path = uri.pathSegments
+        val ours = uri.authority == MediaStore.AUTHORITY &&
+            path.size == 5 &&
+            path[0].startsWith("picker") &&
+            path[1] == (Process.myUid() / UIDS_PER_USER).toString() &&
+            path[2] in LOCAL_PROVIDERS
+        val id = path.lastOrNull()?.toLongOrNull()
+        if (!ours || id == null) return null
+        val collection = when (item.kind) {
+            KIND_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        return ContentUris.withAppendedId(collection, id)
+    }
+
+    /** Android shows the photos and asks the user; replies whether they agreed. */
+    private fun deleteOriginals(indexes: List<Int>, result: MethodChannel.Result) {
+        val originals = indexes.mapNotNull { picked.getOrNull(it)?.let(::original) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || originals.isEmpty()) {
+            result.error("unsupported", null, null)
+            return
+        }
+        waitFor(result) {
+            val request = MediaStore.createDeleteRequest(resolver, originals)
+            confirmDelete.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        }
+    }
+
+    // ---- export ----
+
+    /** Writes a decrypted copy where other apps can see it. */
+    private fun export(id: String, name: String, kind: Int, createdAt: Long) {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
+        val target = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // The gallery only takes types it knows; the rest goes to Downloads.
+            val (collection, folder) = when {
+                kind == KIND_PHOTO && mime.startsWith("image/") ->
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
+                kind == KIND_VIDEO && mime.startsWith("video/") ->
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MOVIES
+                else ->
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/$EXPORT_FOLDER")
+                put(MediaStore.MediaColumns.DATE_TAKEN, createdAt * 1000)
+                // Hidden from other apps until it is complete.
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            resolver.insert(collection, values)
+        } else {
+            exportTree?.let { tree ->
+                val folder = DocumentsContract.buildDocumentUriUsingTree(
+                    tree, DocumentsContract.getTreeDocumentId(tree),
+                )
+                DocumentsContract.createDocument(resolver, folder, mime, name)
+            }
+        } ?: throw TransferException("failed")
+
+        var status = VaultNative.ERROR
+        try {
+            resolver.openOutputStream(target)?.use { status = VaultNative.exportStream(id, it) }
+            if (status == VaultNative.OK && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                if (resolver.update(target, done, null, null) != 1) status = VaultNative.ERROR
+            }
+        } catch (e: Exception) {
+            status = VaultNative.ERROR
+        }
+        if (status != VaultNative.OK) {
+            // Don't leave part of a decrypted file behind.
+            runCatching {
+                if (DocumentsContract.isDocumentUri(activity, target)) {
+                    DocumentsContract.deleteDocument(resolver, target)
+                } else {
+                    resolver.delete(target, null, null)
+                }
+            }
+            throw TransferException(if (status == VaultNative.LOCKED) "locked" else "failed")
+        }
+    }
+
+    /** Reports progress to Dart, and fails once the user cancels. */
+    private inner class CountingInput(input: InputStream, private val total: Long?) :
+        FilterInputStream(input) {
+        var count = 0L
+            private set
+        var failed = false
+            private set
+        private var reportedAt = 0L
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (cancelled) throw IOException()
+            val n = try {
+                super.read(b, off, len)
+            } catch (e: Exception) {
+                failed = true
+                throw e
+            }
+            if (n > 0) count += n
+            val now = SystemClock.uptimeMillis()
+            if (total != null && now - reportedAt >= PROGRESS_INTERVAL_MS) {
+                reportedAt = now
+                val fraction = (count.toDouble() / total).coerceAtMost(1.0)
+                activity.runOnUiThread { channel.invokeMethod("progress", fraction) }
+            }
+            return n
+        }
+    }
+
+    private class TransferException(val code: String) : IOException()
+
+    /** Lets us zero the stream's internal buffer once copied out. */
+    private class WipeableOutput : ByteArrayOutputStream() {
+        fun wipe() = buf.fill(0)
+    }
+
+    private companion object {
+        /** Must match `importStream` in android.rs. */
+        const val KIND_PHOTO = 0
+        const val KIND_VIDEO = 1
+        const val KIND_FILE = 2
+
+        const val ID_LENGTH = 32
+        const val PREVIEW_SIDE = 512
+        const val PROGRESS_INTERVAL_MS = 100
+        const val EXPORT_FOLDER = "Vaultnest"
+
+        /** `UserHandle.PER_USER_RANGE`, which isn't public. */
+        const val UIDS_PER_USER = 100_000
+
+        val LOCAL_PROVIDERS = setOf(
+            "com.android.providers.media.photopicker",
+            "com.google.android.providers.media.photopicker",
+        )
+
+        fun maxPicks(): Int {
+            val limit = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                MediaStore.getPickImagesMaxLimit()
+            } else {
+                100
+            }
+            return limit.coerceIn(2, 100)
+        }
+    }
+}

@@ -62,8 +62,8 @@ abstract interface class VaultRepository {
   /// Records that they did.
   Future<void> confirmRecoveryPhrase();
 
-  /// Locks (zeroizing keys, metadata and the index in Rust) and wipes any
-  /// plaintext playback files.
+  /// Locks, zeroizing keys, metadata and the index in Rust. Running imports,
+  /// exports and reads are stopped, not waited for.
   Future<void> lock();
 
   /// Whether a vault is unlocked.
@@ -93,15 +93,12 @@ abstract interface class VaultRepository {
   /// Decrypted content in memory (for images). Never touches disk.
   Future<Uint8List> readBytes(String id);
 
+  /// Checks that an item reads back in full. Call before the user deletes the
+  /// original it was imported from.
+  Future<void> verify(String id);
+
   /// Decrypted thumbnail (JPEG), if the item has one.
   Future<Uint8List?> readThumbnail(String id);
-
-  /// Writes a plaintext copy for players that need a file path (video).
-  /// Wiped by [wipePlaybackFiles] on lock, on background and at launch.
-  Future<File> openForPlayback(String id);
-
-  /// Overwrites and deletes every plaintext playback file.
-  Future<void> wipePlaybackFiles();
 
   Future<String> createAlbum(String name);
   Future<void> renameAlbum(String id, String name);
@@ -112,21 +109,17 @@ abstract interface class VaultRepository {
 
 /// [VaultRepository] backed by the Rust core.
 class BridgeVaultRepository implements VaultRepository {
-  BridgeVaultRepository._(this._api, this._playbackDir);
+  BridgeVaultRepository._(this._api);
 
-  /// Opens the vault store in [root] (app-private support directory). Video
-  /// playback files go in [playbackDir] (app-private cache directory, which
-  /// is excluded from backups).
+  /// Opens the vault store in [root] (app-private support directory).
   static Future<BridgeVaultRepository> open({
     required Directory root,
-    required Directory playbackDir,
   }) async {
     final api = await VaultApi.open(root: root.path);
-    return BridgeVaultRepository._(api, playbackDir);
+    return BridgeVaultRepository._(api);
   }
 
   final VaultApi _api;
-  final Directory _playbackDir;
 
   @override
   Future<int> vaultCount() => _guard(_api.vaultCount());
@@ -199,13 +192,7 @@ class BridgeVaultRepository implements VaultRepository {
   Future<void> confirmRecoveryPhrase() => _guard(_api.confirmRecoveryPhrase());
 
   @override
-  Future<void> lock() async {
-    try {
-      await _guard(_api.lock());
-    } finally {
-      await wipePlaybackFiles();
-    }
-  }
+  Future<void> lock() => _guard(_api.lock());
 
   @override
   bool get isUnlocked => _api.isUnlocked();
@@ -273,21 +260,11 @@ class BridgeVaultRepository implements VaultRepository {
   }
 
   @override
+  Future<void> verify(String id) => _guard(_api.verify(id: id));
+
+  @override
   Future<Uint8List?> readThumbnail(String id) =>
       _guard(_api.readThumbnail(id: id));
-
-  @override
-  Future<File> openForPlayback(String id) async {
-    final path = await _guard(
-      _api.exportForPlayback(id: id, dir: _playbackDir.path),
-    );
-    return File(path);
-  }
-
-  @override
-  Future<void> wipePlaybackFiles() async {
-    await _guard(wipePlaintextDir(dir: _playbackDir.path));
-  }
 
   @override
   Future<String> createAlbum(String name) =>
