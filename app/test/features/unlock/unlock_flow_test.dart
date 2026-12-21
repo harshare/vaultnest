@@ -35,7 +35,7 @@ void main() {
   ) async {
     await start(tester);
     await tryPin(tester, '111111');
-    expect(find.text('Wrong PIN or passphrase.'), findsOneWidget);
+    expect(find.text('Wrong PIN, pattern or passphrase.'), findsOneWidget);
     await tryPin(tester, '222222');
     await tryPin(tester, '839201');
     expect(find.text('2 wrong unlock attempts'), findsOneWidget);
@@ -83,7 +83,7 @@ void main() {
     await start(tester);
     expect(find.textContaining('Try again in 5:00'), findsOneWidget);
     // Recovery is still possible meanwhile.
-    await tapText(tester, 'Forgot your PIN or passphrase?');
+    await tapText(tester, 'Forgot your PIN, pattern or passphrase?');
     expect(find.text('Use your recovery phrase'), findsOneWidget);
   });
 
@@ -108,6 +108,56 @@ void main() {
     expect(find.text('Photos & videos'), findsOneWidget);
   });
 
+  group('pattern', () {
+    setUp(() => repo.passphrase = 'pattern:1652840');
+
+    testWidgets('unlocks; too few dots is not a wrong attempt', (tester) async {
+      await start(tester);
+      await tapText(tester, 'Use pattern');
+      await drawPattern(tester, [1, 6, 5]);
+      expect(find.text('Connect at least 6 dots.'), findsOneWidget);
+      expect(repo.failures, 0);
+
+      await drawPattern(tester, [0, 4, 8, 2, 5, 6, 1]);
+      expect(find.textContaining('Wrong PIN, pattern'), findsOneWidget);
+      expect(repo.failures, 1);
+
+      await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
+      expect(find.text('1 wrong unlock attempt'), findsOneWidget);
+    });
+
+    testWidgets('the grid is off during a delay', (tester) async {
+      repo.delay = const Duration(minutes: 5);
+      await start(tester);
+      await tapText(tester, 'Use pattern');
+      await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
+      expect(find.textContaining('Try again in'), findsOneWidget);
+      expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+      // Let the countdown's timer end with the screen.
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('can switch back to typing', (tester) async {
+      await start(tester);
+      await tapText(tester, 'Use pattern');
+      expect(find.byKey(const Key('passphrase')), findsNothing);
+      await tapText(tester, 'Use PIN or passphrase');
+      expect(find.byKey(const Key('passphrase')), findsOneWidget);
+    });
+
+    testWidgets('can be the new secret after recovery', (tester) async {
+      await start(tester);
+      await tapText(tester, 'Forgot your PIN, pattern or passphrase?');
+      await enter(tester, 'recovery', repo.recoveryWords);
+      await tapText(tester, 'Unlock');
+      await tapText(tester, 'Pattern');
+      await drawPattern(tester, [4, 0, 1, 6, 5, 2, 8]);
+      await drawPattern(tester, [4, 0, 1, 6, 5, 2, 8]);
+      await tapText(tester, 'Save');
+      expect(repo.passphrase, 'pattern:4016528');
+    });
+  });
+
   group('forgot PIN', () {
     Future<void> submit(WidgetTester tester, String words) async {
       await enter(tester, 'recovery', words);
@@ -116,9 +166,12 @@ void main() {
 
     testWidgets('recovery phrase leads to a new PIN', (tester) async {
       await start(tester);
-      await tapText(tester, 'Forgot your PIN or passphrase?');
+      await tapText(tester, 'Forgot your PIN, pattern or passphrase?');
       await submit(tester, '  ${repo.recoveryWords.replaceAll(' ', '\n')} ');
-      expect(find.text('Choose a new PIN or passphrase'), findsOneWidget);
+      expect(
+        find.text('Choose a new PIN, pattern or passphrase'),
+        findsOneWidget,
+      );
 
       repo.failWrites = true;
       await enter(tester, 'passphrase', '471082');
@@ -137,7 +190,7 @@ void main() {
 
     testWidgets('needs 24 words; wrong ones stay locked', (tester) async {
       await start(tester);
-      await tapText(tester, 'Forgot your PIN or passphrase?');
+      await tapText(tester, 'Forgot your PIN, pattern or passphrase?');
       await enter(tester, 'recovery', 'word1 word2');
       expect(find.text('2 of 24 words'), findsOneWidget);
       final button = find.widgetWithText(FilledButton, 'Unlock');
@@ -159,7 +212,7 @@ void main() {
       tester,
     ) async {
       await start(tester);
-      await tapText(tester, 'Forgot your PIN or passphrase?');
+      await tapText(tester, 'Forgot your PIN, pattern or passphrase?');
       await submit(tester, repo.recoveryWords);
       await tester.tap(find.byTooltip('Lock vault'));
       await tester.pumpAndSettle();

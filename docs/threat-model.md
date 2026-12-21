@@ -33,7 +33,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
 - **Defend:** vault contents, even with full device access, as long as they don't know the vault secret.
 - **Don't defend:**
   - The fact that the app is installed, or deletion of the app and its data (availability).
-  - Stalkerware they install, or an observed or guessed vault secret.
+  - Stalkerware they install, or an observed or guessed vault secret. An unlock pattern is the easiest to see over a shoulder or read from smudges on the screen.
   - Biometric unlock with their own enrolled fingerprint or face.
 - **How:** the vault secret is never the device PIN and the app refuses to reuse it where it can tell. Biometric unlock is opt-in, warns about shared enrolments, and its key is invalidated when a new biometric is enrolled. Failed attempts are shown to the user on the next unlock, and after 5 in a row the app makes them wait, up to an hour. Someone who can change the phone's clock can skip the wait.
 - **Limit:** biometric unlock opens whichever vault it was enabled from. Someone who can force your finger opens that vault, not a decoy. The enable screen says so.
@@ -52,7 +52,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **Don't defend:**
   - That the app is installed, how large the store is, and when it was modified.
   - Keys in RAM if the vault was open when the phone was seized.
-  - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed. **The hardware binding is not built yet**, so today a 6-digit PIN can be guessed in days from a copy of the files. The app says a passphrase protects far better. The delays after wrong attempts don't help here.
+  - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed. **The hardware binding is not built yet**, so today a 6-digit PIN, or any unlock pattern, can be guessed in days from a copy of the files. There are fewer patterns than 6-digit PINs. The app says a passphrase protects far better. The delays after wrong attempts don't help here.
   - The number of recent wrong unlock attempts and the time of the last one.
   - The existence of a decoy or hidden vault (see 5).
 - **How:** encrypt before write; random ids on disk; no plaintext temp files or caches; zeroize keys; Argon2id with documented parameters.

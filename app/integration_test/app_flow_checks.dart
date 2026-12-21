@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/features/security/secret_text_field.dart';
 import 'package:vault/src/features/vault/photo_picker.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -22,7 +23,7 @@ final Uint8List testPng = Uint8List.fromList(const [
 ]);
 
 const _pin = '839201';
-const _newPin = '47108265';
+const _newPattern = [1, 6, 5, 2, 8, 4, 0];
 
 /// The whole app against the real Rust vault: create, recovery phrase,
 /// import, grid, viewer, delete, lock. Shared by `integration_test/app_flow_test.dart`
@@ -130,19 +131,22 @@ void appFlowChecks() {
     expect(find.textContaining('Try again in 0:'), findsOneWidget);
 
     // Forgot PIN: the recovery phrase still works and sets a new PIN.
-    await _tap(tester, find.text('Forgot your PIN or passphrase?'));
+    await _tap(tester, find.text('Forgot your PIN, pattern or passphrase?'));
     await _enter(tester, 'recovery', words.join(' '));
     await _tap(tester, find.text('Unlock'));
-    expect(find.text('Choose a new PIN or passphrase'), findsOneWidget);
-    await _enter(tester, 'passphrase', _newPin);
-    await _enter(tester, 'confirm', _newPin);
+    expect(
+      find.text('Choose a new PIN, pattern or passphrase'),
+      findsOneWidget,
+    );
+    await _tap(tester, find.text('Pattern'));
+    await _draw(tester, _newPattern);
+    await _draw(tester, _newPattern);
     await _tap(tester, find.text('Save'));
     expect(find.text('5 wrong unlock attempts'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Lock vault'));
     await _settle(tester);
-    await _enter(tester, 'passphrase', _newPin);
-    await _tap(tester, find.text('Unlock'));
+    await _draw(tester, _newPattern);
     expect(find.text('Photos & videos'), findsOneWidget);
     expect(find.textContaining('wrong unlock attempt'), findsNothing);
   });
@@ -162,6 +166,21 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
     scrollable: find.byType(Scrollable).first,
   );
   await tester.tap(finder);
+  await _settle(tester);
+}
+
+Future<void> _draw(WidgetTester tester, List<int> dots) async {
+  final pad = find.byType(PatternPad);
+  await tester.ensureVisible(pad);
+  await tester.pump();
+  final origin = tester.getTopLeft(pad);
+  final gesture = await tester.startGesture(
+    origin + PatternPad.centerOf(dots.first),
+  );
+  for (final dot in dots.skip(1)) {
+    await gesture.moveTo(origin + PatternPad.centerOf(dot));
+  }
+  await gesture.up();
   await _settle(tester);
 }
 

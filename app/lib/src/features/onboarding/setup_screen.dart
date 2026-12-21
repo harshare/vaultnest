@@ -125,7 +125,7 @@ class _NewSecretStepState extends ConsumerState<_NewSecretStep> {
     return _StepScaffold(
       children: [
         NewSecretForm(
-          title: 'Choose a new PIN or passphrase',
+          title: 'Choose a new PIN, pattern or passphrase',
           message: 'It replaces the one you forgot. Your recovery phrase '
               'stays the same.',
           submitLabel: 'Save',

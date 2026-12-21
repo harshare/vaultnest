@@ -130,7 +130,7 @@ void main() {
       await enter(tester, 'passphrase', 'wrong horse');
       await tester.tap(find.text('Unlock'));
       await tester.pumpAndSettle();
-      expect(find.text('Wrong PIN or passphrase.'), findsOneWidget);
+      expect(find.text('Wrong PIN, pattern or passphrase.'), findsOneWidget);
       expect(container.read(vaultControllerProvider), isA<VaultLocked>());
 
       await unlock(tester);

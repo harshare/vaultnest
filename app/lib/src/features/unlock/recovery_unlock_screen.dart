@@ -9,7 +9,7 @@ import 'package:vault/src/vault/vault_state.dart';
 const _wordCount = 24;
 
 /// "Forgot PIN": unlocks with the recovery phrase. The router then asks for
-/// a new PIN or passphrase.
+/// a new PIN, pattern or passphrase.
 class RecoveryUnlockScreen extends ConsumerStatefulWidget {
   const RecoveryUnlockScreen({super.key});
 
@@ -69,7 +69,8 @@ class _RecoveryUnlockScreenState extends ConsumerState<RecoveryUnlockScreen> {
           children: [
             const Text(
               'Type the 24 words you wrote down, in order, with a space '
-              'between each. Then you can choose a new PIN or passphrase.',
+              'between each. Then you can choose a new PIN, pattern or '
+              'passphrase.',
             ),
             const SizedBox(height: 24),
             SecretTextField(
@@ -105,8 +106,8 @@ class _RecoveryUnlockScreenState extends ConsumerState<RecoveryUnlockScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Without your PIN, passphrase or recovery phrase, the vault '
-              "can't be opened. We have no copy of any of them.",
+              'Without your PIN, pattern, passphrase or recovery phrase, the '
+              "vault can't be opened. We have no copy of any of them.",
               style: theme.textTheme.bodySmall,
             ),
           ],

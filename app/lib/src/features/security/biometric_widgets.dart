@@ -9,8 +9,8 @@ import 'package:vault/src/vault/vault_providers.dart';
 const kBiometricWarning =
     'Anyone whose fingerprint or face is enrolled on this phone will be able '
     'to open this vault. Someone who forces your finger opens this vault, '
-    'not a decoy. Your PIN or passphrase keeps working, and adding a new '
-    'fingerprint or face turns biometric unlock off.';
+    'not a decoy. Your PIN, pattern or passphrase keeps working, and adding a '
+    'new fingerprint or face turns biometric unlock off.';
 
 /// Text for a failed attempt to turn biometrics on; `null` when there is
 /// nothing to say.
@@ -119,7 +119,7 @@ class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
         _message ??
             (noneEnrolled
                 ? 'Add a fingerprint or face in system settings first.'
-                : 'Your PIN or passphrase always works too.'),
+                : 'Your PIN, pattern or passphrase always works too.'),
       ),
       value: _enabled,
       onChanged: _busy || noneEnrolled ? null : _toggle,
@@ -174,7 +174,7 @@ class _BiometricUnlockButtonState extends ConsumerState<BiometricUnlockButton> {
     });
     final result = await ref
         .read(biometricUnlockProvider)
-        .unlock(title: 'Unlock vault', cancel: 'Use PIN or passphrase');
+        .unlock(title: 'Unlock vault', cancel: 'Use another way');
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -185,15 +185,17 @@ class _BiometricUnlockButtonState extends ConsumerState<BiometricUnlockButton> {
         case BiometricResult.invalidated:
           _enabled = false;
           _message = 'A new fingerprint or face was added to this phone, so '
-              'biometric unlock was turned off. Use your PIN or passphrase.';
+              'biometric unlock was turned off. Use your PIN, '
+              'pattern or passphrase.';
         case BiometricResult.notEnabled:
           _enabled = false;
         case BiometricResult.lockout:
-          _message = 'Too many attempts. Use your PIN or passphrase.';
+          _message = 'Too many attempts. Use your PIN, pattern or passphrase.';
         case BiometricResult.locked:
         case BiometricResult.unavailable:
         case BiometricResult.failed:
-          _message = 'Biometric unlock failed. Use your PIN or passphrase.';
+          _message =
+              'Biometric unlock failed. Use your PIN, pattern or passphrase.';
       }
     });
     if (result == BiometricResult.ok) {

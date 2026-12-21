@@ -28,9 +28,9 @@ class RecoveryPhraseScreen extends ConsumerWidget {
             children: [
               const Text(
                 'Write these 24 words down, in order, and keep them somewhere '
-                "safe. They're the only way back in if you forget your PIN or "
-                "passphrase. They won't be shown again after setup, and we "
-                "can't recover them for you.",
+                "safe. They're the only way back in if you forget your PIN, "
+                "pattern or passphrase. They won't be shown again after "
+                "setup, and we can't recover them for you.",
               ),
               const SizedBox(height: 24),
               Wrap(

@@ -71,7 +71,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - Bridge streams report failure in-stream (final event with `end`/`error`), never by returning `Err` from a stream function.
 - Never write plaintext to disk from Dart. The only allowed exception is `VaultRepository.openForPlayback` (video), which is wiped on lock, background and launch.
 - `flutter_rust_bridge` versions in `app/pubspec.yaml` and `app/rust/Cargo.toml` must match exactly.
-- Secret input (passphrase, PIN, recovery words) always uses `SecretTextField`. Biometric unlock goes through `BiometricUnlock` and `BiometricUnlockButton`; the platform key never enters Dart, so never add a bridge function that takes it.
+- Secret input (passphrase, PIN, recovery words) always uses `SecretTextField`, and an unlock pattern `PatternPad`. Biometric unlock goes through `BiometricUnlock` and `BiometricUnlockButton`; the platform key never enters Dart, so never add a bridge function that takes it.
 
 ## Rule for crypto changes
 

@@ -210,7 +210,10 @@ void main() {
         harness(fake, const BiometricUnlockButton(), unlocked: false),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Use your PIN or passphrase'), findsOneWidget);
+      expect(
+        find.textContaining('Use your PIN, pattern or passphrase'),
+        findsOneWidget,
+      );
     });
   });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -107,6 +108,43 @@ void main() {
     await tapText(tester, 'Create vault');
     expect(repo.passphrase, 'violin copper maple dusk');
     expect(find.text('Recovery phrase'), findsOneWidget);
+  });
+
+  testWidgets('pattern: rejects short, weak and mismatched, then creates', (
+    tester,
+  ) async {
+    await toCreate(tester);
+    await tapText(tester, 'Pattern');
+    final create = find.widgetWithText(FilledButton, 'Create vault');
+    bool canCreate() => tester.widget<FilledButton>(create).onPressed != null;
+    expect(canCreate(), isFalse);
+
+    await drawPattern(tester, [0, 1, 2]);
+    expect(
+      find.text('Connect at least 6 dots.'),
+      findsNWidgets(2),
+      reason: 'hint and error',
+    );
+    await drawPattern(tester, [0, 1, 2, 4, 6, 7, 8]);
+    expect(find.textContaining('That pattern is easy'), findsOneWidget);
+
+    await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
+    expect(find.text('Draw it again to confirm.'), findsOneWidget);
+    await drawPattern(tester, [1, 6, 5, 2, 8, 4]);
+    expect(find.textContaining("The patterns don't match"), findsOneWidget);
+    expect(canCreate(), isFalse);
+
+    await tapText(tester, 'Start over');
+    await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
+    await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
+    expect(find.text('Pattern confirmed.'), findsOneWidget);
+    await tapText(tester, 'Create vault');
+    expect(repo.passphrase, 'pattern:1652840');
+
+    // Relocking in the same run opens on the grid.
+    await tester.tap(find.byTooltip('Lock vault'));
+    await tester.pumpAndSettle();
+    expect(find.text('Draw your pattern to unlock.'), findsOneWidget);
   });
 
   testWidgets('three words must match before continuing', (tester) async {

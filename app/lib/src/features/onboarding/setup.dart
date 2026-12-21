@@ -10,7 +10,7 @@ sealed class SetupStep {
   const SetupStep();
 }
 
-/// Unlocked with the recovery phrase: choose a new PIN or passphrase.
+/// Unlocked with the recovery phrase: choose a new PIN, pattern or passphrase.
 final class SetupNewSecret extends SetupStep {
   const SetupNewSecret();
 }
@@ -100,7 +100,7 @@ class SetupController extends Notifier<SetupStep?> {
     ref.invalidate(vaultExistsProvider);
   }
 
-  /// Sets the new PIN or passphrase after a recovery. Throws
+  /// Sets the new PIN, pattern or passphrase after a recovery. Throws
   /// `VaultException` on failure.
   Future<void> setNewSecret(String secret) async {
     await ref.read(vaultControllerProvider.notifier).changeSecret(secret);
