@@ -70,7 +70,10 @@ void appFlowChecks() {
     await _settle(tester);
 
     expect(find.text('Recovery phrase'), findsOneWidget);
-    await tester.tap(find.byType(Checkbox));
+    // The words are random; long ones can push the checkbox off screen.
+    final checkbox = find.byType(Checkbox);
+    await tester.scrollUntilVisible(checkbox, 100);
+    await tester.tap(checkbox);
     await tester.pump();
     final continueButton = find.text('Continue');
     await tester.scrollUntilVisible(continueButton, 100);
