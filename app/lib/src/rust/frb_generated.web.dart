@@ -117,6 +117,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadChunk dco_decode_read_chunk(dynamic raw);
 
   @protected
+  SecretStrength dco_decode_secret_strength(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
 
   @protected
@@ -234,6 +237,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadChunk sse_decode_read_chunk(SseDeserializer deserializer);
+
+  @protected
+  SecretStrength sse_decode_secret_strength(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -363,6 +369,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_read_chunk(ReadChunk self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_secret_strength(
+      SecretStrength self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

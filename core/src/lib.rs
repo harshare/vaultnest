@@ -22,6 +22,7 @@ pub mod kdf;
 pub mod keys;
 pub mod recovery;
 pub mod store;
+pub mod strength;
 pub mod vault;
 
 pub use error::{CoreError, Result};

@@ -82,11 +82,7 @@ impl VaultHeader {
             platform_slot: None,
         };
         header.passphrase_slot = header.wrap_passphrase_slot(&master_key, passphrase)?;
-        header.recovery_slot = wrap_key(
-            &recovery_phrase.kek()?,
-            master_key.secret(),
-            &slot_aad(LABEL_RECOVERY, &[]),
-        )?;
+        header.recovery_slot = wrap_recovery_slot(&master_key, &recovery_phrase)?;
 
         Ok(NewVault {
             master_key,
@@ -159,6 +155,16 @@ impl VaultHeader {
         updated.passphrase_slot = updated.wrap_passphrase_slot(master_key, new_passphrase)?;
         *self = updated;
         Ok(())
+    }
+
+    /// Replaces the recovery phrase with a new random one, which is
+    /// returned to show once. The old phrase stops working. Other slots are
+    /// untouched. `master_key` must belong to this vault.
+    pub fn renew_recovery_phrase(&mut self, master_key: &MasterKey) -> Result<RecoveryPhrase> {
+        self.verify(master_key)?;
+        let phrase = RecoveryPhrase::generate()?;
+        self.recovery_slot = wrap_recovery_slot(master_key, &phrase)?;
+        Ok(phrase)
     }
 
     /// Serializes the header (format v1).
@@ -254,6 +260,14 @@ impl VaultHeader {
         self.verify(&master_key)?;
         Ok(master_key)
     }
+}
+
+fn wrap_recovery_slot(master_key: &MasterKey, phrase: &RecoveryPhrase) -> Result<Vec<u8>> {
+    wrap_key(
+        &phrase.kek()?,
+        master_key.secret(),
+        &slot_aad(LABEL_RECOVERY, &[]),
+    )
 }
 
 fn slot_aad(label: &[u8], extra: &[u8]) -> Vec<u8> {
@@ -426,6 +440,54 @@ mod tests {
             .unlock_with_recovery_phrase(&v.recovery_phrase)
             .is_ok());
         assert!(v.header.unlock_with_platform_key(&pk).is_ok());
+    }
+
+    #[test]
+    fn renew_recovery_phrase_replaces_only_the_recovery_slot() {
+        let mut v = new_vault();
+        let other = new_vault();
+        let pk = PlatformKey::from_bytes([5; 32]);
+        v.header
+            .set_platform_key(&v.master_key, &pk)
+            .expect("enrol");
+
+        // Another vault's master key is refused and changes nothing.
+        let before = v.header.clone();
+        assert_eq!(
+            v.header
+                .renew_recovery_phrase(&other.master_key)
+                .unwrap_err(),
+            CoreError::Decrypt
+        );
+        assert_eq!(v.header, before);
+
+        let new = v
+            .header
+            .renew_recovery_phrase(&v.master_key)
+            .expect("renew");
+        assert_eq!(
+            v.header
+                .unlock_with_recovery_phrase(&v.recovery_phrase)
+                .unwrap_err(),
+            CoreError::Decrypt
+        );
+        let parsed = VaultHeader::from_bytes(&v.header.to_bytes()).expect("parse");
+        for mk in [
+            parsed.unlock_with_recovery_phrase(&new).expect("new"),
+            parsed.unlock_with_passphrase(PASS).expect("passphrase"),
+            parsed.unlock_with_platform_key(&pk).expect("platform"),
+        ] {
+            assert!(same_key(&mk, &v.master_key));
+        }
+
+        // A flipped bit anywhere in the new slot is detected.
+        let slot = KDF_PREFIX_LEN + KEY_CHECK_LEN + WRAPPED_KEY_LEN;
+        for at in [slot, slot + 1, slot + WRAPPED_KEY_LEN - 1] {
+            let mut bytes = v.header.to_bytes();
+            bytes[at] ^= 1;
+            let tampered = VaultHeader::from_bytes(&bytes).expect("parse");
+            assert!(tampered.unlock_with_recovery_phrase(&new).is_err());
+        }
     }
 
     #[test]

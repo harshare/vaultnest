@@ -44,8 +44,13 @@ pub(crate) fn commit_tmp(file: File, tmp: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Writes `bytes` to `path` atomically (temp file, fsync, rename).
+/// Writes `bytes` to `path` atomically (temp file, fsync, rename). A temp
+/// file left by an interrupted write is replaced.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    match fs::remove_file(tmp_path(path)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+        _ => {}
+    }
     let (mut file, tmp) = create_tmp(path)?;
     if let Err(e) = file.write_all(bytes) {
         drop(file);
@@ -126,6 +131,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("record");
         write_atomic(&path, b"one").expect("write");
+        fs::write(tmp_path(&path), b"interrupted").expect("stale temp file");
         write_atomic(&path, b"two").expect("write");
         assert_eq!(fs::read(&path).expect("read"), b"two");
     }

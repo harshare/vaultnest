@@ -57,35 +57,60 @@ final FutureProviderFamily<Uint8List?, String> vaultImageBytesProvider =
 class VaultController extends Notifier<VaultState> {
   int _autoLockSuspensions = 0;
 
+  /// Bumped by every [lock], so an unlock that was running when the vault
+  /// was told to lock (app sent to the background) doesn't stay open.
+  int _locks = 0;
+
   @override
   VaultState build() => const VaultLocked();
 
   VaultRepository get _repository => ref.read(vaultRepositoryProvider);
 
-  /// Creates a vault and returns its 24 recovery words (show once).
-  Future<CreatedVault> createVault(String passphrase) =>
-      _repository.createVault(_bytes(passphrase));
+  /// Creates a vault and unlocks it. [onCreated] gets its 24 recovery words
+  /// (show once) before the state becomes [VaultUnlocked].
+  Future<void> createAndUnlock(
+    String secret, {
+    required void Function(String recoveryWords) onCreated,
+  }) =>
+      _unlockWith(() async {
+        final created = await _repository.createVault(_bytes(secret));
+        onCreated(created.recoveryWords);
+        return await _repository.unlock(_bytes(secret));
+      });
+
+  /// Replaces the open vault's PIN or passphrase. Throws [VaultException].
+  Future<void> changeSecret(String secret) =>
+      _repository.changePassphrase(_bytes(secret));
 
   /// Unlocks. Ends in [VaultUnlocked], or [VaultLocked] with an error.
   Future<void> unlock(String passphrase) =>
       _unlockWith(() => _repository.unlock(_bytes(passphrase)));
 
   /// Unlocks with the recovery phrase.
-  Future<void> unlockWithRecoveryPhrase(String words) =>
-      _unlockWith(() => _repository.unlockWithRecoveryPhrase(words));
+  Future<void> unlockWithRecoveryPhrase(String words) => _unlockWith(
+        () async {
+          final id = await _repository.unlockWithRecoveryPhrase(words);
+          // Typing all 24 words proves they were written down.
+          await _repository.confirmRecoveryPhrase();
+          return id;
+        },
+        usedRecoveryPhrase: true,
+      );
 
   /// Locks the vault and wipes plaintext playback files.
   Future<void> lock() async {
+    _locks++;
     await _repository.lock();
     state = const VaultLocked();
   }
 
   /// Re-reads the lock state from Rust after biometric unlock, which runs
   /// in Kotlin and Rust and never passes the key through Dart.
-  void refreshAfterBiometricUnlock() {
-    final id = _repository.currentVaultId;
-    state = id == null ? const VaultLocked() : VaultUnlocked(id);
-  }
+  Future<void> refreshAfterBiometricUnlock() => _unlockWith(
+        () async =>
+            _repository.currentVaultId ??
+            (throw const VaultException(VaultError.locked)),
+      );
 
   /// Whether auto-lock on background is currently suspended.
   bool get autoLockSuspended => _autoLockSuspensions > 0;
@@ -101,14 +126,32 @@ class VaultController extends Notifier<VaultState> {
     }
   }
 
-  Future<void> _unlockWith(Future<String> Function() attempt) async {
+  Future<void> _unlockWith(
+    Future<String> Function() attempt, {
+    bool usedRecoveryPhrase = false,
+  }) async {
     if (state is VaultUnlocking) return;
+    final locks = _locks;
     state = const VaultUnlocking();
+    VaultState result;
     try {
-      state = VaultUnlocked(await attempt());
+      result = VaultUnlocked(
+        await attempt(),
+        usedRecoveryPhrase: usedRecoveryPhrase,
+        recoveryConfirmed: await _repository.recoveryPhraseConfirmed(),
+        failedAttempts: await _repository.failedAttemptsBeforeUnlock(),
+      );
     } on VaultException catch (error) {
-      state = VaultLocked(error: error.code);
+      result = VaultLocked(error: error.code);
     }
+    if (locks != _locks) {
+      await _repository.lock();
+      result = const VaultLocked();
+    } else if (result is VaultLocked && _repository.isUnlocked) {
+      // Opened, but its state couldn't be read: don't leave it open.
+      await _repository.lock();
+    }
+    state = result;
   }
 
   /// UTF-8 bytes of a passphrase. The repository zeroes them after use.

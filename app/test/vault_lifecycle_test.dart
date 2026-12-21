@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/vault/vault_lifecycle.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
@@ -100,7 +103,7 @@ void main() {
   ) async {
     final container = await pumpGuard(tester);
     repository.unlockNatively();
-    container
+    await container
         .read(vaultControllerProvider.notifier)
         .refreshAfterBiometricUnlock();
     expect(
@@ -108,9 +111,48 @@ void main() {
       isA<VaultUnlocked>().having((s) => s.vaultId, 'vaultId', 'v1'),
     );
     await container.read(vaultControllerProvider.notifier).lock();
-    container
+    await container
         .read(vaultControllerProvider.notifier)
         .refreshAfterBiometricUnlock();
     expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+  });
+
+  testWidgets(
+      'going to the background while unlocking does not leave the '
+      'vault open', (tester) async {
+    final container = await pumpGuard(tester);
+    repository.unlockGate = Completer<void>();
+    final unlocking = container
+        .read(vaultControllerProvider.notifier)
+        .unlock('correct horse');
+    expect(container.read(vaultControllerProvider), isA<VaultUnlocking>());
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
+
+    repository.unlockGate!.complete();
+    await unlocking;
+    expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+    expect(repository.isUnlocked, isFalse);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  testWidgets('copying the recovery phrase gets a longer idle timeout', (
+    tester,
+  ) async {
+    final container = await pumpGuard(tester);
+    await container.read(setupProvider.notifier).createVault('839201');
+    await tester.pump();
+    expect(container.read(setupProvider), isA<SetupShowPhrase>());
+
+    await tester.pump(const Duration(minutes: 4, seconds: 59));
+    expect(container.read(vaultControllerProvider), isA<VaultUnlocked>());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+    expect(container.read(setupProvider), isNull);
   });
 }

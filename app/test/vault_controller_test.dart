@@ -56,7 +56,7 @@ void main() {
   });
 
   test('recovery phrase unlocks', () async {
-    await controller().unlockWithRecoveryPhrase(List.filled(24, 'w').join(' '));
+    await controller().unlockWithRecoveryPhrase(repository.recoveryWords);
     expect(state(), isA<VaultUnlocked>());
     await controller().lock();
     await controller().unlockWithRecoveryPhrase('too short');

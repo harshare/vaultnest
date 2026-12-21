@@ -35,7 +35,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
   - The fact that the app is installed, or deletion of the app and its data (availability).
   - Stalkerware they install, or an observed or guessed vault secret.
   - Biometric unlock with their own enrolled fingerprint or face.
-- **How:** the vault secret is never the device PIN and the app refuses to reuse it where it can tell. Biometric unlock is opt-in, warns about shared enrolments, and its key is invalidated when a new biometric is enrolled. Failed attempts are shown to the user on the next unlock.
+- **How:** the vault secret is never the device PIN and the app refuses to reuse it where it can tell. Biometric unlock is opt-in, warns about shared enrolments, and its key is invalidated when a new biometric is enrolled. Failed attempts are shown to the user on the next unlock, and after 5 in a row the app makes them wait, up to an hour. Someone who can change the phone's clock can skip the wait.
 - **Limit:** biometric unlock opens whichever vault it was enabled from. Someone who can force your finger opens that vault, not a decoy. The enable screen says so.
 
 ### 3. A thief with a locked phone
@@ -52,10 +52,11 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **Don't defend:**
   - That the app is installed, how large the store is, and when it was modified.
   - Keys in RAM if the vault was open when the phone was seized.
-  - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed.
+  - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed. **The hardware binding is not built yet**, so today a 6-digit PIN can be guessed in days from a copy of the files. The app says a passphrase protects far better. The delays after wrong attempts don't help here.
+  - The number of recent wrong unlock attempts and the time of the last one.
   - The existence of a decoy or hidden vault (see 5).
 - **How:** encrypt before write; random ids on disk; no plaintext temp files or caches; zeroize keys; Argon2id with documented parameters.
-- **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new vault's recovery phrase until the user confirms it, are held in Dart memory, which cannot be zeroized. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
+- **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new vault's recovery phrase until the user has typed 3 of its words back, are held in Dart memory, which cannot be zeroized. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
 
 ### 5. A coercer forcing an unlock
 
@@ -120,7 +121,7 @@ Every later change must meet these. A change that cannot meet one must say so an
 2. **R2 Metadata encrypted.** Names, albums, tags, dates, sizes where possible, and reminders. Use random ids on disk and generic notification text.
 3. **R3 Separate vault secret.** Use a memory-hard KDF (Argon2id) plus a hardware-backed key where available, with parameters in `architecture.md`.
 4. **R4 Biometrics opt-in.** Release keys only through the keystore with user authentication. Invalidate on new enrolment. Never make biometrics the only factor.
-5. **R5 Lock on background and idle.** Zeroize keys on lock. Use `FLAG_SECURE` or snapshot blur, no secrets on the clipboard, and no keyboard learning on secret fields.
+5. **R5 Lock on background and idle.** (Idle is 60 seconds, or 5 minutes while the recovery phrase is being written down.) Zeroize keys on lock. Use `FLAG_SECURE` or snapshot blur, no secrets on the clipboard, and no keyboard learning on secret fields.
 6. **R6 Decoy vaults.** Use separate keys and the same UI. Make no claims of undetectability in the app, store listing or docs.
 7. **R7 Backups are ciphertext only.** The backup key is never in the backup. An authenticated, versioned manifest detects rollback.
 8. **R8 Share links.** Encrypt on the client with a per-share key in the URL fragment. The server holds ciphertext only and keeps no user accounts and minimal logs with short retention. Expiry goes inside the payload. Offer an optional link passphrase. Any web viewer is static and pinned with SRI.

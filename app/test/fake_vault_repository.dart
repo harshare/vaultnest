@@ -43,7 +43,7 @@ class FakeVaultRepository implements VaultRepository {
   bool platformKeyEnrolled = false;
 
   /// Simulates Kotlin + Rust unlocking the vault with the platform key.
-  void unlockNatively() => _unlocked = true;
+  void unlockNatively() => _opened();
 
   @override
   String? get currentVaultId => _unlocked ? 'v1' : null;
@@ -60,6 +60,82 @@ class FakeVaultRepository implements VaultRepository {
     platformKeyEnrolled = false;
   }
 
+  /// What [recoveryPhraseConfirmed] reports; [createVault] clears it.
+  bool phraseConfirmed = true;
+
+  /// The 24 words that open the vault.
+  String recoveryWords = fakeWords('word');
+
+  /// What [unlockDelay] returns, and [unlock] enforces.
+  Duration delay = Duration.zero;
+
+  /// Wrong attempts since the last unlock.
+  int failures = 0;
+  int _failuresBefore = 0;
+
+  /// Makes this call fail with [VaultError.storage].
+  bool failWrites = false;
+
+  static String fakeWords(String prefix) =>
+      [for (var i = 1; i <= 24; i++) '$prefix$i'].join(' ');
+
+  void _opened() {
+    _failuresBefore = failures;
+    failures = 0;
+    _unlocked = true;
+  }
+
+  void _write() {
+    _requireUnlocked();
+    if (failWrites) throw const VaultException(VaultError.storage);
+  }
+
+  @override
+  Future<Duration> unlockDelay() async => delay;
+
+  @override
+  Future<int> failedAttemptsBeforeUnlock() async => _failuresBefore;
+
+  // Length only; the real rules are tested in vault_core.
+  @override
+  SecretStrength checkPin(Uint8List pin) => pin.length < 6
+      ? SecretStrength.tooShort
+      : String.fromCharCodes(pin) == '123456'
+          ? SecretStrength.weak
+          : SecretStrength.fair;
+
+  @override
+  SecretStrength checkPassphrase(Uint8List passphrase) => passphrase.length < 8
+      ? SecretStrength.tooShort
+      : String.fromCharCodes(passphrase) == 'password'
+          ? SecretStrength.weak
+          : SecretStrength.strong;
+
+  @override
+  Future<void> changePassphrase(Uint8List passphrase) async {
+    _write();
+    this.passphrase = String.fromCharCodes(passphrase);
+  }
+
+  @override
+  Future<String> renewRecoveryPhrase() async {
+    _write();
+    phraseConfirmed = false;
+    return recoveryWords = fakeWords('fresh');
+  }
+
+  @override
+  Future<bool> recoveryPhraseConfirmed() async {
+    _requireUnlocked();
+    return phraseConfirmed;
+  }
+
+  @override
+  Future<void> confirmRecoveryPhrase() async {
+    _write();
+    phraseConfirmed = true;
+  }
+
   @override
   Future<int> vaultCount() async => hasVault ? 1 : 0;
 
@@ -70,19 +146,21 @@ class FakeVaultRepository implements VaultRepository {
     }
     this.passphrase = String.fromCharCodes(passphrase);
     hasVault = true;
-    return CreatedVault(
-      vaultId: 'v1',
-      recoveryWords: [for (var i = 1; i <= 24; i++) 'word$i'].join(' '),
-    );
+    phraseConfirmed = false;
+    return CreatedVault(vaultId: 'v1', recoveryWords: recoveryWords);
   }
 
   @override
   Future<String> unlock(Uint8List bytes) async {
     await unlockGate?.future;
+    if (delay > Duration.zero) {
+      throw const VaultException(VaultError.tooManyAttempts);
+    }
     if (String.fromCharCodes(bytes) != passphrase) {
+      failures++;
       throw const VaultException(VaultError.wrongSecretOrCorrupted);
     }
-    _unlocked = true;
+    _opened();
     return 'v1';
   }
 
@@ -91,7 +169,10 @@ class FakeVaultRepository implements VaultRepository {
     if (words.split(' ').length != 24) {
       throw const VaultException(VaultError.invalidRecoveryPhrase);
     }
-    _unlocked = true;
+    if (words != recoveryWords) {
+      throw const VaultException(VaultError.wrongSecretOrCorrupted);
+    }
+    _opened();
     return 'v1';
   }
 

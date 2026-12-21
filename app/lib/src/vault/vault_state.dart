@@ -19,7 +19,21 @@ final class VaultUnlocking extends VaultState {
 
 /// A vault is open.
 final class VaultUnlocked extends VaultState {
-  const VaultUnlocked(this.vaultId);
+  const VaultUnlocked(
+    this.vaultId, {
+    this.recoveryConfirmed = true,
+    this.usedRecoveryPhrase = false,
+    this.failedAttempts = 0,
+  });
 
   final String vaultId;
+
+  /// Whether the user has confirmed writing down the recovery phrase.
+  final bool recoveryConfirmed;
+
+  /// Opened with the recovery phrase, so the PIN or passphrase is lost.
+  final bool usedRecoveryPhrase;
+
+  /// Wrong PINs or passphrases entered since the previous unlock.
+  final int failedAttempts;
 }

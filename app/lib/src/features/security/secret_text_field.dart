@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Text field for vault secrets (passphrase, PIN, recovery words), per
@@ -14,6 +15,10 @@ class SecretTextField extends StatelessWidget {
     this.obscureText = true,
     this.keyboardType = TextInputType.visiblePassword,
     this.onSubmitted,
+    this.onChanged,
+    this.inputFormatters,
+    this.suffixIcon,
+    this.maxLines = 1,
     this.errorText,
     this.autofocus = false,
     this.enabled = true,
@@ -26,6 +31,12 @@ class SecretTextField extends StatelessWidget {
   final bool obscureText;
   final TextInputType keyboardType;
   final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
+  final List<TextInputFormatter>? inputFormatters;
+  final Widget? suffixIcon;
+
+  /// Lines to show. Only 1 works with [obscureText].
+  final int maxLines;
   final String? errorText;
   final bool autofocus;
   final bool enabled;
@@ -49,9 +60,13 @@ class SecretTextField extends StatelessWidget {
       autofillHints: null,
       textInputAction: textInputAction,
       onSubmitted: onSubmitted,
+      onChanged: onChanged,
+      inputFormatters: inputFormatters,
+      maxLines: maxLines,
       decoration: InputDecoration(
         labelText: label,
         errorText: errorText,
+        suffixIcon: suffixIcon,
         border: const OutlineInputBorder(),
       ),
     );

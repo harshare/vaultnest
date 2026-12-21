@@ -100,9 +100,15 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 
 ### Screens and photo import (`app/lib/src/features/`)
 
-- **Routing:** the router sends every location to `/unlock` unless `vaultControllerProvider` is `VaultUnlocked`, so a lock (button, background or idle) drops every vault screen and the providers holding decrypted bytes. While a new vault's recovery phrase is pending it sends `/recovery`.
-- **Create or unlock** (`unlock/`): `vaultExistsProvider` (from `VaultRepository.vaultCount`) picks the create or unlock form. Create runs `createVault` then `unlock`, then shows the 24 words once.
-- **Recovery phrase exception.** The phrase is key material, but it must be shown once, and Flutter can only draw Dart strings, so it is the one secret that crosses into Dart. It is held in `pendingRecoveryPhraseProvider` only until the user confirms they wrote it down, and is dropped on lock. There is no copy button.
+- **Routing:** the router sends every location to `/unlock` unless `vaultControllerProvider` is `VaultUnlocked`, so a lock (button, background or idle) drops every vault screen and the providers holding decrypted bytes. While `setupProvider` has a step left it sends `/setup`.
+- **Create or unlock** (`unlock/`): `vaultExistsProvider` (from `VaultRepository.vaultCount`) picks onboarding or the unlock form.
+- **Onboarding** (`onboarding/`): three welcome screens, a PIN (6+ digits) or passphrase (8+ characters) with a strength check, the 24 words, a check of 3 random words, the biometric offer, and the backup offer. `SetupController` holds the current step. Backup is a stub (`backup/backup_service.dart`): the screen says it isn't available yet.
+- **Interrupted onboarding:** a vault remembers, in a sealed settings record, whether its phrase was confirmed. If it locks before that, the words are gone, so the next unlock replaces the phrase with a new one and shows that.
+- **While the phrase is shown or checked** the screen is kept on and the idle lock waits 5 minutes instead of 60 seconds, because writing down 24 words takes longer than that. Going to the background still locks at once.
+- **Forgot PIN** (`/unlock/recover`): the 24 words unlock the vault, then the user must choose a new PIN or passphrase. The phrase stays the same.
+- **PIN or passphrase is not recorded.** Both go through the same Argon2id slot, and the unlock screen has one field for either, with a number-pad toggle. Storing the kind would tell an attacker what to guess.
+- **Lock during unlock:** if the app goes to the background while a key is being derived, the vault is locked again as soon as that finishes.
+- **Recovery phrase exception.** The phrase is key material, but it must be shown once, and Flutter can only draw Dart strings, so it is the one secret that crosses into Dart. It is held in `setupProvider` only until the user has typed 3 of its words back, and is dropped on lock. There is no copy button.
 - **Lock** also clears Flutter's decoded-image cache; the memory is freed, not overwritten.
 - **Photo import** (`photos/`, `vault/photo_picker.dart`): the Android system photo picker is called from `MainActivity` over the `vaultnest/photo_picker` method channel inside `whileAway`. The photo is read from its content URI straight into memory (at most 64 MiB) and passed to `importBytes`. No copy goes to a cache or temp file, which is why we don't use `image_picker` or `file_picker`: both copy the picked file into the app's cache directory. The Kotlin buffers are zero-filled after the hand-off. The channel delivers the bytes to Dart as a read-only view, so the picker copies them into a writable buffer that `importBytes` zeroes; the read-only original can only be freed, not wiped. iOS has no picker yet.
 - **Deleting photos** (`photos/delete_photos.dart`): from the viewer, or several at once by selecting them in the grid. Always confirmed first, because there is no trash or undo. It calls `VaultRepository.delete` for each photo (see [Delete](#delete)) and then clears Flutter's image cache, so decoded copies of deleted photos don't stay there until lock.
@@ -207,6 +213,7 @@ What each protection relies on:
 ### On-disk layout
 
 ```
+<root>/attempts                            wrong-attempt counter (not encrypted)
 <root>/vaults/<vault id>/header            VaultHeader v1 (key slots)
 <root>/vaults/<vault id>/records/<id>      seal(MK, JSON record, AAD = "vaultnest/v1/record" ‖ vault id ‖ record id)
 <root>/vaults/<vault id>/blobs/<blob id>   encrypted file format v1, file id = vault id ‖ blob id
@@ -216,7 +223,7 @@ What each protection relies on:
 - There are no names, extensions or dates on disk. Every file's modification time is set to 2000-01-01 (best effort).
 - Each record is bound to its own file name and vault, so swapping records between items or vaults makes them fail to decrypt.
 - Blobs are bound to their vault and blob id, so they can't be swapped either.
-- A record is JSON `{"v":1,"record":{"kind":"item"|"album",…}}`. An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id, document fields (type, expiry date, masked number) and OCR text.
+- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold only whether the recovery phrase was confirmed. An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id, document fields (type, expiry date, masked number) and OCR text.
 - Writes are atomic (temp file, fsync, rename).
 - **Crash cleanup at unlock:** leftover `.tmp` files are deleted. Blobs no record refers to are deleted too, but only if every record decrypted, so a corrupted record never causes data loss.
 - **Records that fail to decrypt** are skipped and counted (`skipped_records()`), not deleted.
@@ -227,6 +234,32 @@ What each protection relies on:
 - `unlock(passphrase)` runs the KDF against **every** vault, with no early exit, and opens the one that matches. Real and decoy vaults share one unlock screen, and unlock time doesn't depend on which one opened.
 - `create_vault` refuses a passphrase that already opens another vault.
 - **Not hidden:** the number of vault directories and their sizes are visible on disk. A decoy resists casual coercion only, as the threat model says.
+
+### Wrong-attempt delays
+
+`<root>/attempts` counts wrong passphrases since the last unlock and when the last one was (17 bytes: `VNAT`, version, u32 count, i64 Unix seconds; layout in `core/src/store/attempts.rs`).
+
+| Wrong attempts in a row | Wait before the next |
+|---|---|
+| 1–4 | none |
+| 5 | 30 s |
+| 6 | 1 min |
+| 7 | 5 min |
+| 8 | 15 min |
+| 9 or more | 1 h |
+
+- `VaultStore::unlock` enforces it, not the UI. The attempt is counted before the key is derived, so killing the app doesn't give a free guess, and the count survives restarts.
+- One counter covers all vaults, so it says nothing about which one someone tried to open.
+- The recovery phrase and biometrics are never delayed. Any successful unlock resets the counter, and the app then shows how many wrong attempts there were (R12).
+- **It is not encrypted**, because it must be readable while locked. It reveals the number of wrong attempts and the time of the last one.
+- **Limits:** it only slows typing guesses into the app. Copying the files, deleting the counter or moving the phone's clock forward gets around it. If the clock is moved back, the wait starts again at its full length.
+- `change_passphrase` refuses a passphrase that opens another vault. Any future "change PIN" screen would let someone inside a decoy test guesses that way without a delay, so it needs one of its own.
+
+### Strength check (`vault_core::strength`)
+
+- **Passphrase:** `zxcvbn` must score it 3 or 4 of 4 (about 10⁸ guesses or more).
+- **PIN:** at least 6 digits, and no runs, repeated blocks, fewer than 3 different digits, or well-known PINs. A PIN is never rated "Strong".
+- **A 6-digit PIN has only a million values.** Argon2id makes each guess cost about 0.1–1 s and 64 MiB, so someone who has copied the files can try them all in days on one computer. Hardware binding (R3) would stop that; it is not built yet.
 
 ### Search
 
@@ -260,6 +293,7 @@ What each protection relies on:
 - Blob sizes reveal approximate file sizes; no padding yet.
 - The number of items is visible.
 - Directory modification times change.
+- The wrong-attempt counter is readable.
 
 All of these are within what the threat model already concedes to forensic tools.
 
@@ -285,3 +319,4 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-20 | Vault storage: multiple vaults per install (decoy), unlock tries every vault with no early exit, sealed per-item/album records (AAD binds vault id and record id), blobs bound to vault id and blob id, in-memory search index, encrypted thumbnails, atomic writes, best-effort secure delete, orphan cleanup | `core/src/store/tests.rs` (plus `search`, `thumbnail`, `fsutil` unit tests): every API while locked and unlocked, lock/unlock cycles, search after re-unlock, no plaintext/names/dates on disk, swapped records skipped, blobs not movable between vaults, decoy isolation |
 | 2026-12-21 | Platform key handling: an Android Keystore AES-256-GCM key (StrongBox when available, per-use strong biometric, invalidated on new enrolment) wraps a random 32-byte platform key. The key goes Kotlin → Rust over JNI, never through Dart; `VaultApi::unlock_with_platform_key`/`enroll_platform_key` removed. Added `VaultStore::has_platform_key` | `core/src/store/tests.rs`: has/enrol/remove platform key, locked errors. `app/rust/src/platform.rs`: enrol while locked fails, enrol, wrong platform key, unlock with platform key reaches Dart's store, remove, no store after the handle is dropped. Kotlin: needs an on-device check |
 | 2026-12-20 | Bridge: `VaultApi` exposes `VaultStore` to Dart. `export_for_playback` writes **plaintext video** to an app-private cache dir (0600, random name), wiped by `wipe_dir` on lock, background and launch (documented R1 exception). `read_stream` reports failures in-stream with an explicit end event | `core/src/store/tests.rs`: export and wipe. `app/integration_test/vault_test.dart` on device: create, import, lock, unlock, read back; streaming; truncation fails instead of returning partial data; playback file wiped on lock; decoy isolation |
+| 2026-12-21 | Key slots can be replaced on an open vault: `VaultStore::change_passphrase` (new salt) and `renew_recovery_phrase` (new 256-bit phrase; the old one stops working). No format change. New sealed `settings` record. Escalating delays after wrong passphrases (`attempts`, unencrypted). PIN and passphrase strength check (`zxcvbn`). `write_atomic` replaces a stale temp file instead of failing forever | `core/src/vault.rs`: renew keeps other slots, old phrase and wrong master key fail, tampered slot fails. `core/src/store/tests.rs`: change after recovery, passphrase in use, locked errors, unconfirmed phrase survives a restart, delays survive a restart and apply to the right passphrase too. `attempts.rs`, `strength.rs`, `fsutil.rs` unit tests |
