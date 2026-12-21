@@ -23,7 +23,7 @@ final Uint8List testPng = Uint8List.fromList(const [
 const _passphrase = 'integration test passphrase';
 
 /// The whole app against the real Rust vault: create, recovery phrase,
-/// import, grid, viewer, lock. Shared by `integration_test/app_flow_test.dart`
+/// import, grid, viewer, delete, lock. Shared by `integration_test/app_flow_test.dart`
 /// (on a device or emulator) and `test/bridge_host_test.dart` (on the host,
 /// with a host build of `vault_bridge`). `RustLib.init` must already have
 /// run.
@@ -38,7 +38,7 @@ void appFlowChecks() {
     await root.delete(recursive: true);
   });
 
-  testWidgets('app creates a vault, imports a photo and shows it', (
+  testWidgets('app creates a vault, imports a photo, shows and deletes it', (
     tester,
   ) async {
     // Real Rust calls need real async, outside the test's fake clock.
@@ -88,6 +88,14 @@ void appFlowChecks() {
     await tester.tap(find.byType(Image));
     await _settle(tester);
     expect(find.byKey(const Key('photo')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Delete photo'));
+    await _settle(tester);
+    await tester.tap(find.text('Delete'));
+    await _settle(tester);
+    expect(find.text('Photo deleted'), findsOneWidget);
+    expect(find.text('No photos yet'), findsOneWidget);
+    expect(await tester.runAsync(repository.list), isEmpty);
 
     await tester.tap(find.byTooltip('Lock vault'));
     await _settle(tester);
