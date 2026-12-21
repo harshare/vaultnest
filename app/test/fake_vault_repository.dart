@@ -25,6 +25,10 @@ class FakeVaultRepository implements VaultRepository {
   /// Names of imported items, in order.
   final List<String> importedNames = [];
   final Map<String, (VaultItem, Uint8List)> _items = {};
+  int _nextId = 0;
+
+  /// Ids whose deletion fails.
+  final Set<String> undeletable = {};
   bool _unlocked = false;
   int lockCalls = 0;
   int wipeCalls = 0;
@@ -85,7 +89,7 @@ class FakeVaultRepository implements VaultRepository {
   Future<VaultItem> importBytes(Uint8List data, ImportOptions options) async {
     _requireUnlocked();
     final item = VaultItem(
-      id: 'item${_items.length}',
+      id: 'item${_nextId++}',
       kind: options.kind,
       name: options.name,
       createdAt: options.createdAt,
@@ -120,6 +124,9 @@ class FakeVaultRepository implements VaultRepository {
   @override
   Future<void> delete(String id) async {
     _requireUnlocked();
+    if (undeletable.contains(id)) {
+      throw const VaultException(VaultError.storage);
+    }
     if (_items.remove(id) == null) {
       throw const VaultException(VaultError.notFound);
     }

@@ -160,6 +160,128 @@ void main() {
       expect(find.byType(Image), findsNothing);
     });
 
+    group('deleting', () {
+      Future<void> openGridWith(WidgetTester tester, int count) async {
+        await pumpApp(tester);
+        await unlock(tester);
+        await tester.tap(find.text('Photos & videos'));
+        await tester.pumpAndSettle();
+        for (var i = 0; i < count; i++) {
+          picker.queue.add(
+            PickedPhoto(name: '$i.png', bytes: Uint8List.fromList(tinyPng)),
+          );
+          await tester.tap(find.text('Import photo'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.byType(Image), findsNWidgets(count));
+      }
+
+      Finder tile(int i) => find.byKey(Key('tile-item$i'));
+
+      Future<int> stored() async => (await repo.list()).length;
+
+      testWidgets('from the viewer, after confirming', (tester) async {
+        await openGridWith(tester, 2);
+        await tester.tap(tile(0));
+        await tester.pumpAndSettle();
+
+        // Cancelling keeps the photo and stays in the viewer.
+        await tester.tap(find.byTooltip('Delete photo'));
+        await tester.pumpAndSettle();
+        expect(find.text('Delete photo?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(await stored(), 2);
+        expect(find.byKey(const Key('photo')), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Delete photo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(await stored(), 1);
+        expect(find.text('Photo deleted'), findsOneWidget);
+        expect(find.byKey(const Key('photo')), findsNothing);
+        expect(tile(0), findsNothing);
+        expect(tile(1), findsOneWidget);
+      });
+
+      testWidgets('several at once from the grid', (tester) async {
+        await openGridWith(tester, 3);
+        await tester.longPress(tile(0));
+        await tester.pumpAndSettle();
+        expect(find.text('1 selected'), findsOneWidget);
+        await tester.tap(tile(2));
+        await tester.pumpAndSettle();
+        expect(find.text('2 selected'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Delete selected'));
+        await tester.pumpAndSettle();
+        expect(find.text('Delete 2 photos?'), findsOneWidget);
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(await stored(), 1);
+        expect(find.text('2 photos deleted'), findsOneWidget);
+        expect(find.text('Photos'), findsOneWidget);
+        expect(tile(1), findsOneWidget);
+      });
+
+      testWidgets('back and close leave selection without deleting', (
+        tester,
+      ) async {
+        await openGridWith(tester, 1);
+        await tester.tap(find.text('Select'));
+        await tester.pumpAndSettle();
+        expect(find.text('0 selected'), findsOneWidget);
+        await tester.tap(find.byTooltip('Cancel selection'));
+        await tester.pumpAndSettle();
+        expect(find.text('Photos'), findsOneWidget);
+
+        await tester.longPress(tile(0));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Photos'), findsOneWidget);
+        expect(tile(0), findsOneWidget);
+        expect(await stored(), 1);
+      });
+
+      testWidgets('reports failures and keeps those photos selected', (
+        tester,
+      ) async {
+        await openGridWith(tester, 2);
+        repo.undeletable.add('item1');
+        await tester.longPress(tile(0));
+        await tester.pumpAndSettle();
+        await tester.tap(tile(1));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Delete selected'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(find.text("1 of 2 photos couldn't be deleted."), findsOneWidget);
+        expect(tile(0), findsNothing);
+        expect(tile(1), findsOneWidget);
+        expect(find.text('1 selected'), findsOneWidget);
+      });
+
+      testWidgets('locking with the dialog open deletes nothing', (
+        tester,
+      ) async {
+        await openGridWith(tester, 1);
+        await tester.longPress(tile(0));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Delete selected'));
+        await tester.pumpAndSettle();
+        await container.read(vaultControllerProvider.notifier).lock();
+        await tester.pumpAndSettle();
+        expect(find.text('Vault locked'), findsOneWidget);
+        expect(find.text('Delete photo?'), findsNothing);
+
+        await unlock(tester);
+        expect(await stored(), 1);
+      });
+    });
+
     testWidgets('going to the background locks', (tester) async {
       await pumpApp(tester);
       await unlock(tester);
