@@ -17,15 +17,20 @@ class KeepAwake extends StatefulWidget {
 class _KeepAwakeState extends State<KeepAwake> {
   static const _channel = MethodChannel('vaultnest/security');
 
+  /// How many are on screen. When one screen replaces another, the new one
+  /// starts before the old one is disposed, so the old one must not turn
+  /// this off for both.
+  static int _active = 0;
+
   @override
   void initState() {
     super.initState();
-    unawaited(_set(on: true));
+    if (++_active == 1) unawaited(_set(on: true));
   }
 
   @override
   void dispose() {
-    unawaited(_set(on: false));
+    if (--_active == 0) unawaited(_set(on: false));
     super.dispose();
   }
 
