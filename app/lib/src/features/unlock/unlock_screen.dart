@@ -1,9 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:vault/src/features/vault/vault_repository.dart';
-import 'package:vault/src/features/vault/vault_state.dart';
+import 'package:vault/src/features/unlock/recovery_phrase.dart';
+import 'package:vault/src/rust/api/vault.dart';
+import 'package:vault/src/vault/vault_providers.dart';
+import 'package:vault/src/vault/vault_repository.dart';
+import 'package:vault/src/vault/vault_state.dart';
 
-/// Shortest passphrase accepted when creating a vault.
+/// Shortest passphrase accepted when creating a vault. A placeholder until
+/// onboarding adds a strength check.
 const minPassphraseLength = 8;
 
 /// Creates the first vault, or unlocks an existing one.
@@ -12,7 +16,7 @@ class UnlockScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(vaultStateProvider);
+    final exists = ref.watch(vaultExistsProvider);
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -20,13 +24,12 @@ class UnlockScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: switch (state) {
-                AsyncData(value: VaultState.noVault) => const _PassphraseForm(
-                    create: true,
+              child: switch (exists) {
+                AsyncData(value: final exists) => _PassphraseForm(
+                    create: !exists,
                   ),
-                AsyncData() => const _PassphraseForm(create: false),
                 AsyncError() => _OpenFailed(
-                    onRetry: () => ref.invalidate(vaultStateProvider),
+                    onRetry: () => ref.invalidate(vaultExistsProvider),
                   ),
                 _ => const Center(child: CircularProgressIndicator()),
               },
@@ -69,6 +72,7 @@ class _PassphraseForm extends ConsumerStatefulWidget {
 class _PassphraseFormState extends ConsumerState<_PassphraseForm> {
   final _passphrase = TextEditingController();
   final _confirm = TextEditingController();
+  bool _creating = false;
   String? _error;
 
   @override
@@ -86,9 +90,8 @@ class _PassphraseFormState extends ConsumerState<_PassphraseForm> {
     final passphrase = _passphrase.text;
     if (widget.create) {
       if (passphrase.length < minPassphraseLength) {
-        setState(
-          () => _error = 'Use at least $minPassphraseLength characters.',
-        );
+        const message = 'Use at least $minPassphraseLength characters.';
+        setState(() => _error = message);
         return;
       }
       if (passphrase != _confirm.text) {
@@ -101,27 +104,44 @@ class _PassphraseFormState extends ConsumerState<_PassphraseForm> {
     }
 
     setState(() => _error = null);
-    final notifier = ref.read(vaultStateProvider.notifier);
+    _passphrase.clear();
+    _confirm.clear();
+    if (widget.create) {
+      await _create(passphrase);
+    } else {
+      await _unlock(passphrase);
+    }
+  }
+
+  Future<void> _create(String passphrase) async {
+    final controller = ref.read(vaultControllerProvider.notifier);
+    setState(() => _creating = true);
     try {
-      if (widget.create) {
-        await notifier.create(passphrase);
-      } else {
-        await notifier.unlock(passphrase);
+      final created = await controller.createVault(passphrase);
+      await controller.unlock(passphrase);
+      if (ref.read(vaultControllerProvider) is VaultUnlocked) {
+        ref
+            .read(pendingRecoveryPhraseProvider.notifier)
+            .show(created.recoveryWords.split(' '));
       }
-    } on VaultError catch (e) {
-      if (!mounted) return;
-      setState(() => _error = _message(e));
+      ref.invalidate(vaultExistsProvider);
+    } on VaultException catch (e) {
+      if (mounted) setState(() => _error = _message(e.code));
     } finally {
-      // The vault screens replace this one on success; clear either way.
-      if (mounted) {
-        _passphrase.clear();
-        _confirm.clear();
-      }
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
+  Future<void> _unlock(String passphrase) async {
+    await ref.read(vaultControllerProvider.notifier).unlock(passphrase);
+    if (!mounted) return;
+    if (ref.read(vaultControllerProvider) case VaultLocked(:final error?)) {
+      setState(() => _error = _message(error));
     }
   }
 
   static String _message(VaultError error) => switch (error) {
-        VaultError.wrongPassphrase => 'Wrong passphrase.',
+        VaultError.wrongSecretOrCorrupted => 'Wrong passphrase.',
         VaultError.emptyPassphrase => 'Enter your passphrase.',
         VaultError.passphraseInUse => 'Choose a different passphrase.',
         VaultError.storage => "Couldn't read or write the vault's storage.",
@@ -130,72 +150,69 @@ class _PassphraseFormState extends ConsumerState<_PassphraseForm> {
 
   @override
   Widget build(BuildContext context) {
-    final busy = ref.watch(
-      vaultStateProvider.select((s) => s.value == VaultState.unlocking),
-    );
+    final busy = _creating ||
+        ref.watch(vaultControllerProvider.select((s) => s is VaultUnlocking));
     final theme = Theme.of(context);
-    return AutofillGroup(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Icon(
-            widget.create ? Icons.lock_outline : Icons.lock,
-            size: 48,
-            color: theme.colorScheme.primary,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            widget.create ? 'Create your vault' : 'Vault locked',
-            style: theme.textTheme.headlineSmall,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            widget.create
-                ? 'Choose a passphrase. Everything in the vault is encrypted '
-                    "with it on this phone. Don't reuse your phone's PIN."
-                : 'Enter your passphrase to unlock.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 24),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Icon(
+          widget.create ? Icons.lock_outline : Icons.lock,
+          size: 48,
+          color: theme.colorScheme.primary,
+        ),
+        const SizedBox(height: 16),
+        Text(
+          widget.create ? 'Create your vault' : 'Vault locked',
+          style: theme.textTheme.headlineSmall,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          widget.create
+              ? 'Choose a passphrase. Everything in the vault is encrypted '
+                  "with it on this phone. Don't reuse your phone's PIN."
+              : 'Enter your passphrase to unlock.',
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 24),
+        _SecretField(
+          key: const Key('passphrase'),
+          controller: _passphrase,
+          label: 'Passphrase',
+          enabled: !busy,
+          onSubmitted: widget.create ? null : _submit,
+        ),
+        if (widget.create) ...[
+          const SizedBox(height: 12),
           _SecretField(
-            key: const Key('passphrase'),
-            controller: _passphrase,
-            label: 'Passphrase',
+            key: const Key('confirm'),
+            controller: _confirm,
+            label: 'Confirm passphrase',
             enabled: !busy,
-            onSubmitted: widget.create ? null : _submit,
-          ),
-          if (widget.create) ...[
-            const SizedBox(height: 12),
-            _SecretField(
-              key: const Key('confirm'),
-              controller: _confirm,
-              label: 'Confirm passphrase',
-              enabled: !busy,
-              onSubmitted: _submit,
-            ),
-          ],
-          if (_error case final error?) ...[
-            const SizedBox(height: 12),
-            Text(
-              error,
-              style: TextStyle(color: theme.colorScheme.error),
-              textAlign: TextAlign.center,
-            ),
-          ],
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: busy ? null : _submit,
-            child: busy
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(widget.create ? 'Create vault' : 'Unlock'),
+            onSubmitted: _submit,
           ),
         ],
-      ),
+        if (_error case final error?) ...[
+          const SizedBox(height: 12),
+          Text(
+            error,
+            style: TextStyle(color: theme.colorScheme.error),
+            textAlign: TextAlign.center,
+          ),
+        ],
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: busy ? null : _submit,
+          child: busy
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(widget.create ? 'Create vault' : 'Unlock'),
+        ),
+      ],
     );
   }
 }

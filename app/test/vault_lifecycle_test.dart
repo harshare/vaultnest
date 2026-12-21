@@ -1,0 +1,82 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vault/src/vault/vault_lifecycle.dart';
+import 'package:vault/src/vault/vault_providers.dart';
+import 'package:vault/src/vault/vault_state.dart';
+
+import 'fake_vault_repository.dart';
+
+void main() {
+  late FakeVaultRepository repository;
+
+  Future<ProviderContainer> pumpGuard(WidgetTester tester) async {
+    repository = FakeVaultRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [vaultRepositoryProvider.overrideWithValue(repository)],
+        child: const VaultLifecycleGuard(child: SizedBox()),
+      ),
+    );
+    return ProviderScope.containerOf(tester.element(find.byType(SizedBox)));
+  }
+
+  Future<void> sendToBackground(WidgetTester tester) async {
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+      await tester.pump();
+    }
+  }
+
+  Future<void> bringToForeground(WidgetTester tester) async {
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+      await tester.pump();
+    }
+  }
+
+  testWidgets('going to background locks an unlocked vault', (tester) async {
+    final container = await pumpGuard(tester);
+    await container
+        .read(vaultControllerProvider.notifier)
+        .unlock('correct horse');
+    expect(container.read(vaultControllerProvider), isA<VaultUnlocked>());
+
+    await sendToBackground(tester);
+
+    expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+    expect(repository.lockCalls, 1);
+    expect(repository.wipeCalls, greaterThanOrEqualTo(1));
+    await bringToForeground(tester);
+  });
+
+  testWidgets('background while locked still wipes playback files', (
+    tester,
+  ) async {
+    await pumpGuard(tester);
+    await sendToBackground(tester);
+    expect(repository.lockCalls, 0);
+    expect(repository.wipeCalls, greaterThanOrEqualTo(1));
+    await bringToForeground(tester);
+  });
+
+  testWidgets('no auto-lock while away for a picker', (tester) async {
+    final container = await pumpGuard(tester);
+    final controller = container.read(vaultControllerProvider.notifier);
+    await controller.unlock('correct horse');
+
+    await controller.whileAway(() => sendToBackground(tester));
+
+    expect(container.read(vaultControllerProvider), isA<VaultUnlocked>());
+    expect(repository.lockCalls, 0);
+    await bringToForeground(tester);
+  });
+}

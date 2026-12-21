@@ -4,7 +4,6 @@
 //! generate`; do not edit it by hand.
 
 pub mod api;
-mod store;
 // Generated FFI glue needs `unsafe`; nothing else in this crate may use it.
 #[allow(unsafe_code)]
 mod frb_generated;

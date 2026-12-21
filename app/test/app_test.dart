@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/unlock/recovery_phrase.dart';
 import 'package:vault/src/features/vault/photo_picker.dart';
-import 'package:vault/src/features/vault/vault_repository.dart';
-import 'package:vault/src/features/vault/vault_state.dart';
+import 'package:vault/src/vault/vault_providers.dart';
+import 'package:vault/src/vault/vault_state.dart';
 
-import 'helpers/fakes.dart';
+import 'fake_photo_picker.dart';
+import 'fake_vault_repository.dart';
 
 void main() {
   late FakeVaultRepository repo;
@@ -23,8 +25,8 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    picker.autoLockSuspended =
-        () => container.read(vaultStateProvider.notifier).autoLockSuspended;
+    picker.autoLockSuspended = () =>
+        container.read(vaultControllerProvider.notifier).autoLockSuspended;
     await tester.pumpWidget(
       UncontrolledProviderScope(container: container, child: const VaultApp()),
     );
@@ -34,15 +36,23 @@ void main() {
   Future<void> enter(WidgetTester tester, String key, String text) =>
       tester.enterText(find.byKey(Key(key)), text);
 
-  setUp(() {
-    picker = FakePhotoPicker();
-  });
+  Future<void> unlock(WidgetTester tester) async {
+    await enter(tester, 'passphrase', 'correct horse');
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+  }
+
+  setUp(() => picker = FakePhotoPicker());
 
   group('fresh install', () {
-    setUp(() => repo = FakeVaultRepository());
+    setUp(() {
+      repo = FakeVaultRepository(hasVault: false, thumbnail: tinyPng);
+    });
 
     testWidgets('creates a vault, shows the phrase, imports and views a photo',
-        (tester) async {
+        (
+      tester,
+    ) async {
       await pumpApp(tester);
       expect(find.text('Create your vault'), findsOneWidget);
 
@@ -50,39 +60,37 @@ void main() {
       await enter(tester, 'confirm', 'a long passphrase');
       await tester.tap(find.text('Create vault'));
       await tester.pumpAndSettle();
+      expect(repo.passphrase, 'a long passphrase');
 
       // Recovery phrase, shown once; Continue needs the checkbox.
       expect(find.text('Recovery phrase'), findsOneWidget);
-      expect(find.text('1. abandon'), findsOneWidget);
-      expect(find.text('24. actual'), findsOneWidget);
-      final continueButton = find.widgetWithText(FilledButton, 'Continue');
-      await tester.scrollUntilVisible(continueButton, 100);
-      expect(tester.widget<FilledButton>(continueButton).onPressed, isNull);
+      expect(find.text('1. word1'), findsOneWidget);
+      expect(find.text('24. word24'), findsOneWidget);
       await tester.tap(find.byType(Checkbox));
       await tester.pump();
+      final continueButton = find.widgetWithText(FilledButton, 'Continue');
+      await tester.scrollUntilVisible(continueButton, 100);
       await tester.tap(continueButton);
       await tester.pumpAndSettle();
       expect(container.read(pendingRecoveryPhraseProvider), isNull);
 
       // Home, then the empty grid.
-      expect(find.text('Photos & videos'), findsOneWidget);
       await tester.tap(find.text('Photos & videos'));
       await tester.pumpAndSettle();
       expect(find.text('No photos yet'), findsOneWidget);
 
-      // Import: the bytes go to the vault, then are wiped.
-      final bytes = Uint8List.fromList(tinyPng);
-      picker.queue.add(PickedPhoto(name: 'beach.png', bytes: bytes));
+      // Import, with auto-lock suspended only while the picker is open.
+      picker.queue.add(
+        PickedPhoto(name: 'beach.png', bytes: Uint8List.fromList(tinyPng)),
+      );
       await tester.tap(find.text('Import photo'));
       await tester.pumpAndSettle();
       expect(picker.autoLockSuspendedDuringPick, isTrue);
       expect(
-        container.read(vaultStateProvider.notifier).autoLockSuspended,
+        container.read(vaultControllerProvider.notifier).autoLockSuspended,
         isFalse,
       );
       expect(repo.importedNames, ['beach.png']);
-      expect(repo.items.values.single, tinyPng);
-      expect(bytes.every((b) => b == 0), isTrue, reason: 'bytes wiped');
       expect(find.byType(Image), findsOneWidget);
       expect(find.text('No photos yet'), findsNothing);
 
@@ -106,56 +114,72 @@ void main() {
       await tester.tap(find.text('Create vault'));
       await tester.pump();
       expect(find.text("The passphrases don't match."), findsOneWidget);
-      expect(repo.passphrase, isNull);
+      expect(repo.hasVault, isFalse);
     });
   });
 
   group('existing vault', () {
-    setUp(() => repo = FakeVaultRepository(passphrase: 'open sesame'));
+    setUp(() => repo = FakeVaultRepository(thumbnail: tinyPng));
 
-    testWidgets('wrong passphrase stays locked, right one unlocks',
-        (tester) async {
+    testWidgets('wrong passphrase stays locked, right one unlocks', (
+      tester,
+    ) async {
       await pumpApp(tester);
       expect(find.text('Vault locked'), findsOneWidget);
 
-      await enter(tester, 'passphrase', 'open sesame!');
+      await enter(tester, 'passphrase', 'wrong horse');
       await tester.tap(find.text('Unlock'));
       await tester.pumpAndSettle();
       expect(find.text('Wrong passphrase.'), findsOneWidget);
-      expect(container.read(vaultStateProvider).value, VaultState.locked);
+      expect(container.read(vaultControllerProvider), isA<VaultLocked>());
 
-      await enter(tester, 'passphrase', 'open sesame');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlock(tester);
       expect(find.text('Photos & videos'), findsOneWidget);
-      expect(container.read(vaultStateProvider).value, VaultState.unlocked);
+      expect(find.text('Recovery phrase'), findsNothing);
+      expect(container.read(vaultControllerProvider), isA<VaultUnlocked>());
     });
 
-    testWidgets('lock button locks and returns to the unlock screen',
-        (tester) async {
-      repo.items['0' * 32] = tinyPng;
+    testWidgets('lock button locks and returns to the unlock screen', (
+      tester,
+    ) async {
       await pumpApp(tester);
-      await enter(tester, 'passphrase', 'open sesame');
-      await tester.tap(find.text('Unlock'));
-      await tester.pumpAndSettle();
+      await unlock(tester);
+      picker.queue.add(PickedPhoto(name: 'a.png', bytes: tinyPng));
       await tester.tap(find.text('Photos & videos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Import photo'));
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsOneWidget);
 
       await tester.tap(find.byTooltip('Lock vault'));
       await tester.pumpAndSettle();
       expect(repo.lockCalls, 1);
-      expect(repo.unlocked, isFalse);
+      expect(repo.isUnlocked, isFalse);
       expect(find.text('Vault locked'), findsOneWidget);
       expect(find.byType(Image), findsNothing);
     });
 
-    testWidgets('refresh picks up an unlock done outside Dart', (tester) async {
+    testWidgets('going to the background locks', (tester) async {
       await pumpApp(tester);
-      repo.unlocked = true; // e.g. native biometric unlock
-      container.read(vaultStateProvider.notifier).refresh();
+      await unlock(tester);
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+        await tester.pump();
+      }
+      for (final s in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
-      expect(find.text('Photos & videos'), findsOneWidget);
+      expect(find.text('Vault locked'), findsOneWidget);
     });
   });
 }

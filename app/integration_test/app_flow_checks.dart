@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/vault/photo_picker.dart';
-import 'package:vault/src/features/vault/vault_repository.dart';
-import 'package:vault/src/rust/api/vault.dart' as bridge;
+import 'package:vault/src/vault/vault_providers.dart';
+import 'package:vault/src/vault/vault_repository.dart';
 
 /// A valid 2x2 PNG. The core decodes it to make a thumbnail.
 final Uint8List testPng = Uint8List.fromList(const [
@@ -22,11 +22,12 @@ final Uint8List testPng = Uint8List.fromList(const [
 
 const _passphrase = 'integration test passphrase';
 
-/// Checks that run against the real Rust vault through the bridge. Shared by
-/// `integration_test/vault_test.dart` (on a device or emulator) and
-/// `test/bridge_host_test.dart` (on the host, with a host build of
-/// `vault_bridge`). `RustLib.init` must already have run.
-void vaultChecks() {
+/// The whole app against the real Rust vault: create, recovery phrase,
+/// import, grid, viewer, lock. Shared by `integration_test/app_flow_test.dart`
+/// (on a device or emulator) and `test/bridge_host_test.dart` (on the host,
+/// with a host build of `vault_bridge`). `RustLib.init` must already have
+/// run.
+void appFlowChecks() {
   late Directory root;
 
   setUp(() async {
@@ -34,62 +35,27 @@ void vaultChecks() {
   });
 
   tearDown(() async {
-    bridge.lock();
     await root.delete(recursive: true);
-  });
-
-  test('create, import, lock, unlock and read back', () async {
-    final repo = BridgeVaultRepository(rootDir: () async => root.path);
-    await repo.open();
-    expect(await repo.vaultCount(), 0);
-
-    final words = await repo.createVault(_passphrase);
-    expect(words, hasLength(24));
-    expect(repo.isUnlocked(), isTrue);
-
-    final id = await repo.importPhoto(name: 'test.png', bytes: testPng);
-    final photos = await repo.listPhotos();
-    expect(photos.map((p) => p.id), [id]);
-    expect(photos.single.hasThumbnail, isTrue);
-
-    repo.lock();
-    expect(repo.isUnlocked(), isFalse);
-    await expectLater(repo.listPhotos(), throwsA(VaultError.locked));
-    await expectLater(repo.readItem(id), throwsA(VaultError.locked));
-    await expectLater(
-      repo.unlock('wrong passphrase'),
-      throwsA(VaultError.wrongPassphrase),
-    );
-    expect(repo.isUnlocked(), isFalse);
-
-    await repo.unlock(_passphrase);
-    expect(await repo.readItem(id), testPng);
-    final thumbnail = await repo.readThumbnail(id);
-    expect(thumbnail!.sublist(0, 3), [0xFF, 0xD8, 0xFF], reason: 'JPEG');
-
-    // Nothing on disk holds the name or the image in the clear.
-    final pngMagic = testPng.sublist(0, 8);
-    await for (final entity in root.list(recursive: true)) {
-      if (entity is! File) continue;
-      expect(entity.path, isNot(contains('test.png')));
-      final bytes = await entity.readAsBytes();
-      expect(_contains(bytes, pngMagic), isFalse);
-      expect(_contains(bytes, 'test.png'.codeUnits), isFalse);
-    }
   });
 
   testWidgets('app creates a vault, imports a photo and shows it', (
     tester,
   ) async {
+    // Real Rust calls need real async, outside the test's fake clock.
+    final repository = (await tester.runAsync(
+      () => BridgeVaultRepository.open(
+        root: Directory('${root.path}/vaults'),
+        playbackDir: Directory('${root.path}/playback'),
+      ),
+    ))!;
+    addTearDown(() => tester.runAsync(repository.lock));
     final picker = _OnePhotoPicker(
       PickedPhoto(name: 'test.png', bytes: Uint8List.fromList(testPng)),
     );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          vaultRepositoryProvider.overrideWithValue(
-            BridgeVaultRepository(rootDir: () async => root.path),
-          ),
+          vaultRepositoryProvider.overrideWithValue(repository),
           photoPickerProvider.overrideWithValue(picker),
         ],
         child: const VaultApp(),
@@ -126,7 +92,7 @@ void vaultChecks() {
     await tester.tap(find.byTooltip('Lock vault'));
     await _settle(tester);
     expect(find.text('Vault locked'), findsOneWidget);
-    expect(bridge.isUnlocked(), isFalse);
+    expect(repository.isUnlocked, isFalse);
   });
 }
 
@@ -146,17 +112,6 @@ Future<void> _settle(WidgetTester tester) async {
     if (quiet >= 3) return;
   }
   fail('UI did not settle');
-}
-
-bool _contains(List<int> haystack, List<int> needle) {
-  outer:
-  for (var i = 0; i + needle.length <= haystack.length; i++) {
-    for (var j = 0; j < needle.length; j++) {
-      if (haystack[i + j] != needle[j]) continue outer;
-    }
-    return true;
-  }
-  return false;
 }
 
 class _OnePhotoPicker implements PhotoPicker {

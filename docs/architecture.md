@@ -28,42 +28,53 @@ Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_
 - `app/rust/src/api/` is the API that Dart sees. After changing it, run `flutter_rust_bridge_codegen generate` in `app/` and commit the regenerated `app/lib/src/rust/` and `app/rust/src/frb_generated.rs`. Never edit them by hand.
 - `app/rust_builder/` is the cargokit FFI plugin (package `rust_lib_vault`), taken from `flutter_rust_bridge_codegen integrate` and trimmed to Android and iOS. It compiles `vault_bridge` during `flutter build`/`flutter run`, and its library name is `vault_bridge`.
 - `vault_core` forbids `unsafe`. `vault_bridge` denies it, and only the generated `frb_generated` module is allowed to use it (FFI glue).
-- `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/vault_test.dart` runs the vault checks in `vault_checks.dart` against the real Rust vault on a device or emulator; `app/test/bridge_host_test.dart` runs the same checks on the host against `rust/target/release/libvault_bridge.*` (skipped if it isn't built; CI builds it).
+- `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/vault_test.dart` checks the repository against the real Rust vault, and `app_flow_test.dart` drives the whole app with it, on a device or emulator. `app/test/bridge_host_test.dart` runs the app-flow checks on the host against `rust/target/release/libvault_bridge.*` (skipped if it isn't built; CI builds it).
 - Android application id is the placeholder `com.example.vault`; change it before any release.
 
-## Bridge API (`app/rust/src/api/vault.rs`)
+## Dart side (`app/lib/src/vault/`)
 
-**One store per process, held in Rust.** `app/rust/src/store.rs` keeps the single `VaultStore` in a `static Mutex`. Dart calls free functions and holds no handle at all; native code (for example a future JNI entry point that receives a platform key from the Android Keystore) can reach the same store through `store::with_store` without the key passing through Dart.
+```
+UI ──> riverpod providers ──> VaultRepository ──> generated bindings ──> vault_bridge (VaultApi) ──> vault_core::VaultStore
+```
 
-| Dart call | Runs on | Crosses into Dart |
-|---|---|---|
-| `openStore(rootDir)` | Rust worker | nothing |
-| `vaultCount()` | Rust worker | the number of vaults (visible on disk anyway) |
-| `createVault(passphrase)` | Rust worker | the 24 recovery words, once (see below) |
-| `unlock(passphrase)` | Rust worker | nothing |
-| `lock()`, `isUnlocked()` | calling thread (sync) | a bool |
-| `importPhoto(name, createdAt, bytes)` | Rust worker | the new item's random id |
-| `listPhotos()` | Rust worker | per photo: random id, created date, has-thumbnail flag. No names. |
-| `readThumbnail(id)`, `readItem(id)` | Rust worker | decrypted JPEG thumbnail / content, for display |
+- **`VaultApi`** (`app/rust/src/api/vault.rs`) is an opaque handle around `RwLock<VaultStore>`. Reads take the read lock and can run in parallel. Import, delete, unlock and lock take the write lock, so a lock request waits for a running import.
+- **Off the UI isolate:** every bridge function except `isUnlocked`, `coreVersion` and `maskNumber` is async. The bridge runs them on its Rust thread pool, so Argon2id, encryption, thumbnails and decryption never block the Dart UI isolate. Dart only awaits results.
+- **`VaultRepository`** is an interface with two implementations:
+  - `BridgeVaultRepository`, the real one.
+  - A fake in `test/`, for unit and widget tests.
 
-- Every call except `lock` and `isUnlocked` runs on a Rust worker thread, so key derivation, import, thumbnails and decryption never block the UI isolate. `lock` is synchronous so it can run as the app goes to the background; it waits for any vault call in progress (for example an unlock) to finish, then locks. The Dart state notifier ignores an unlock that finishes after a lock.
-- Errors cross as `VaultError`, a data-free enum, so no plaintext, key or name can end up in a Dart exception or log.
-- Passphrases cross as UTF-8 bytes; Rust wraps them in `Zeroizing`, and the Dart repository zero-fills its byte copy after the call. Photo bytes are zeroized in Rust after import and zero-filled in Dart. The Dart `String` from the text field cannot be wiped; it is cleared from the field and dropped.
-- `readItem` decrypts into a `Zeroizing` buffer and returns only after the whole file verifies, so a truncated or tampered file never reaches Dart partially.
-- **Recovery phrase exception.** The phrase is key material, but it must be shown to the user once, and Flutter can only draw Dart strings. It is the one secret that crosses into Dart: it lives in memory (`pendingRecoveryPhraseProvider`) only until the user confirms they wrote it down, or the vault locks. There is no copy button.
-- **Copies we cannot wipe:** the bridge's serialization buffers, Dart strings and `Uint8List`s handed to `Image.memory`, and Flutter's decoded-image cache. On lock the app clears Flutter's image cache and the router drops every vault screen, so the providers holding decrypted bytes are disposed; the memory is freed but not overwritten.
+  It turns the bridge's error enum into `VaultException(code)`. Codes are deliberately coarse: `wrongSecretOrCorrupted` never says which secret was wrong.
+- **State:** `vaultControllerProvider` holds a `VaultState`: `VaultLocked(error?)`, `VaultUnlocking` or `VaultUnlocked(vaultId)`.
+  - The item, thumbnail and image-bytes providers watch that state, so locking drops decrypted data held in Dart.
+  - The thumbnail and image-bytes providers are auto-dispose, so decrypted data is held only while something displays it.
+- **Secrets passed to Rust:** passphrases and imported bytes go over as `Uint8List` and are zeroed in Rust and in Dart after the call.
+  - **Not covered:** a passphrase typed into a `TextField` is a Dart `String`, which is immutable and can't be cleared. The bridge's internal serialization buffers aren't zeroed either.
 
-### Dart side (`app/lib/src/features/vault/`)
+### Reading content
 
-- `VaultRepository` (`vault_repository.dart`) is the only code that calls the bridge; `vaultRepositoryProvider` is overridden with a fake in widget tests.
-- `vaultStateProvider` (`vault_state.dart`): loading while the store opens, then `noVault`, `locked`, `unlocking` or `unlocked`. Methods: `create`, `unlock`, `lock`, `refresh` (re-reads the lock state from Rust after a native unlock), and `runWithoutAutoLock` with `autoLockSuspended`, for flows such as the photo picker that leave the app briefly.
-- The router sends every location to `/unlock` unless the state is `unlocked`, and to `/recovery` while a new vault's phrase is pending.
-- Thumbnails and photos are read through `autoDispose` providers, so decrypted bytes are released as soon as no tile or viewer shows them.
+- **`readStream`:** Rust decrypts one 64 KiB chunk at a time and pushes it through a `StreamSink<ReadChunk>`.
+  - The stream always ends with exactly one event marked `end`, which carries the error if reading failed.
+  - The Dart side throws if it sees an error or the stream stops without that event.
+  - Errors are deliberately not returned as Rust `Err`: flutter_rust_bridge delivers a stream function's `Err` *outside* the stream, so a failed or truncated read would look like a complete, shorter file. The integration tests caught this.
+- **`readBytes`** collects the stream in memory, for `Image.memory`. Images never touch disk.
+- **Video, the one exception to R1:** Flutter's `video_player` (ExoPlayer, AVPlayer) only accepts a file path or URL. So `openForPlayback` decrypts the video to `<app cache>/playback/<random>.<ext>`:
+  - Permissions are `0600`, and the cache directory is excluded from backups.
+  - The extension is kept because AVPlayer needs it to detect the format.
+  - The directory is wiped (overwrite, fsync, delete) on lock, whenever the app is hidden or paused (`VaultLifecycleGuard`), and at every launch in `main()`. The launch wipe covers a previous run that was killed before it could clean up.
+  - **To remove the temp file:** a native data source (Android `DataSource`, iOS `AVAssetResourceLoaderDelegate`) or a token-protected loopback server that serves decrypted chunk ranges. The chunked file format already allows random access by chunk.
 
-### No plaintext on disk when importing or viewing
+### Auto-lock
 
-- **Import:** the Android photo picker is called from `MainActivity` over the `vaultnest/photo_picker` method channel. The photo is read from its content URI straight into memory (at most 64 MiB) and passed to Rust. No copy goes to a cache or temp file, which is why we don't use `image_picker` or `file_picker`: both copy the picked file into the app's cache directory. The Kotlin buffers are zero-filled after the hand-off. iOS has no picker yet.
-- **Viewing:** photos are decoded from memory with `Image.memory`. No temp file exists, so there is nothing to clean up on lock, background or launch. Video playback (which may need a file path) is not built yet; it must stream from the core or follow the cleanup rule in the product plan.
+- `VaultLifecycleGuard` locks the vault when the app is hidden or paused.
+- `VaultController.whileAway(action)` suspends that while the app deliberately leaves the foreground, such as for a system picker or the camera.
+
+### Screens and photo import (`app/lib/src/features/`)
+
+- **Routing:** the router sends every location to `/unlock` unless `vaultControllerProvider` is `VaultUnlocked`, so a lock (button, background or idle) drops every vault screen and the providers holding decrypted bytes. While a new vault's recovery phrase is pending it sends `/recovery`.
+- **Create or unlock** (`unlock/`): `vaultExistsProvider` (from `VaultRepository.vaultCount`) picks the create or unlock form. Create runs `createVault` then `unlock`, then shows the 24 words once.
+- **Recovery phrase exception.** The phrase is key material, but it must be shown once, and Flutter can only draw Dart strings, so it is the one secret that crosses into Dart. It is held in `pendingRecoveryPhraseProvider` only until the user confirms they wrote it down, and is dropped on lock. There is no copy button.
+- **Lock** also clears Flutter's decoded-image cache; the memory is freed, not overwritten.
+- **Photo import** (`photos/`, `vault/photo_picker.dart`): the Android system photo picker is called from `MainActivity` over the `vaultnest/photo_picker` method channel inside `whileAway`. The photo is read from its content URI straight into memory (at most 64 MiB) and passed to `importBytes`. No copy goes to a cache or temp file, which is why we don't use `image_picker` or `file_picker`: both copy the picked file into the app's cache directory. The Kotlin buffers are zero-filled after the hand-off. iOS has no picker yet.
 
 ## Key hierarchy (implemented in `vault_core`)
 
@@ -241,3 +252,4 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-20 | Added `aead` module: XChaCha20-Poly1305 seal/open, sealed format v1, `SecretKey` with zeroize-on-drop | `core/src/aead.rs` tests: round trip, empty input, layout, nonce uniqueness, wrong key, wrong AAD, tampered ciphertext and nonce, unknown version, truncation, Debug redaction |
 | 2026-12-20 | Key hierarchy: `MasterKey`, passphrase slot (Argon2id 64 MiB/3/1, per-vault salt), 24-word recovery slot, platform-key slot, key check, vault header v1; per-file keys and chunked STREAM file format v1 (64 KiB chunks); new error variants | `core/src/{keys,kdf,recovery,vault}.rs` and `core/src/file/tests.rs`: round trips (passphrase incl. real mobile params, recovery, platform), wrong passphrase/phrase/platform key/master key/file id, tampered header and chunks, truncation at every chunk boundary and mid-chunk, reordered and duplicated chunks, chunks moved between files, slot swapping, header parsing; proptest: round trip, any bit flip, any truncation, swapping any two chunks, vault unlock |
 | 2026-12-20 | Vault storage: multiple vaults per install (decoy), unlock tries every vault with no early exit, sealed per-item/album records (AAD binds vault id and record id), blobs bound to vault id and blob id, in-memory search index, encrypted thumbnails, atomic writes, best-effort secure delete, orphan cleanup | `core/src/store/tests.rs` (plus `search`, `thumbnail`, `fsutil` unit tests): every API while locked and unlocked, lock/unlock cycles, search after re-unlock, no plaintext/names/dates on disk, swapped records skipped, blobs not movable between vaults, decoy isolation |
+| 2026-12-20 | Bridge: `VaultApi` exposes `VaultStore` to Dart. `export_for_playback` writes **plaintext video** to an app-private cache dir (0600, random name), wiped by `wipe_dir` on lock, background and launch (documented R1 exception). `read_stream` reports failures in-stream with an explicit end event | `core/src/store/tests.rs`: export and wipe. `app/integration_test/vault_test.dart` on device: create, import, lock, unlock, read back; streaming; truncation fails instead of returning partial data; playback file wiped on lock; decoy isolation |

@@ -12,7 +12,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 # Must match the flutter_rust_bridge version in app/pubspec.yaml exactly.
 flutter_rust_bridge = "=2.13.0"
 vault_core = { path = "../../core" }
-zeroize = "1.8"
+zeroize = "1"
 
 [lints.rust]
 # deny (not forbid) so the generated FFI module alone can opt in; vault_core stays forbid.
@@ -25,7 +25,3 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
-
-[dev-dependencies]
-image = { version = "0.25", default-features = false, features = ["png"] }
-tempfile = "3"

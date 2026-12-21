@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:vault/src/features/photos/photos_providers.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
+import 'package:vault/src/vault/vault_providers.dart';
 
 /// Full-screen view of one photo, decrypted into memory.
 class PhotoViewerScreen extends ConsumerWidget {
@@ -12,7 +12,7 @@ class PhotoViewerScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final photo = ref.watch(photoBytesProvider(id));
+    final photo = ref.watch(vaultImageBytesProvider(id));
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -22,7 +22,7 @@ class PhotoViewerScreen extends ConsumerWidget {
       ),
       body: Center(
         child: switch (photo) {
-          AsyncData(value: final bytes) => InteractiveViewer(
+          AsyncData(value: final bytes?) => InteractiveViewer(
               maxScale: 8,
               child: Image.memory(
                 bytes,

@@ -4,9 +4,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault/src/rust/frb_generated.dart';
 
-import '../integration_test/vault_checks.dart';
+import '../integration_test/app_flow_checks.dart';
 
-/// The integration checks against the real Rust vault, run on the host.
+/// The app flow against the real Rust vault, run on the host.
 /// Needs a host build of the bridge first:
 ///
 ///     cargo build --release --manifest-path rust/Cargo.toml
@@ -29,6 +29,6 @@ void main() {
     setUpAll(
       () => RustLib.init(externalLibrary: ExternalLibrary.open(library.path)),
     );
-    vaultChecks();
+    appFlowChecks();
   });
 }

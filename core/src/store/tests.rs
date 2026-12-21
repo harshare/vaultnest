@@ -768,3 +768,57 @@ fn debug_output_hides_names() {
     let shown = format!("{:?} {:?}", f.store.get(id).expect("get"), f.store);
     assert!(!shown.contains("Secret") && !shown.contains("hidden") && !shown.contains("4567"));
 }
+
+#[test]
+fn wipe_dir_removes_files_only_and_tolerates_missing_dir() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::write(dir.path().join("a.mp4"), b"plain video").expect("write");
+    fs::write(dir.path().join("b"), b"more").expect("write");
+    fs::create_dir(dir.path().join("sub")).expect("dir");
+    assert_eq!(wipe_dir(dir.path()).expect("wipe"), 2);
+    assert!(!dir.path().join("a.mp4").exists());
+    assert!(dir.path().join("sub").exists());
+    assert_eq!(wipe_dir(&dir.path().join("missing")).expect("missing"), 0);
+    wipe_file(&dir.path().join("missing-file")).expect("missing file is fine");
+}
+
+#[test]
+fn export_for_playback_writes_private_plaintext_then_wipe_removes_it() {
+    let mut f = fixture();
+    let data = vec![42u8; 200_000];
+    let id = import_bytes(
+        &mut f.store,
+        &data,
+        ImportRequest::new("Clip.MOV", ItemType::Video, 0),
+    );
+    let play_dir = f.root.join("playback");
+
+    let path = f.store.export_for_playback(id, &play_dir).expect("export");
+    assert_eq!(fs::read(&path).expect("read"), data);
+    let name = path
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .to_string();
+    assert!(
+        name.ends_with(".mov") && !name.contains("Clip"),
+        "random name, original extension"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&path).expect("meta").permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    assert_eq!(wipe_dir(&play_dir).expect("wipe"), 1);
+    assert!(!path.exists());
+
+    f.store.lock();
+    assert_eq!(
+        f.store.export_for_playback(id, &play_dir).unwrap_err(),
+        CoreError::Locked
+    );
+}

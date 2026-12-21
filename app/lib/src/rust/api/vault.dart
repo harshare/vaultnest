@@ -6,125 +6,364 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `now`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `parse_album`, `parse_item`, `read`, `to_item`, `to_request`, `write`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SinkWriter`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `write`
 
 /// Version of `vault_core`, for the diagnostics screen.
 String coreVersion() => RustLib.instance.api.crateApiVaultCoreVersion();
 
-/// Opens the store under `root_dir` (the app's private storage). Call once
-/// at startup. Calling it again locks any open vault.
-Future<void> openStore({required String rootDir}) =>
-    RustLib.instance.api.crateApiVaultOpenStore(rootDir: rootDir);
+/// Masks a document number to its last 4 characters.
+String maskNumber({required String number}) =>
+    RustLib.instance.api.crateApiVaultMaskNumber(number: number);
 
-/// Number of vaults in this install. Not secret: the directories are
-/// visible on disk. The app uses it to choose between create and unlock.
-Future<int> vaultCount() => RustLib.instance.api.crateApiVaultVaultCount();
+/// Wipes every file in `dir` (overwrite, sync, delete). Used for the video
+/// playback directory on lock, on background and at launch.
+Future<int> wipePlaintextDir({required String dir}) =>
+    RustLib.instance.api.crateApiVaultWipePlaintextDir(dir: dir);
 
-/// Creates a vault with `passphrase` (UTF-8 bytes) and unlocks it. Returns
-/// the 24-word recovery phrase, to show to the user once; it is not stored.
-Future<List<String>> createVault({required List<int> passphrase}) =>
-    RustLib.instance.api.crateApiVaultCreateVault(passphrase: passphrase);
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>>
+abstract class VaultApi implements RustOpaqueInterface {
+  /// Creates an album and returns its id.
+  Future<String> createAlbum({required String name});
 
-/// Unlocks whichever vault `passphrase` (UTF-8 bytes) opens, locking any
-/// open vault first. A wrong passphrase gives [`VaultError::WrongPassphrase`].
-Future<void> unlock({required List<int> passphrase}) =>
-    RustLib.instance.api.crateApiVaultUnlock(passphrase: passphrase);
+  /// Creates a locked vault. `passphrase` is zeroized here; the caller
+  /// should also clear its copy.
+  Future<CreatedVault> createVault({required List<int> passphrase});
 
-/// Locks: the master key and all decrypted metadata are zeroized. Safe to
-/// call at any time. Runs on the calling thread, so it waits for any vault
-/// call in progress (for example an unlock) to finish first.
-void lock() => RustLib.instance.api.crateApiVaultLock();
+  /// Deletes an item (best-effort secure overwrite).
+  Future<void> delete({required String id});
 
-/// Whether a vault is unlocked. Waits for any vault call in progress.
-bool isUnlocked() => RustLib.instance.api.crateApiVaultIsUnlocked();
+  /// Deletes an album; its items stay in the vault.
+  Future<void> deleteAlbum({required String id});
 
-/// Encrypts a photo into the unlocked vault. JPEG and PNG get an encrypted
-/// thumbnail. `name` is stored only inside the sealed record. `created_at`
-/// is Unix seconds; `None` means now. Returns the item id.
-Future<String> importPhoto(
-        {required String name,
-        PlatformInt64? createdAt,
-        required List<int> bytes}) =>
-    RustLib.instance.api.crateApiVaultImportPhoto(
-        name: name, createdAt: createdAt, bytes: bytes);
+  /// Enrols a 32-byte platform key for the unlocked vault.
+  Future<void> enrollPlatformKey({required List<int> key});
 
-/// Photos in the unlocked vault, newest first.
-Future<List<PhotoSummary>> listPhotos() =>
-    RustLib.instance.api.crateApiVaultListPhotos();
+  /// Decrypts an item to a plaintext file in `dir` for a platform player
+  /// that needs a path (video). Returns the path. The app must wipe `dir`
+  /// with [`wipe_plaintext_dir`] on lock, on background and at launch.
+  Future<String> exportForPlayback({required String id, required String dir});
 
-/// The decrypted thumbnail (JPEG, at most 256 px), if the item has one.
-/// For display only; Dart keeps it in memory only.
-Future<Uint8List?> readThumbnail({required String itemId}) =>
-    RustLib.instance.api.crateApiVaultReadThumbnail(itemId: itemId);
+  /// One item.
+  Future<VaultItem> get_({required String id});
 
-/// The decrypted content of an item, returned only after the whole file
-/// verifies. For display only; Dart keeps it in memory only.
-Future<Uint8List> readItem({required String itemId}) =>
-    RustLib.instance.api.crateApiVaultReadItem(itemId: itemId);
+  /// Imports bytes already in memory (e.g. a camera capture or scan).
+  Future<VaultItem> importBytes(
+      {required List<int> data, required ImportOptions options});
 
-/// A photo in the unlocked vault, as the grid needs it. No name or other
-/// metadata beyond what the grid shows.
-class PhotoSummary {
-  /// Opaque item id (32 hex characters, random). Not secret.
-  final String id;
+  /// Imports a file the app can read by path (e.g. from a picker).
+  Future<VaultItem> importFile(
+      {required String path, required ImportOptions options});
 
-  /// When the photo was taken or imported, as Unix seconds.
-  final PlatformInt64 createdAt;
+  /// Whether a vault is unlocked. Cheap; runs on the calling isolate.
+  bool isUnlocked();
 
-  /// Whether the vault has a thumbnail for it.
-  final bool hasThumbnail;
+  /// Items, newest first, optionally filtered.
+  Future<List<VaultItem>> list({String? albumId, ItemKind? kind});
 
-  const PhotoSummary({
-    required this.id,
-    required this.createdAt,
-    required this.hasThumbnail,
+  /// All albums, oldest first.
+  Future<List<VaultAlbum>> listAlbums();
+
+  /// Locks and zeroizes all keys, metadata and the search index.
+  Future<void> lock();
+
+  /// Opens the store under `root` (the app's private support directory).
+  static Future<VaultApi> open({required String root}) =>
+      RustLib.instance.api.crateApiVaultVaultApiOpen(root: root);
+
+  /// Streams an item's plaintext to Dart in chunks of up to 64 KiB.
+  ///
+  /// The stream always finishes with exactly one event whose `end` is
+  /// true: with `error` set on failure (locked, not found, tampered or
+  /// truncated data), unset on success. The consumer must treat a stream
+  /// without that final event, or with an error, as failed and discard
+  /// everything received.
+  ///
+  /// Errors are not returned as `Err`: flutter_rust_bridge reports a
+  /// stream function's `Err` outside the stream, so the Dart stream would
+  /// end normally and partial plaintext would look complete.
+  Stream<ReadChunk> readStream({required String id});
+
+  /// The decrypted thumbnail (JPEG), if any.
+  Future<Uint8List?> readThumbnail({required String id});
+
+  /// Removes the platform key slot.
+  Future<void> removePlatformKey();
+
+  /// Renames an album.
+  Future<void> renameAlbum({required String id, required String name});
+
+  /// Prefix search over names, OCR text and document types.
+  Future<List<VaultItem>> search({required String query});
+
+  /// Moves an item into an album, or out with `None`.
+  Future<void> setItemAlbum({required String id, String? albumId});
+
+  /// Unlocks whichever vault the passphrase opens. Returns its id.
+  Future<String> unlock({required List<int> passphrase});
+
+  /// Unlocks with a 32-byte platform key released by biometrics.
+  Future<String> unlockWithPlatformKey({required List<int> key});
+
+  /// Unlocks with the 24-word recovery phrase.
+  Future<String> unlockWithRecoveryPhrase({required String words});
+
+  /// Number of vaults in this install.
+  Future<int> vaultCount();
+}
+
+/// Result of creating a vault.
+class CreatedVault {
+  final String vaultId;
+
+  /// The 24 words. Show once, never store.
+  final String recoveryWords;
+
+  const CreatedVault({
+    required this.vaultId,
+    required this.recoveryWords,
   });
 
   @override
-  int get hashCode => id.hashCode ^ createdAt.hashCode ^ hasThumbnail.hashCode;
+  int get hashCode => vaultId.hashCode ^ recoveryWords.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is PhotoSummary &&
+      other is CreatedVault &&
           runtimeType == other.runtimeType &&
-          id == other.id &&
-          createdAt == other.createdAt &&
-          hasThumbnail == other.hasThumbnail;
+          vaultId == other.vaultId &&
+          recoveryWords == other.recoveryWords;
 }
 
-/// Why a vault call failed. Carries no data, so it can never leak plaintext,
-/// keys or names into Dart logs or crash output.
+/// Document fields.
+class DocumentInfo {
+  final String docType;
+
+  /// Unix seconds.
+  final PlatformInt64? expiryDate;
+
+  /// Already masked, e.g. "•••• 1234". Use [`mask_number`].
+  final String? maskedNumber;
+
+  const DocumentInfo({
+    required this.docType,
+    this.expiryDate,
+    this.maskedNumber,
+  });
+
+  @override
+  int get hashCode =>
+      docType.hashCode ^ expiryDate.hashCode ^ maskedNumber.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DocumentInfo &&
+          runtimeType == other.runtimeType &&
+          docType == other.docType &&
+          expiryDate == other.expiryDate &&
+          maskedNumber == other.maskedNumber;
+}
+
+/// What to import.
+class ImportOptions {
+  final String name;
+  final ItemKind kind;
+
+  /// Unix seconds.
+  final PlatformInt64 createdAt;
+  final String? albumId;
+  final DocumentInfo? document;
+  final String? ocrText;
+
+  /// JPEG/PNG preview rendered by the app (video, HEIC, PDF). Re-encoded.
+  final Uint8List? thumbnail;
+
+  const ImportOptions({
+    required this.name,
+    required this.kind,
+    required this.createdAt,
+    this.albumId,
+    this.document,
+    this.ocrText,
+    this.thumbnail,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      kind.hashCode ^
+      createdAt.hashCode ^
+      albumId.hashCode ^
+      document.hashCode ^
+      ocrText.hashCode ^
+      thumbnail.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImportOptions &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          kind == other.kind &&
+          createdAt == other.createdAt &&
+          albumId == other.albumId &&
+          document == other.document &&
+          ocrText == other.ocrText &&
+          thumbnail == other.thumbnail;
+}
+
+/// Kind of item.
+enum ItemKind {
+  photo,
+  video,
+  document,
+  file,
+  ;
+}
+
+/// One event of [`VaultApi::read_stream`].
+class ReadChunk {
+  /// Plaintext bytes (empty in the final event).
+  final Uint8List data;
+
+  /// Set in the final event if reading failed.
+  final VaultError? error;
+
+  /// True only in the final event.
+  final bool end;
+
+  const ReadChunk({
+    required this.data,
+    this.error,
+    required this.end,
+  });
+
+  @override
+  int get hashCode => data.hashCode ^ error.hashCode ^ end.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadChunk &&
+          runtimeType == other.runtimeType &&
+          data == other.data &&
+          error == other.error &&
+          end == other.end;
+}
+
+/// An album.
+class VaultAlbum {
+  final String id;
+  final String name;
+  final PlatformInt64 createdAt;
+
+  const VaultAlbum({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ createdAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VaultAlbum &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          createdAt == other.createdAt;
+}
+
+/// Errors surfaced to Dart. Deliberately coarse: never says which secret
+/// was wrong or why decryption failed.
 enum VaultError {
-  /// No vault opens with that passphrase.
-  wrongPassphrase,
+  /// No vault is unlocked.
+  locked,
+
+  /// Wrong passphrase, recovery phrase or platform key; or the data was
+  /// tampered with.
+  wrongSecretOrCorrupted,
+
+  /// The recovery phrase is not 24 valid words.
+  invalidRecoveryPhrase,
 
   /// The passphrase is empty.
   emptyPassphrase,
 
-  /// Another vault here already opens with that passphrase.
+  /// Another vault already uses this passphrase.
   passphraseInUse,
 
-  /// [`open_store`] has not been called.
-  notOpen,
-
-  /// The call needs an unlocked vault.
-  locked,
-
-  /// No item with that id in the unlocked vault.
+  /// No such item or album.
   notFound,
 
-  /// An argument was invalid (bad id, empty name).
+  /// Invalid argument (empty name, bad id).
   invalidInput,
 
-  /// Stored data is corrupted, tampered with or from an unknown version.
-  corrupted,
-
-  /// Reading or writing the vault's files failed.
+  /// Storage read/write failed.
   storage,
 
-  /// Any other failure.
+  /// Anything else.
   internal,
   ;
+}
+
+/// One item's metadata.
+class VaultItem {
+  final String id;
+  final ItemKind kind;
+  final String name;
+  final String? albumId;
+
+  /// Unix seconds.
+  final PlatformInt64 createdAt;
+
+  /// Plaintext size in bytes.
+  final PlatformInt64 size;
+  final bool hasThumbnail;
+  final DocumentInfo? document;
+  final String? ocrText;
+
+  const VaultItem({
+    required this.id,
+    required this.kind,
+    required this.name,
+    this.albumId,
+    required this.createdAt,
+    required this.size,
+    required this.hasThumbnail,
+    this.document,
+    this.ocrText,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      kind.hashCode ^
+      name.hashCode ^
+      albumId.hashCode ^
+      createdAt.hashCode ^
+      size.hashCode ^
+      hasThumbnail.hashCode ^
+      document.hashCode ^
+      ocrText.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VaultItem &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          kind == other.kind &&
+          name == other.name &&
+          albumId == other.albumId &&
+          createdAt == other.createdAt &&
+          size == other.size &&
+          hasThumbnail == other.hasThumbnail &&
+          document == other.document &&
+          ocrText == other.ocrText;
 }

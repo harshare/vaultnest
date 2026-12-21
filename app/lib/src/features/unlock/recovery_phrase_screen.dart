@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:vault/src/features/vault/vault_state.dart';
+import 'package:vault/src/features/unlock/recovery_phrase.dart';
 
 /// Shows a new vault's 24-word recovery phrase once. There is no copy
 /// button: the phrase must not reach the clipboard.

@@ -20,6 +20,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     required super.portManager,
   });
 
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_VaultApiPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi;
+
+  @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  VaultApi
+      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          dynamic raw);
+
+  @protected
+  VaultApi
+      dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          dynamic raw);
+
+  @protected
+  VaultApi
+      dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          dynamic raw);
+
+  @protected
+  RustStreamSink<ReadChunk> dco_decode_StreamSink_read_chunk_Sse(dynamic raw);
+
   @protected
   String dco_decode_String(dynamic raw);
 
@@ -27,7 +51,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  DocumentInfo dco_decode_box_autoadd_document_info(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  ImportOptions dco_decode_box_autoadd_import_options(dynamic raw);
+
+  @protected
+  ItemKind dco_decode_box_autoadd_item_kind(dynamic raw);
+
+  @protected
+  VaultError dco_decode_box_autoadd_vault_error(dynamic raw);
+
+  @protected
+  CreatedVault dco_decode_created_vault(dynamic raw);
+
+  @protected
+  DocumentInfo dco_decode_document_info(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -36,10 +78,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
-  List<String> dco_decode_list_String(dynamic raw);
+  ImportOptions dco_decode_import_options(dynamic raw);
 
   @protected
-  List<PhotoSummary> dco_decode_list_photo_summary(dynamic raw);
+  ItemKind dco_decode_item_kind(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -48,13 +90,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<VaultAlbum> dco_decode_list_vault_album(dynamic raw);
+
+  @protected
+  List<VaultItem> dco_decode_list_vault_item(dynamic raw);
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  DocumentInfo? dco_decode_opt_box_autoadd_document_info(dynamic raw);
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  ItemKind? dco_decode_opt_box_autoadd_item_kind(dynamic raw);
+
+  @protected
+  VaultError? dco_decode_opt_box_autoadd_vault_error(dynamic raw);
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
-  PhotoSummary dco_decode_photo_summary(dynamic raw);
+  ReadChunk dco_decode_read_chunk(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -66,7 +126,38 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  VaultAlbum dco_decode_vault_album(dynamic raw);
+
+  @protected
   VaultError dco_decode_vault_error(dynamic raw);
+
+  @protected
+  VaultItem dco_decode_vault_item(dynamic raw);
+
+  @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  VaultApi
+      sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          SseDeserializer deserializer);
+
+  @protected
+  VaultApi
+      sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          SseDeserializer deserializer);
+
+  @protected
+  VaultApi
+      sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          SseDeserializer deserializer);
+
+  @protected
+  RustStreamSink<ReadChunk> sse_decode_StreamSink_read_chunk_Sse(
+      SseDeserializer deserializer);
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
@@ -75,7 +166,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  DocumentInfo sse_decode_box_autoadd_document_info(
+      SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  ImportOptions sse_decode_box_autoadd_import_options(
+      SseDeserializer deserializer);
+
+  @protected
+  ItemKind sse_decode_box_autoadd_item_kind(SseDeserializer deserializer);
+
+  @protected
+  VaultError sse_decode_box_autoadd_vault_error(SseDeserializer deserializer);
+
+  @protected
+  CreatedVault sse_decode_created_vault(SseDeserializer deserializer);
+
+  @protected
+  DocumentInfo sse_decode_document_info(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -84,11 +195,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
-  List<String> sse_decode_list_String(SseDeserializer deserializer);
+  ImportOptions sse_decode_import_options(SseDeserializer deserializer);
 
   @protected
-  List<PhotoSummary> sse_decode_list_photo_summary(
-      SseDeserializer deserializer);
+  ItemKind sse_decode_item_kind(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -97,13 +207,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<VaultAlbum> sse_decode_list_vault_album(SseDeserializer deserializer);
+
+  @protected
+  List<VaultItem> sse_decode_list_vault_item(SseDeserializer deserializer);
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  DocumentInfo? sse_decode_opt_box_autoadd_document_info(
+      SseDeserializer deserializer);
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  ItemKind? sse_decode_opt_box_autoadd_item_kind(SseDeserializer deserializer);
+
+  @protected
+  VaultError? sse_decode_opt_box_autoadd_vault_error(
+      SseDeserializer deserializer);
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
-  PhotoSummary sse_decode_photo_summary(SseDeserializer deserializer);
+  ReadChunk sse_decode_read_chunk(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -115,7 +245,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  VaultAlbum sse_decode_vault_album(SseDeserializer deserializer);
+
+  @protected
   VaultError sse_decode_vault_error(SseDeserializer deserializer);
+
+  @protected
+  VaultItem sse_decode_vault_item(SseDeserializer deserializer);
+
+  @protected
+  void sse_encode_AnyhowException(
+      AnyhowException self, SseSerializer serializer);
+
+  @protected
+  void
+      sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          VaultApi self, SseSerializer serializer);
+
+  @protected
+  void
+      sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          VaultApi self, SseSerializer serializer);
+
+  @protected
+  void
+      sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          VaultApi self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_StreamSink_read_chunk_Sse(
+      RustStreamSink<ReadChunk> self, SseSerializer serializer);
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
@@ -124,8 +286,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_document_info(
+      DocumentInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_i_64(
       PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_import_options(
+      ImportOptions self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_item_kind(
+      ItemKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_vault_error(
+      VaultError self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_created_vault(CreatedVault self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_document_info(DocumentInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -134,11 +318,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+  void sse_encode_import_options(ImportOptions self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_photo_summary(
-      List<PhotoSummary> self, SseSerializer serializer);
+  void sse_encode_item_kind(ItemKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
@@ -148,15 +331,38 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       Uint8List self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_vault_album(
+      List<VaultAlbum> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_vault_item(
+      List<VaultItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_document_info(
+      DocumentInfo? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_i_64(
       PlatformInt64? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_item_kind(
+      ItemKind? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_vault_error(
+      VaultError? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
       Uint8List? self, SseSerializer serializer);
 
   @protected
-  void sse_encode_photo_summary(PhotoSummary self, SseSerializer serializer);
+  void sse_encode_read_chunk(ReadChunk self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -168,13 +374,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_unit(void self, SseSerializer serializer);
 
   @protected
+  void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_vault_album(VaultAlbum self, SseSerializer serializer);
+
+  @protected
   void sse_encode_vault_error(VaultError self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_vault_item(VaultItem self, SseSerializer serializer);
 }
 
 // Section: wire_class
 
 class RustLibWire implements BaseWire {
   RustLibWire.fromExternalLibrary(ExternalLibrary lib);
+
+  void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          int ptr) =>
+      wasmModule
+          .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+              ptr);
+
+  void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          int ptr) =>
+      wasmModule
+          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+              ptr);
 }
 
 @JS('wasm_bindgen')
@@ -182,4 +409,12 @@ external RustLibWasmModule get wasmModule;
 
 @JS()
 @anonymous
-extension type RustLibWasmModule._(JSObject _) implements JSObject {}
+extension type RustLibWasmModule._(JSObject _) implements JSObject {
+  external void
+      rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          int ptr);
+
+  external void
+      rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+          int ptr);
+}

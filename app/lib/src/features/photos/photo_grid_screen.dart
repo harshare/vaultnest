@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:vault/src/features/photos/photos_providers.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 import 'package:vault/src/features/vault/photo_picker.dart';
-import 'package:vault/src/features/vault/vault_repository.dart';
-import 'package:vault/src/features/vault/vault_state.dart';
+import 'package:vault/src/rust/api/vault.dart';
+import 'package:vault/src/vault/vault_providers.dart';
+import 'package:vault/src/vault/vault_repository.dart';
 
 /// Grid of the vault's photos, with encrypted thumbnails decrypted into
 /// memory as tiles appear.
@@ -20,32 +20,37 @@ class _PhotoGridScreenState extends ConsumerState<PhotoGridScreen> {
   bool _importing = false;
 
   Future<void> _import() async {
-    final notifier = ref.read(vaultStateProvider.notifier);
+    final controller = ref.read(vaultControllerProvider.notifier);
     final picker = ref.read(photoPickerProvider);
-    final repo = ref.read(vaultRepositoryProvider);
+    final repository = ref.read(vaultRepositoryProvider);
     setState(() => _importing = true);
     try {
       // The system picker backgrounds the app; don't auto-lock for that.
-      final picked = await notifier.runWithoutAutoLock(picker.pickPhoto);
+      final picked = await controller.whileAway(picker.pickPhoto);
       if (picked == null) return;
-      try {
-        await repo.importPhoto(name: picked.name, bytes: picked.bytes);
-      } finally {
-        picked.bytes.fillRange(0, picked.bytes.length, 0);
-      }
-      ref.invalidate(photosProvider);
-    } on PhotoPickException catch (e) {
-      _showError(
-        switch (e.reason) {
-          PhotoPickFailure.tooLarge => 'That photo is too large to import.',
-          PhotoPickFailure.unsupported =>
-            "Importing photos isn't available on this device yet.",
-          PhotoPickFailure.unreadable => "That photo couldn't be read.",
-        },
+      // importBytes zeroes the bytes afterwards.
+      await repository.importBytes(
+        picked.bytes,
+        ImportOptions(
+          name: picked.name,
+          kind: ItemKind.photo,
+          createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        ),
       );
-    } on VaultError catch (e) {
+      ref.invalidate(vaultItemsProvider);
+    } on PhotoPickException catch (e) {
+      final message = switch (e.reason) {
+        PhotoPickFailure.tooLarge => 'That photo is too large to import.',
+        PhotoPickFailure.unsupported =>
+          "Importing photos isn't available on this device yet.",
+        PhotoPickFailure.unreadable => "That photo couldn't be read.",
+      };
+      _showError(message);
+    } on VaultException catch (e) {
       // A lock while importing sends us to the unlock screen anyway.
-      if (e != VaultError.locked) _showError("The photo couldn't be imported.");
+      if (e.code != VaultError.locked) {
+        _showError("The photo couldn't be imported.");
+      }
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -60,7 +65,16 @@ class _PhotoGridScreenState extends ConsumerState<PhotoGridScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final photos = ref.watch(photosProvider);
+    final photos = ref.watch(
+      vaultItemsProvider.select(
+        (items) => items.whenData(
+          (all) => [
+            for (final item in all)
+              if (item.kind == ItemKind.photo) item,
+          ],
+        ),
+      ),
+    );
     return Scaffold(
       appBar: AppBar(
         title: const Text('Photos'),
@@ -88,10 +102,8 @@ class _PhotoGridScreenState extends ConsumerState<PhotoGridScreen> {
               crossAxisSpacing: 2,
             ),
             itemCount: items.length,
-            itemBuilder: (context, i) => _PhotoTile(
-              key: ValueKey(items[i].id),
-              photo: items[i],
-            ),
+            itemBuilder: (context, i) =>
+                _PhotoTile(key: ValueKey(items[i].id), photo: items[i]),
           ),
         AsyncError() => const Center(
             child: Text("Couldn't load your photos."),
@@ -105,7 +117,7 @@ class _PhotoGridScreenState extends ConsumerState<PhotoGridScreen> {
 class _PhotoTile extends ConsumerWidget {
   const _PhotoTile({required this.photo, super.key});
 
-  final PhotoSummary photo;
+  final VaultItem photo;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -118,7 +130,7 @@ class _PhotoTile extends ConsumerWidget {
     if (!photo.hasThumbnail) {
       child = placeholder;
     } else {
-      child = switch (ref.watch(thumbnailProvider(photo.id))) {
+      child = switch (ref.watch(vaultThumbnailProvider(photo.id))) {
         AsyncData(value: final bytes?) => Image.memory(
             bytes,
             fit: BoxFit.cover,
@@ -132,6 +144,7 @@ class _PhotoTile extends ConsumerWidget {
       button: true,
       label: 'Photo',
       child: InkWell(
+        key: Key('tile-${photo.id}'),
         onTap: () => context.push('/photos/${photo.id}'),
         child: child,
       ),
