@@ -256,7 +256,8 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
   }
 
   Widget _grid(List<VaultItem> items) => GridView.builder(
-        padding: const EdgeInsets.all(2),
+        // Room for the button below the last row.
+        padding: const EdgeInsets.fromLTRB(2, 2, 2, 88),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 128,
           mainAxisSpacing: 2,

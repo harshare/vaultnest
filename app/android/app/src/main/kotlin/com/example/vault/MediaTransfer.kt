@@ -13,16 +13,19 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.system.Os
 import android.util.Size
 import android.webkit.MimeTypeMap
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.fragment.app.FragmentActivity
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -383,8 +386,7 @@ internal class MediaTransfer(
         try {
             resolver.openOutputStream(target)?.use { status = VaultNative.exportStream(id, it) }
             if (status == VaultNative.OK && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                if (resolver.update(target, done, null, null) != 1) status = VaultNative.ERROR
+                if (!publish(target)) status = VaultNative.ERROR
             }
         } catch (e: Exception) {
             status = VaultNative.ERROR
@@ -399,6 +401,41 @@ internal class MediaTransfer(
                 }
             }
             throw TransferException(if (status == VaultNative.LOCKED) "locked" else "failed")
+        }
+    }
+
+    /**
+     * Shows a finished export to other apps, or empties it and returns false.
+     *
+     * Android renames the file first and then updates its entry. If only the
+     * second step fails (another entry already claims the name), deleting the
+     * entry no longer deletes the file. The descriptor still reaches it.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun publish(target: Uri): Boolean {
+        val file = resolver.openFileDescriptor(target, "rw") ?: return false
+        return file.use {
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            val published = runCatching { resolver.update(target, done, null, null) == 1 }
+                .getOrDefault(false)
+            if (!published) {
+                val renamed = runCatching { publishedFile(target) }.getOrNull()
+                val before = renamed?.length() ?: 0
+                Os.ftruncate(it.fileDescriptor, 0)
+                // Only our own file can have become empty just now.
+                if (renamed != null && before > 0 && renamed.length() == 0L) renamed.delete()
+            }
+            published
+        }
+    }
+
+    /** Where Android puts the pending export [target] once it is published. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun publishedFile(target: Uri): File? {
+        val columns = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.DISPLAY_NAME)
+        return resolver.query(target, columns, null, null, null)?.use { row ->
+            if (!row.moveToFirst() || row.isNull(0) || row.isNull(1)) return@use null
+            File(File(row.getString(0)).parentFile, row.getString(1))
         }
     }
 

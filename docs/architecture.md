@@ -75,7 +75,7 @@ encrypted blob ──> VaultStore::read_stream ──> JNI ──OutputStream─
 - **Locking doesn't wait for a transfer** (R5). Imports, exports and reads hold the store's read lock and check a flag at every chunk (`app/rust/src/shared.rs`); a lock request sets it, so they fail and clean up first. `prepare_import` writes the blobs and `commit_import` adds the record. An item prepared before a lock can't be committed after it.
 - **Deleting originals** always needs three yeses: the vault's copy must read back in full (`VaultStore::verify`), the user must agree in the app, and again on Android's own screen (`MediaStore.createDeleteRequest`, Android 11+). Offered only for items in the phone's own gallery.
   - The photo picker doesn't return gallery URIs. For its local provider, the last part of the picker URI is the gallery id. This isn't documented by Android, so it is used only for the exact URI shape we know, and Android shows the user the photos before deleting.
-- **Export** writes to `Pictures/Vaultnest`, `Movies/Vaultnest` or `Download/Vaultnest` after a warning that copies aren't encrypted. The file is hidden from other apps (`IS_PENDING`) until complete, and deleted if anything fails. Before Android 10 the user picks a folder instead.
+- **Export** writes to `Pictures/Vaultnest`, `Movies/Vaultnest` or `Download/Vaultnest` after a warning that copies aren't encrypted. The file is hidden from other apps (`IS_PENDING`) until complete, and deleted if anything fails. If Android fails while publishing it, the file is emptied first, because it may already have been renamed out of reach of the delete. Before Android 10 the user picks a folder instead.
 
 ### Auto-lock and screen protection (R5)
 

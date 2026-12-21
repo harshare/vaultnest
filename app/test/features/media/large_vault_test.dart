@@ -51,6 +51,27 @@ void main() {
     printOnFailure('passed $passed');
     expect(repository.thumbnailReads - before, lessThan(passed / 2));
 
+    // The Import button doesn't cover the last row.
+    final position =
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getBottomLeft(
+            find
+                .descendant(
+                  of: find.byType(GridView),
+                  matching: find.byType(InkWell),
+                )
+                .last,
+          )
+          .dy,
+      lessThanOrEqualTo(
+        tester.getTopLeft(find.byType(FloatingActionButton)).dy,
+      ),
+    );
+
     // Selecting only repaints what is on screen.
     await tester.longPress(find.byType(InkWell).at(20));
     await tester.pumpAndSettle();
