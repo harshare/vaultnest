@@ -60,18 +60,18 @@ void appFlowChecks() {
       await tester.tap(find.text(next));
       await _settle(tester);
     }
-    expect(find.text('Create your vault'), findsOneWidget);
+    await _waitFor(tester, find.text('Create your vault'));
 
     // The real strength check refuses an obvious PIN.
     await _enter(tester, 'passphrase', '123456');
     await _tap(tester, find.text('Create vault'));
-    expect(find.textContaining('easy to guess.'), findsOneWidget);
+    await _waitFor(tester, find.textContaining('easy to guess.'));
 
     await _enter(tester, 'passphrase', _pin);
     await _enter(tester, 'confirm', _pin);
     await _tap(tester, find.text('Create vault'));
 
-    expect(find.text('Recovery phrase'), findsOneWidget);
+    await _waitFor(tester, find.text('Recovery phrase'));
     final words = [
       for (final chip in tester.widgetList<Chip>(find.byType(Chip)))
         (chip.label as Text).data!.split(' ').last,
@@ -91,7 +91,7 @@ void appFlowChecks() {
 
     await tester.tap(find.text('Photos & videos'));
     await _settle(tester);
-    expect(find.text('No photos or videos yet'), findsOneWidget);
+    await _waitFor(tester, find.text('No photos or videos yet'));
 
     await tester.tap(find.text('Import'));
     await _settle(tester);
@@ -125,7 +125,7 @@ void appFlowChecks() {
 
     await tester.tap(find.byType(Image));
     await _settle(tester);
-    expect(find.byKey(const Key('photo')), findsOneWidget);
+    await _waitFor(tester, find.byKey(const Key('photo')));
 
     await tester.tap(find.byTooltip('Delete photo'));
     await _settle(tester);
@@ -137,7 +137,7 @@ void appFlowChecks() {
 
     await tester.tap(find.byTooltip('Lock vault'));
     await _settle(tester);
-    expect(find.text('Vault locked'), findsOneWidget);
+    await _waitFor(tester, find.text('Vault locked'));
     expect(repository.isUnlocked, isFalse);
 
     // Wrong PINs, until the real delay starts.
@@ -145,23 +145,23 @@ void appFlowChecks() {
       await _enter(tester, 'passphrase', '000000');
       await _tap(tester, find.text('Unlock'));
     }
-    expect(find.textContaining('Try again in 0:'), findsOneWidget);
+    await _waitFor(tester, find.textContaining('Try again in 0:'));
 
     // Forgot PIN: the recovery phrase still works and sets a new PIN.
     await _tap(tester, find.text('Forgot your PIN or passphrase?'));
     await _enter(tester, 'recovery', words.join(' '));
     await _tap(tester, find.text('Unlock'));
-    expect(find.text('Choose a new PIN or passphrase'), findsOneWidget);
+    await _waitFor(tester, find.text('Choose a new PIN or passphrase'));
     await _enter(tester, 'passphrase', _newPin);
     await _enter(tester, 'confirm', _newPin);
     await _tap(tester, find.text('Save'));
-    expect(find.text('5 wrong unlock attempts'), findsOneWidget);
+    await _waitFor(tester, find.text('5 wrong unlock attempts'));
 
     await tester.tap(find.byTooltip('Lock vault'));
     await _settle(tester);
     await _enter(tester, 'passphrase', _newPin);
     await _tap(tester, find.text('Unlock'));
-    expect(find.text('Photos & videos'), findsOneWidget);
+    await _waitFor(tester, find.text('Photos & videos'));
     expect(find.textContaining('wrong unlock attempt'), findsNothing);
   });
 }
@@ -201,8 +201,9 @@ Future<void> _settle(WidgetTester tester) async {
   fail('UI did not settle');
 }
 
-/// Pumps until [finder] matches. For results of real Rust calls that show no
-/// spinner, where [_settle] can return before a slow disk is done.
+/// Pumps until [finder] matches, then settles. For results of real Rust
+/// calls that show no spinner, where [_settle] alone can return before a slow
+/// disk is done.
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   for (var i = 0; i < 200 && finder.evaluate().isEmpty; i++) {
     await tester.runAsync(
@@ -211,4 +212,6 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
     await tester.pump(const Duration(milliseconds: 50));
   }
   expect(finder, findsOneWidget);
+  // It may still be sliding in, and a tap would miss it.
+  await _settle(tester);
 }

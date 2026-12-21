@@ -128,7 +128,10 @@ internal class MediaTransfer(
                 val name = call.argument<String>("name").orEmpty()
                 val kind = call.argument<Int>("kind") ?: KIND_FILE
                 val createdAt = call.argument<Number>("createdAt")?.toLong() ?: 0
-                inBackground(result) { export(id, name, kind, createdAt) }
+                inBackground(result) {
+                    export(id, name, kind, createdAt)
+                    null // the channel can't encode Unit
+                }
             }
             else -> result.notImplemented()
         }
