@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 664970646;
+  int get rustContentHash => -270284417;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -167,6 +167,9 @@ abstract class RustLibApi extends BaseApi {
       {required VaultApi that, required String words});
 
   Future<int> crateApiVaultVaultApiVaultCount({required VaultApi that});
+
+  Future<void> crateApiVaultVaultApiVerifyPassphrase(
+      {required VaultApi that, required List<int> passphrase});
 
   SecretStrength crateApiVaultCheckPassphrase({required List<int> passphrase});
 
@@ -1028,12 +1031,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiVaultVaultApiVerifyPassphrase(
+      {required VaultApi that, required List<int> passphrase}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerVaultApi(
+            that, serializer);
+        sse_encode_list_prim_u_8_loose(passphrase, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 31, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_vault_error,
+      ),
+      constMeta: kCrateApiVaultVaultApiVerifyPassphraseConstMeta,
+      argValues: [that, passphrase],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiVaultVaultApiVerifyPassphraseConstMeta =>
+      const TaskConstMeta(
+        debugName: "VaultApi_verify_passphrase",
+        argNames: ["that", "passphrase"],
+      );
+
+  @override
   SecretStrength crateApiVaultCheckPassphrase({required List<int> passphrase}) {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_prim_u_8_loose(passphrase, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_secret_strength,
@@ -1057,7 +1088,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_prim_u_8_loose(pattern, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_secret_strength,
@@ -1080,7 +1111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_prim_u_8_loose(pin, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_secret_strength,
@@ -1102,7 +1133,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1125,7 +1156,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 35, port: port_);
+            funcId: 36, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1148,7 +1179,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(number, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1172,7 +1203,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(dir, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 37, port: port_);
+            funcId: 38, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_u_32,
@@ -2134,7 +2165,9 @@ class VaultApiImpl extends RustOpaque implements VaultApi {
         RustLib.instance.api.rust_arc_decrement_strong_count_VaultApiPtr,
   );
 
-  /// Replaces the open vault's passphrase.
+  /// Replaces the open vault's passphrase. Needs
+  /// [`VaultApi::verify_passphrase`] or an unlock with the recovery phrase
+  /// first.
   Future<void> changePassphrase({required List<int> passphrase}) =>
       RustLib.instance.api.crateApiVaultVaultApiChangePassphrase(
           that: this, passphrase: passphrase);
@@ -2285,8 +2318,8 @@ class VaultApiImpl extends RustOpaque implements VaultApi {
   Future<String> unlock({required List<int> passphrase}) => RustLib.instance.api
       .crateApiVaultVaultApiUnlock(that: this, passphrase: passphrase);
 
-  /// Seconds until [`VaultApi::unlock`] accepts another passphrase; 0 if
-  /// it does now.
+  /// Seconds until [`VaultApi::unlock`] or [`VaultApi::verify_passphrase`]
+  /// accepts another passphrase; 0 if it does now.
   Future<int> unlockDelaySeconds() =>
       RustLib.instance.api.crateApiVaultVaultApiUnlockDelaySeconds(
         that: this,
@@ -2302,4 +2335,10 @@ class VaultApiImpl extends RustOpaque implements VaultApi {
       RustLib.instance.api.crateApiVaultVaultApiVaultCount(
         that: this,
       );
+
+  /// Checks the open vault's current passphrase, which allows one
+  /// [`VaultApi::change_passphrase`].
+  Future<void> verifyPassphrase({required List<int> passphrase}) =>
+      RustLib.instance.api.crateApiVaultVaultApiVerifyPassphrase(
+          that: this, passphrase: passphrase);
 }

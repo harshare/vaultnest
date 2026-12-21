@@ -6,6 +6,7 @@ import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/onboarding/setup_screen.dart';
 import 'package:vault/src/features/photos/photo_grid_screen.dart';
 import 'package:vault/src/features/photos/photo_viewer_screen.dart';
+import 'package:vault/src/features/security/change_secret_screen.dart';
 import 'package:vault/src/features/unlock/recovery_unlock_screen.dart';
 import 'package:vault/src/features/unlock/unlock_screen.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -55,6 +56,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/',
         builder: (context, state) => const HomeScreen(),
+      ),
+      GoRoute(
+        path: '/change-secret',
+        builder: (context, state) => const ChangeSecretScreen(),
       ),
       GoRoute(
         path: '/photos',

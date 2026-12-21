@@ -38,6 +38,13 @@ fn delay_after(failures: u32) -> u32 {
     }
 }
 
+/// Seconds left at `now` of the wait after `count` attempts, the latest at
+/// `last`.
+pub(super) fn remaining(count: u32, last: i64, now: i64) -> u32 {
+    let elapsed = now.saturating_sub(last).max(0);
+    delay_after(count).saturating_sub(u32::try_from(elapsed).unwrap_or(u32::MAX))
+}
+
 /// The counter, kept in memory and mirrored to a file. If the file cannot
 /// be written (disk full), the in-memory copy still applies, so a storage
 /// problem never keeps the owner out.
@@ -69,9 +76,7 @@ impl Attempts {
     /// Seconds until the next attempt is allowed; 0 if it is allowed now.
     /// If the clock was set back, the wait is at most the full delay.
     pub(super) fn wait(&self, now: i64) -> u32 {
-        let delay = delay_after(self.failures);
-        let elapsed = now.saturating_sub(self.last_failure).max(0);
-        delay.saturating_sub(u32::try_from(elapsed).unwrap_or(u32::MAX))
+        remaining(self.failures, self.last_failure, now)
     }
 
     /// If the clock was set back past the last failure, restarts the wait

@@ -23,6 +23,7 @@ final Uint8List testPng = Uint8List.fromList(const [
 ]);
 
 const _pin = '839201';
+const _newPin = '471082';
 const _newPattern = [1, 6, 5, 2, 8, 4, 0];
 
 /// The whole app against the real Rust vault: create, recovery phrase,
@@ -149,6 +150,25 @@ void appFlowChecks() {
     await _draw(tester, _newPattern);
     expect(find.text('Photos & videos'), findsOneWidget);
     expect(find.textContaining('wrong unlock attempt'), findsNothing);
+
+    // Change it inside the app: Rust checks the current one first.
+    await _tap(tester, find.text('Change PIN, pattern or passphrase'));
+    await _draw(tester, _newPattern.reversed.toList());
+    expect(find.text('Wrong PIN, pattern or passphrase.'), findsOneWidget);
+    await _draw(tester, _newPattern);
+    await _enter(tester, 'passphrase', _newPin);
+    await _enter(tester, 'confirm', _newPin);
+    await _tap(tester, find.text('Save'));
+    expect(find.textContaining('Changed.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Lock vault'));
+    await _settle(tester);
+    await _enter(tester, 'passphrase', _pin);
+    await _tap(tester, find.text('Unlock'));
+    expect(find.text('Wrong PIN, pattern or passphrase.'), findsOneWidget);
+    await _enter(tester, 'passphrase', _newPin);
+    await _tap(tester, find.text('Unlock'));
+    expect(find.text('Photos & videos'), findsOneWidget);
   });
 }
 

@@ -49,6 +49,10 @@ pub enum CoreError {
     /// `VaultStore::unlock_delay`).
     #[error("too many failed attempts")]
     TooManyAttempts,
+    /// Changing the passphrase needs the current one first (see
+    /// `VaultStore::verify_passphrase`).
+    #[error("current passphrase not verified")]
+    NotVerified,
     /// An argument was invalid (for example an empty name).
     #[error("invalid input")]
     InvalidInput,

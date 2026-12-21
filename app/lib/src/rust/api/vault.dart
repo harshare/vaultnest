@@ -37,7 +37,9 @@ Future<int> wipePlaintextDir({required String dir}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>>
 abstract class VaultApi implements RustOpaqueInterface {
-  /// Replaces the open vault's passphrase.
+  /// Replaces the open vault's passphrase. Needs
+  /// [`VaultApi::verify_passphrase`] or an unlock with the recovery phrase
+  /// first.
   Future<void> changePassphrase({required List<int> passphrase});
 
   /// Records that the user wrote down the current recovery phrase.
@@ -143,8 +145,8 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Unlocks whichever vault the passphrase opens. Returns its id.
   Future<String> unlock({required List<int> passphrase});
 
-  /// Seconds until [`VaultApi::unlock`] accepts another passphrase; 0 if
-  /// it does now.
+  /// Seconds until [`VaultApi::unlock`] or [`VaultApi::verify_passphrase`]
+  /// accepts another passphrase; 0 if it does now.
   Future<int> unlockDelaySeconds();
 
   /// Unlocks with the 24-word recovery phrase.
@@ -152,6 +154,10 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Number of vaults in this install.
   Future<int> vaultCount();
+
+  /// Checks the open vault's current passphrase, which allows one
+  /// [`VaultApi::change_passphrase`].
+  Future<void> verifyPassphrase({required List<int> passphrase});
 }
 
 /// Result of creating a vault.
