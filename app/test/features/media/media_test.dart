@@ -346,6 +346,8 @@ void main() {
       expect(locked(), isFalse);
 
       // Playback doesn't pull the slider from under the user's finger.
+      // (Once the import message below it is gone.)
+      await tester.pump(const Duration(seconds: 1));
       final slider = find.byType(Slider);
       double shown() => tester.widget<Slider>(slider).value;
       final drag = await tester.startGesture(tester.getCenter(slider));
