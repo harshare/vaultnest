@@ -2,6 +2,7 @@
 //! directory of opaque, randomly named ciphertext files.
 //!
 //! ```text
+//! <root>/attempts                            wrong-passphrase counter
 //! <root>/vaults/<vault id>/header            key slots (VaultHeader v1)
 //! <root>/vaults/<vault id>/records/<id>      one sealed metadata record per item or album
 //! <root>/vaults/<vault id>/blobs/<blob id>   content and thumbnails, chunked file format v1
@@ -16,6 +17,7 @@
 //! While a vault is unlocked, its master key, metadata and search index
 //! are held in memory; [`VaultStore::lock`] drops and zeroizes all of them.
 
+mod attempts;
 mod fsutil;
 pub mod model;
 mod search;
@@ -69,10 +71,12 @@ pub fn wipe_dir(dir: &Path) -> Result<usize> {
     Ok(removed)
 }
 
-use model::{Record, RecordFile, RECORD_VERSION};
+use attempts::Attempts;
+use model::{Record, RecordFile, VaultSettings, RECORD_VERSION};
 use search::SearchIndex;
 
 const VAULTS_DIR: &str = "vaults";
+const ATTEMPTS_FILE: &str = "attempts";
 const HEADER_FILE: &str = "header";
 const RECORDS_DIR: &str = "records";
 const BLOBS_DIR: &str = "blobs";
@@ -95,6 +99,8 @@ pub struct CreatedVault {
 pub struct VaultStore {
     root: PathBuf,
     session: Option<Session>,
+    attempts: Attempts,
+    failed_before_unlock: u32,
 }
 
 impl core::fmt::Debug for VaultStore {
@@ -115,6 +121,7 @@ struct Session {
     items: HashMap<ItemId, ItemMeta>,
     albums: HashMap<AlbumId, Album>,
     index: SearchIndex,
+    settings: VaultSettings,
     skipped_records: usize,
 }
 
@@ -124,9 +131,12 @@ impl VaultStore {
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
         fs::create_dir_all(root.join(VAULTS_DIR))?;
+        let attempts = Attempts::load(root.join(ATTEMPTS_FILE));
         Ok(Self {
             root,
             session: None,
+            attempts,
+            failed_before_unlock: 0,
         })
     }
 
@@ -138,11 +148,7 @@ impl VaultStore {
             return Err(CoreError::EmptyPassphrase);
         }
         params.validate()?;
-        for (_, header) in self.vault_headers()? {
-            if header.unlock_with_passphrase(passphrase).is_ok() {
-                return Err(CoreError::PassphraseInUse);
-            }
-        }
+        self.check_passphrase_unused(passphrase, None)?;
 
         let created = VaultHeader::create(passphrase, params)?;
         let vault_id = VaultId::random();
@@ -150,7 +156,11 @@ impl VaultStore {
         fs::create_dir(&dir)?;
         fs::create_dir(dir.join(RECORDS_DIR))?;
         fs::create_dir(dir.join(BLOBS_DIR))?;
-        fsutil::write_atomic(&dir.join(HEADER_FILE), &created.header.to_bytes())?;
+        // The recovery phrase starts unconfirmed. The header goes last: the
+        // vault only exists once it is there.
+        let session = Session::empty(vault_id, dir, created.header, created.master_key, false);
+        session.write_settings()?;
+        session.write_header(&session.header)?;
         Ok(CreatedVault {
             vault_id,
             recovery_phrase: created.recovery_phrase,
@@ -166,11 +176,79 @@ impl VaultStore {
     /// Unlocks whichever vault `passphrase` opens, locking any open vault
     /// first. Every vault is tried, with no early exit. Fails with
     /// [`CoreError::Decrypt`] if none matches.
+    ///
+    /// After several wrong passphrases in a row it fails with
+    /// [`CoreError::TooManyAttempts`], without trying the passphrase, until
+    /// [`VaultStore::unlock_delay`] has passed.
     pub fn unlock(&mut self, passphrase: &[u8]) -> Result<VaultId> {
+        self.unlock_at(passphrase, now())
+    }
+
+    fn unlock_at(&mut self, passphrase: &[u8], now: i64) -> Result<VaultId> {
         if passphrase.is_empty() {
             return Err(CoreError::EmptyPassphrase);
         }
-        self.unlock_by(|h| h.unlock_with_passphrase(passphrase))
+        self.lock();
+        self.attempts.reanchor(now);
+        if self.attempts.wait(now) > 0 {
+            return Err(CoreError::TooManyAttempts);
+        }
+        let (failures, last_failure) = self.attempts.snapshot();
+        self.attempts.record_failure(now);
+        let result = self.unlock_by(|h| h.unlock_with_passphrase(passphrase));
+        match result {
+            // This attempt was right, so it is not one of the failures.
+            Ok(_) => self.failed_before_unlock = failures,
+            Err(CoreError::Decrypt) => {}
+            Err(_) => self.attempts.restore(failures, last_failure),
+        }
+        result
+    }
+
+    /// Seconds until [`VaultStore::unlock`] accepts another passphrase; 0 if
+    /// it does now. The recovery phrase and platform key are never delayed:
+    /// neither can be guessed.
+    pub fn unlock_delay(&self) -> u32 {
+        self.attempts.wait(now())
+    }
+
+    /// Wrong passphrases entered between the previous unlock and the current
+    /// one, to show to the user (threat model R12). 0 while locked.
+    pub fn failed_attempts_before_unlock(&self) -> u32 {
+        self.failed_before_unlock
+    }
+
+    /// Replaces the unlocked vault's passphrase. Fails with
+    /// [`CoreError::PassphraseInUse`] if the new one opens another vault.
+    pub fn change_passphrase(&mut self, new_passphrase: &[u8], params: KdfParams) -> Result<()> {
+        if new_passphrase.is_empty() {
+            return Err(CoreError::EmptyPassphrase);
+        }
+        params.validate()?;
+        let current = self.session()?.vault_id;
+        self.check_passphrase_unused(new_passphrase, Some(current))?;
+        self.session_mut()?
+            .update_header(|header, mk| header.change_passphrase(mk, new_passphrase, params))
+    }
+
+    /// Replaces the unlocked vault's recovery phrase and returns the new one
+    /// to show once. The old phrase stops working, and the new one is
+    /// unconfirmed until [`VaultStore::confirm_recovery_phrase`].
+    pub fn renew_recovery_phrase(&mut self) -> Result<RecoveryPhrase> {
+        let s = self.session_mut()?;
+        // Unconfirmed first: if we stop in between, the user is asked again.
+        s.set_recovery_confirmed(false)?;
+        s.update_header(VaultHeader::renew_recovery_phrase)
+    }
+
+    /// Whether the user confirmed writing down the current recovery phrase.
+    pub fn recovery_phrase_confirmed(&self) -> Result<bool> {
+        Ok(self.session()?.settings.recovery_confirmed)
+    }
+
+    /// Records that the user wrote down the current recovery phrase.
+    pub fn confirm_recovery_phrase(&mut self) -> Result<()> {
+        self.session_mut()?.set_recovery_confirmed(true)
     }
 
     /// Unlocks with a recovery phrase.
@@ -187,6 +265,7 @@ impl VaultStore {
     /// search index. Safe to call when already locked.
     pub fn lock(&mut self) {
         self.session = None;
+        self.failed_before_unlock = 0;
     }
 
     /// Whether a vault is unlocked.
@@ -207,12 +286,8 @@ impl VaultStore {
 
     /// Enrols a platform key for the unlocked vault.
     pub fn enroll_platform_key(&mut self, key: &PlatformKey) -> Result<()> {
-        let s = self.session_mut()?;
-        let mut header = s.header.clone();
-        header.set_platform_key(&s.master_key, key)?;
-        fsutil::write_atomic(&s.dir.join(HEADER_FILE), &header.to_bytes())?;
-        s.header = header;
-        Ok(())
+        self.session_mut()?
+            .update_header(|header, mk| header.set_platform_key(mk, key))
     }
 
     /// Whether the unlocked vault has a platform key slot. Only the open
@@ -223,12 +298,10 @@ impl VaultStore {
 
     /// Removes the platform key slot of the unlocked vault.
     pub fn remove_platform_key(&mut self) -> Result<()> {
-        let s = self.session_mut()?;
-        let mut header = s.header.clone();
-        header.remove_platform_key();
-        fsutil::write_atomic(&s.dir.join(HEADER_FILE), &header.to_bytes())?;
-        s.header = header;
-        Ok(())
+        self.session_mut()?.update_header(|header, _| {
+            header.remove_platform_key();
+            Ok(())
+        })
     }
 
     /// Encrypts `input` into the vault as a new item and returns its id.
@@ -445,6 +518,17 @@ impl VaultStore {
         Ok(out)
     }
 
+    /// Fails if `passphrase` opens a vault other than `except`, since one of
+    /// the two would become unreachable.
+    fn check_passphrase_unused(&self, passphrase: &[u8], except: Option<VaultId>) -> Result<()> {
+        for (id, header) in self.vault_headers()? {
+            if Some(id) != except && header.unlock_with_passphrase(passphrase).is_ok() {
+                return Err(CoreError::PassphraseInUse);
+            }
+        }
+        Ok(())
+    }
+
     fn unlock_by<F>(&mut self, try_unlock: F) -> Result<VaultId>
     where
         F: Fn(&VaultHeader) -> Result<MasterKey>,
@@ -462,11 +546,36 @@ impl VaultStore {
         let (vault_id, header, master_key) = found.ok_or(CoreError::Decrypt)?;
         let session = Session::load(vault_id, self.vault_dir(vault_id), header, master_key)?;
         self.session = Some(session);
+        self.failed_before_unlock = self.attempts.failures();
+        self.attempts.clear();
         Ok(vault_id)
     }
 }
 
 impl Session {
+    fn empty(
+        vault_id: VaultId,
+        dir: PathBuf,
+        header: VaultHeader,
+        master_key: MasterKey,
+        recovery_confirmed: bool,
+    ) -> Self {
+        Self {
+            vault_id,
+            dir,
+            header,
+            master_key,
+            items: HashMap::new(),
+            albums: HashMap::new(),
+            index: SearchIndex::default(),
+            settings: VaultSettings {
+                id: ItemId::random(),
+                recovery_confirmed,
+            },
+            skipped_records: 0,
+        }
+    }
+
     fn load(
         vault_id: VaultId,
         dir: PathBuf,
@@ -475,16 +584,9 @@ impl Session {
     ) -> Result<Self> {
         fs::create_dir_all(dir.join(RECORDS_DIR))?;
         fs::create_dir_all(dir.join(BLOBS_DIR))?;
-        let mut session = Self {
-            vault_id,
-            dir,
-            header,
-            master_key,
-            items: HashMap::new(),
-            albums: HashMap::new(),
-            index: SearchIndex::default(),
-            skipped_records: 0,
-        };
+        // Vaults made before the settings record existed have none; their
+        // phrase was confirmed with a checkbox.
+        let mut session = Self::empty(vault_id, dir, header, master_key, true);
 
         for entry in fs::read_dir(session.dir.join(RECORDS_DIR))? {
             let entry = entry?;
@@ -505,6 +607,9 @@ impl Session {
                 }
                 Ok(Record::Album(album)) if album.id.as_bytes() == record_id.as_bytes() => {
                     session.albums.insert(album.id, album);
+                }
+                Ok(Record::Settings(settings)) if settings.id == record_id => {
+                    session.settings = settings;
                 }
                 _ => session.skipped_records += 1,
             }
@@ -621,6 +726,40 @@ impl Session {
         Ok(())
     }
 
+    fn set_recovery_confirmed(&mut self, confirmed: bool) -> Result<()> {
+        let previous = self.settings;
+        self.settings.recovery_confirmed = confirmed;
+        let result = self.write_settings();
+        if result.is_err() {
+            self.settings = previous;
+        }
+        result
+    }
+
+    fn write_settings(&self) -> Result<()> {
+        self.write_record(
+            self.settings.id.as_bytes(),
+            &RecordRef::Settings(&self.settings),
+        )
+    }
+
+    fn write_header(&self, header: &VaultHeader) -> Result<()> {
+        fsutil::write_atomic(&self.dir.join(HEADER_FILE), &header.to_bytes())
+    }
+
+    /// Applies `change` to the key slots and stores them. Nothing changes,
+    /// in memory or on disk, if either step fails.
+    fn update_header<T>(
+        &mut self,
+        change: impl FnOnce(&mut VaultHeader, &MasterKey) -> Result<T>,
+    ) -> Result<T> {
+        let mut header = self.header.clone();
+        let out = change(&mut header, &self.master_key)?;
+        self.write_header(&header)?;
+        self.header = header;
+        Ok(out)
+    }
+
     fn write_record(&self, record_id: &[u8; 16], record: &RecordRef<'_>) -> Result<()> {
         let file = RecordFileRef {
             v: RECORD_VERSION,
@@ -708,6 +847,7 @@ impl Session {
 enum RecordRef<'a> {
     Item(&'a ItemMeta),
     Album(&'a Album),
+    Settings(&'a VaultSettings),
 }
 
 #[derive(serde::Serialize)]

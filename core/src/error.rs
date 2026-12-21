@@ -45,6 +45,10 @@ pub enum CoreError {
     /// Another vault in this install already opens with that passphrase.
     #[error("passphrase already used by another vault")]
     PassphraseInUse,
+    /// Too many wrong passphrases; wait before trying again (see
+    /// `VaultStore::unlock_delay`).
+    #[error("too many failed attempts")]
+    TooManyAttempts,
     /// An argument was invalid (for example an empty name).
     #[error("invalid input")]
     InvalidInput,

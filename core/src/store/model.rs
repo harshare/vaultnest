@@ -257,6 +257,17 @@ pub(crate) struct RecordFile {
 pub(crate) enum Record {
     Item(ItemMeta),
     Album(Album),
+    Settings(VaultSettings),
+}
+
+/// Per-vault state that is not about any item. Sealed like every record.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct VaultSettings {
+    /// Record id.
+    pub id: ItemId,
+    /// Whether the user confirmed they wrote down the current recovery
+    /// phrase.
+    pub recovery_confirmed: bool,
 }
 
 pub(crate) const RECORD_VERSION: u8 = 1;

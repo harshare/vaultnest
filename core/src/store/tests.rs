@@ -152,6 +152,153 @@ fn create_rejects_empty_reused_passphrase_and_bad_params() {
 }
 
 #[test]
+fn wrong_passphrases_cause_escalating_delays_that_survive_a_restart() {
+    let mut f = fixture();
+    let t = now();
+    for _ in 0..5 {
+        assert_eq!(
+            f.store.unlock_at(b"wrong", t).unwrap_err(),
+            CoreError::Decrypt
+        );
+    }
+    // Now delayed, even for the right passphrase, and after reopening.
+    let mut store = VaultStore::open(&f.root).expect("reopen");
+    assert!((1..=30).contains(&store.unlock_delay()));
+    assert_eq!(
+        store.unlock_at(REAL, t + 29).unwrap_err(),
+        CoreError::TooManyAttempts
+    );
+    // Being refused does not count as another failure.
+    assert_eq!(store.unlock_at(REAL, t + 30).expect("unlock"), f.vault);
+    assert_eq!(store.failed_attempts_before_unlock(), 5);
+    assert_eq!(store.unlock_delay(), 0);
+
+    // The count is for one unlock only.
+    store.lock();
+    assert_eq!(store.failed_attempts_before_unlock(), 0);
+    store.unlock_at(REAL, t + 31).expect("unlock");
+    assert_eq!(store.failed_attempts_before_unlock(), 0);
+}
+
+#[test]
+fn recovery_phrase_and_platform_key_are_not_delayed_and_reset_the_counter() {
+    let mut f = fixture();
+    let pk = PlatformKey::from_bytes([9; 32]);
+    f.store.enroll_platform_key(&pk).expect("enrol");
+    let t = now();
+    for _ in 0..6 {
+        let _ = f.store.unlock_at(b"wrong", t);
+    }
+    assert!(f.store.unlock_delay() > 0);
+    f.store.unlock_with_platform_key(&pk).expect("platform");
+    assert_eq!(f.store.failed_attempts_before_unlock(), 5);
+    assert_eq!(f.store.unlock_delay(), 0);
+
+    for _ in 0..5 {
+        let _ = f.store.unlock_at(b"wrong", t);
+    }
+    f.store
+        .unlock_with_recovery_phrase(&f.recovery)
+        .expect("recovery");
+    assert_eq!(f.store.unlock_delay(), 0);
+
+    // A wrong recovery phrase is not counted: it cannot be guessed.
+    let other = VaultHeader::create(b"x", KdfParams::TEST).expect("other");
+    assert_eq!(
+        f.store
+            .unlock_with_recovery_phrase(&other.recovery_phrase)
+            .unwrap_err(),
+        CoreError::Decrypt
+    );
+    f.store.unlock(REAL).expect("unlock");
+    assert_eq!(f.store.failed_attempts_before_unlock(), 0);
+}
+
+#[test]
+fn change_passphrase_after_recovery_keeps_items_and_other_slots() {
+    let mut f = fixture();
+    let id = import_bytes(
+        &mut f.store,
+        b"content",
+        ImportRequest::new("a", ItemType::File, 1),
+    );
+    f.store
+        .create_vault(DECOY, KdfParams::TEST)
+        .expect("second vault");
+    f.store
+        .unlock_with_recovery_phrase(&f.recovery)
+        .expect("recovery");
+
+    assert_eq!(
+        f.store
+            .change_passphrase(DECOY, KdfParams::TEST)
+            .unwrap_err(),
+        CoreError::PassphraseInUse
+    );
+    assert_eq!(
+        f.store.change_passphrase(b"", KdfParams::TEST).unwrap_err(),
+        CoreError::EmptyPassphrase
+    );
+    f.store
+        .change_passphrase(b"839201", KdfParams::TEST)
+        .expect("change");
+    // Setting the same one again is allowed.
+    f.store
+        .change_passphrase(b"839201", KdfParams::TEST)
+        .expect("same again");
+
+    let mut store = VaultStore::open(&f.root).expect("reopen");
+    assert_eq!(store.unlock(REAL).unwrap_err(), CoreError::Decrypt);
+    assert_eq!(store.unlock(b"839201").expect("new"), f.vault);
+    assert_eq!(read_all(&store, id), b"content");
+    store
+        .unlock_with_recovery_phrase(&f.recovery)
+        .expect("phrase still works");
+}
+
+#[test]
+fn recovery_phrase_stays_unconfirmed_until_confirmed_and_can_be_renewed() {
+    let f = fixture();
+    assert!(!f.store.recovery_phrase_confirmed().expect("flag"));
+
+    // Interrupted before confirming: the next unlock can issue a new phrase.
+    let mut store = VaultStore::open(&f.root).expect("reopen");
+    store.unlock(REAL).expect("unlock");
+    assert!(!store.recovery_phrase_confirmed().expect("flag"));
+    let new = store.renew_recovery_phrase().expect("renew");
+    store.confirm_recovery_phrase().expect("confirm");
+
+    let mut store = VaultStore::open(&f.root).expect("reopen");
+    assert_eq!(
+        store.unlock_with_recovery_phrase(&f.recovery).unwrap_err(),
+        CoreError::Decrypt
+    );
+    store.unlock_with_recovery_phrase(&new).expect("new phrase");
+    assert!(store.recovery_phrase_confirmed().expect("flag"));
+    assert_eq!(store.skipped_records().expect("skipped"), 0);
+
+    // Renewing a confirmed phrase needs confirming again.
+    store.renew_recovery_phrase().expect("renew");
+    store.unlock(REAL).expect("unlock");
+    assert!(!store.recovery_phrase_confirmed().expect("flag"));
+}
+
+#[test]
+fn vault_without_a_settings_record_counts_as_confirmed() {
+    let mut f = fixture();
+    let records = f
+        .root
+        .join(VAULTS_DIR)
+        .join(f.vault.to_hex())
+        .join(RECORDS_DIR);
+    for entry in fs::read_dir(records).expect("records") {
+        fs::remove_file(entry.expect("entry").path()).expect("remove");
+    }
+    f.store.unlock(REAL).expect("unlock");
+    assert!(f.store.recovery_phrase_confirmed().expect("flag"));
+}
+
+#[test]
 fn every_api_needs_an_unlocked_vault() {
     let mut f = fixture();
     let id = import_bytes(
@@ -190,6 +337,16 @@ fn every_api_needs_an_unlocked_vault() {
     assert_eq!(s.enroll_platform_key(&pk).unwrap_err(), CoreError::Locked);
     assert_eq!(s.remove_platform_key().unwrap_err(), CoreError::Locked);
     assert_eq!(s.has_platform_key().unwrap_err(), CoreError::Locked);
+    assert_eq!(
+        s.change_passphrase(b"new", KdfParams::TEST).unwrap_err(),
+        CoreError::Locked
+    );
+    assert_eq!(s.renew_recovery_phrase().unwrap_err(), CoreError::Locked);
+    assert_eq!(
+        s.recovery_phrase_confirmed().unwrap_err(),
+        CoreError::Locked
+    );
+    assert_eq!(s.confirm_recovery_phrase().unwrap_err(), CoreError::Locked);
     s.lock(); // locking twice is fine
 }
 
@@ -386,7 +543,9 @@ fn disk_holds_no_names_extensions_dates_or_plaintext() {
             .to_string_lossy()
             .to_string();
         assert!(
-            name == "header" || (name.len() == 32 && name.chars().all(|c| c.is_ascii_hexdigit())),
+            name == "header"
+                || name == "attempts"
+                || (name.len() == 32 && name.chars().all(|c| c.is_ascii_hexdigit())),
             "unexpected file name {name}"
         );
         let bytes = fs::read(&path).expect("read");
