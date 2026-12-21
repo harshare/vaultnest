@@ -22,8 +22,8 @@ class _WelcomePagesState extends State<WelcomePages> {
       Icons.key_outlined,
       "We can't recover a lost PIN",
       'Only you can open your vault. Next, you will get 24 recovery words to '
-          'write down. If you forget your PIN or passphrase, they are the '
-          'only way back in.',
+          'write down. If you forget your PIN, pattern or passphrase, they are '
+          'the only way back in.',
     ),
     (
       Icons.cloud_outlined,

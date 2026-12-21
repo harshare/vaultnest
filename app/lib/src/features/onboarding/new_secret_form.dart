@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/features/security/secret_text_field.dart';
+import 'package:vault/src/features/unlock/pattern_preference.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
@@ -13,7 +15,13 @@ const minPinLength = 6;
 /// Fewest characters in a passphrase. Matches `MIN_PASSPHRASE_LEN`.
 const minPassphraseLength = 8;
 
-/// Chooses a new PIN or passphrase, typed twice, with a strength check.
+/// Fewest dots in a pattern. Matches `MIN_PATTERN_DOTS`.
+const minPatternDots = 6;
+
+enum _Kind { pin, pattern, passphrase }
+
+/// Chooses a new PIN, pattern or passphrase, entered twice, with a
+/// strength check.
 class NewSecretForm extends ConsumerStatefulWidget {
   const NewSecretForm({
     required this.title,
@@ -43,7 +51,7 @@ class NewSecretForm extends ConsumerStatefulWidget {
 class _NewSecretFormState extends ConsumerState<NewSecretForm> {
   final _secret = TextEditingController();
   final _confirm = TextEditingController();
-  bool _pin = true;
+  _Kind _kind = _Kind.pin;
   SecretStrength? _strength;
   String? _error;
 
@@ -61,9 +69,11 @@ class _NewSecretFormState extends ConsumerState<NewSecretForm> {
   SecretStrength _rate(String secret) {
     final repository = ref.read(vaultRepositoryProvider);
     final bytes = Uint8List.fromList(utf8.encode(secret));
-    return _pin
-        ? repository.checkPin(bytes)
-        : repository.checkPassphrase(bytes);
+    return switch (_kind) {
+      _Kind.pin => repository.checkPin(bytes),
+      _Kind.pattern => repository.checkPattern(bytes),
+      _Kind.passphrase => repository.checkPassphrase(bytes),
+    };
   }
 
   void _onChanged(String secret) => setState(() {
@@ -71,42 +81,134 @@ class _NewSecretFormState extends ConsumerState<NewSecretForm> {
         _strength = secret.isEmpty ? null : _rate(secret);
       });
 
-  void _setKind({required bool pin}) => setState(() {
-        _pin = pin;
-        _secret.clear();
-        _confirm.clear();
-        _strength = null;
+  void _setKind(_Kind kind) => setState(() {
+        _kind = kind;
+        _clear();
         _error = null;
       });
 
-  void _submit() {
-    final secret = _secret.text;
-    final error = switch (_rate(secret)) {
-      SecretStrength.tooShort => _pin
-          ? 'Use at least $minPinLength digits.'
-          : 'Use at least $minPassphraseLength characters.',
-      SecretStrength.weak => _pin
-          ? 'That PIN is easy to guess. Avoid repeats and sequences.'
-          : 'That passphrase is easy to guess. Try four or more random words.',
-      _ when secret != _confirm.text =>
-        _pin ? "The PINs don't match." : "The passphrases don't match.",
-      _ => null,
-    };
-    setState(() => _error = error);
-    if (error != null) return;
+  void _clear() {
     _secret.clear();
     _confirm.clear();
-    setState(() => _strength = null);
+    _strength = null;
+  }
+
+  /// First drawing sets the pattern, the second confirms it.
+  void _onDrawn(String pattern) {
+    if (_secret.text.isEmpty) {
+      final strength = _rate(pattern);
+      setState(() {
+        _error = _problem(strength);
+        if (_error == null) {
+          _secret.text = pattern;
+          _strength = strength;
+        }
+      });
+    } else {
+      setState(() {
+        final matches = pattern == _secret.text;
+        _confirm.text = matches ? pattern : '';
+        _error = matches ? null : "The patterns don't match. Draw it again.";
+      });
+    }
+  }
+
+  String? _problem(SecretStrength strength) => switch ((strength, _kind)) {
+        (SecretStrength.tooShort, _Kind.pin) =>
+          'Use at least $minPinLength digits.',
+        (SecretStrength.tooShort, _Kind.pattern) =>
+          'Connect at least $minPatternDots dots.',
+        (SecretStrength.tooShort, _Kind.passphrase) =>
+          'Use at least $minPassphraseLength characters.',
+        (SecretStrength.weak, _Kind.pin) =>
+          'That PIN is easy to guess. Avoid repeats and sequences.',
+        (SecretStrength.weak, _Kind.pattern) =>
+          'That pattern is easy to guess. Avoid letters and simple shapes.',
+        (SecretStrength.weak, _Kind.passphrase) =>
+          'That passphrase is easy to guess. Try four or more random words.',
+        _ => null,
+      };
+
+  void _submit() {
+    final secret = _secret.text;
+    final error = _problem(_rate(secret)) ??
+        (secret == _confirm.text
+            ? null
+            : _kind == _Kind.pin
+                ? "The PINs don't match."
+                : "The passphrases don't match.");
+    setState(() => _error = error);
+    if (error != null) return;
+    setState(_clear);
+    ref.read(patternPreferenceProvider.notifier).set(_kind == _Kind.pattern);
     widget.onSubmit(secret);
+  }
+
+  /// A pattern has nothing to submit until it was drawn twice.
+  bool get _ready => _kind != _Kind.pattern || _confirm.text.isNotEmpty;
+
+  List<Widget> _patternInput() {
+    final drawn = _secret.text.isNotEmpty;
+    return [
+      Text(
+        _confirm.text.isNotEmpty
+            ? 'Pattern confirmed.'
+            : drawn
+                ? 'Draw it again to confirm.'
+                : 'Connect at least $minPatternDots dots.',
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 8),
+      Center(
+        child: PatternPad(
+          key: const Key('pattern'),
+          enabled: !widget.busy && _confirm.text.isEmpty,
+          onDrawn: _onDrawn,
+        ),
+      ),
+      if (drawn)
+        TextButton(
+          onPressed: widget.busy ? null : () => _setKind(_Kind.pattern),
+          child: const Text('Start over'),
+        ),
+    ];
+  }
+
+  List<Widget> _textInput() {
+    final pin = _kind == _Kind.pin;
+    final keyboard = pin ? TextInputType.number : TextInputType.visiblePassword;
+    final formatters = [if (pin) FilteringTextInputFormatter.digitsOnly];
+    return [
+      SecretTextField(
+        key: const Key('passphrase'),
+        controller: _secret,
+        label: pin ? 'PIN ($minPinLength or more digits)' : 'Passphrase',
+        keyboardType: keyboard,
+        inputFormatters: formatters,
+        enabled: !widget.busy,
+        textInputAction: TextInputAction.next,
+        onChanged: _onChanged,
+      ),
+      if (_strength case final strength?) ...[
+        const SizedBox(height: 8),
+        _StrengthMeter(strength),
+      ],
+      const SizedBox(height: 12),
+      SecretTextField(
+        key: const Key('confirm'),
+        controller: _confirm,
+        label: pin ? 'Confirm PIN' : 'Confirm passphrase',
+        keyboardType: keyboard,
+        inputFormatters: formatters,
+        enabled: !widget.busy,
+        onSubmitted: (_) => _submit(),
+      ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final kind = _pin ? 'PIN' : 'passphrase';
-    final keyboard =
-        _pin ? TextInputType.number : TextInputType.visiblePassword;
-    final formatters = [if (_pin) FilteringTextInputFormatter.digitsOnly];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -121,51 +223,36 @@ class _NewSecretFormState extends ConsumerState<NewSecretForm> {
         const SizedBox(height: 8),
         Text(widget.message, textAlign: TextAlign.center),
         const SizedBox(height: 24),
-        SegmentedButton<bool>(
+        SegmentedButton<_Kind>(
+          showSelectedIcon: false,
           segments: const [
-            ButtonSegment(value: true, label: Text('PIN')),
-            ButtonSegment(value: false, label: Text('Passphrase')),
+            ButtonSegment(value: _Kind.pin, label: Text('PIN')),
+            ButtonSegment(value: _Kind.pattern, label: Text('Pattern')),
+            ButtonSegment(value: _Kind.passphrase, label: Text('Passphrase')),
           ],
-          selected: {_pin},
-          onSelectionChanged:
-              widget.busy ? null : (s) => _setKind(pin: s.single),
+          selected: {_kind},
+          onSelectionChanged: widget.busy ? null : (s) => _setKind(s.single),
         ),
         const SizedBox(height: 12),
         Text(
-          _pin
-              ? "Quick to type. Don't reuse your phone's PIN. If someone "
+          switch (_kind) {
+            _Kind.pin =>
+              "Quick to type. Don't reuse your phone's PIN. If someone "
                   'copies the files off this phone, a passphrase protects '
-                  'you far better.'
-              : 'The strongest protection. Four or more random words work '
+                  'you far better.',
+            _Kind.pattern =>
+              'Quick to draw, but the easiest of the three to guess or to '
+                  "see over your shoulder. Don't reuse your phone's pattern. "
+                  'A passphrase protects you far better.',
+            _Kind.passphrase =>
+              'The strongest protection. Four or more random words work '
                   'well.',
+          },
           style: theme.textTheme.bodySmall,
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 16),
-        SecretTextField(
-          key: const Key('passphrase'),
-          controller: _secret,
-          label: _pin ? 'PIN ($minPinLength or more digits)' : 'Passphrase',
-          keyboardType: keyboard,
-          inputFormatters: formatters,
-          enabled: !widget.busy,
-          textInputAction: TextInputAction.next,
-          onChanged: _onChanged,
-        ),
-        if (_strength case final strength?) ...[
-          const SizedBox(height: 8),
-          _StrengthMeter(strength),
-        ],
-        const SizedBox(height: 12),
-        SecretTextField(
-          key: const Key('confirm'),
-          controller: _confirm,
-          label: 'Confirm $kind',
-          keyboardType: keyboard,
-          inputFormatters: formatters,
-          enabled: !widget.busy,
-          onSubmitted: (_) => _submit(),
-        ),
+        if (_kind == _Kind.pattern) ..._patternInput() else ..._textInput(),
         if (_error ?? widget.error case final error?) ...[
           const SizedBox(height: 12),
           Text(
@@ -176,7 +263,7 @@ class _NewSecretFormState extends ConsumerState<NewSecretForm> {
         ],
         const SizedBox(height: 24),
         FilledButton(
-          onPressed: widget.busy ? null : _submit,
+          onPressed: widget.busy || !_ready ? null : _submit,
           child: widget.busy
               ? const SizedBox.square(
                   dimension: 20,

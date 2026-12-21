@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
+import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
 import 'fake_biometrics.dart';
@@ -47,5 +48,22 @@ Future<void> tapText(WidgetTester tester, String text) async {
     scrollable: find.byType(Scrollable).first,
   );
   await tester.tap(find.text(text));
+  await tester.pumpAndSettle();
+}
+
+/// Draws through [dots] on the pattern grid in one stroke.
+Future<void> drawPattern(WidgetTester tester, List<int> dots) async {
+  final pad = find.byType(PatternPad);
+  await tester.ensureVisible(pad);
+  await tester.pumpAndSettle();
+  final origin = tester.getTopLeft(pad);
+  final gesture = await tester.startGesture(
+    origin + PatternPad.centerOf(dots.first),
+  );
+  for (final dot in dots.skip(1)) {
+    await gesture.moveTo(origin + PatternPad.centerOf(dot));
+    await tester.pump();
+  }
+  await gesture.up();
   await tester.pumpAndSettle();
 }

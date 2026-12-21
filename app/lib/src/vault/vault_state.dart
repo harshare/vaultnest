@@ -31,7 +31,8 @@ final class VaultUnlocked extends VaultState {
   /// Whether the user has confirmed writing down the recovery phrase.
   final bool recoveryConfirmed;
 
-  /// Opened with the recovery phrase, so the PIN or passphrase is lost.
+  /// Opened with the recovery phrase, so the PIN, pattern or passphrase
+  /// is lost.
   final bool usedRecoveryPhrase;
 
   /// Wrong PINs or passphrases entered since the previous unlock.

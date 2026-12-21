@@ -72,7 +72,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - Never write plaintext to disk. The only exception is an export the user confirmed. Media goes between Android and Rust through `MediaTransfer.kt` and `VaultPlayer.kt`, never through Dart or a temp file.
 - Show photos and thumbnails with `VaultImage`, not `Image.memory`. Wrap long work in `VaultController.whileBusy`, and system screens in `whileAway`.
 - `flutter_rust_bridge` versions in `app/pubspec.yaml` and `app/rust/Cargo.toml` must match exactly.
-- Secret input (passphrase, PIN, recovery words) always uses `SecretTextField`. Biometric unlock goes through `BiometricUnlock` and `BiometricUnlockButton`; the platform key never enters Dart, so never add a bridge function that takes it.
+- Secret input (passphrase, PIN, recovery words) always uses `SecretTextField`, and an unlock pattern `PatternPad`. Biometric unlock goes through `BiometricUnlock` and `BiometricUnlockButton`; the platform key never enters Dart, so never add a bridge function that takes it.
 
 ## Rule for crypto changes
 

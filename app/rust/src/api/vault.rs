@@ -118,6 +118,13 @@ pub fn check_pin(pin: Vec<u8>) -> SecretStrength {
     rate(pin, strength::check_pin)
 }
 
+/// Rates a new unlock pattern (`pattern:0124678`; see
+/// `vault_core::strength`).
+#[frb(sync)]
+pub fn check_pattern(pattern: Vec<u8>) -> SecretStrength {
+    rate(pattern, strength::check_pattern)
+}
+
 /// Rates a new passphrase. Fast enough to run on every keystroke.
 #[frb(sync)]
 pub fn check_passphrase(passphrase: Vec<u8>) -> SecretStrength {

@@ -45,6 +45,10 @@ abstract interface class VaultRepository {
   /// Rates a new PIN. Zeroes [pin] afterwards.
   SecretStrength checkPin(Uint8List pin);
 
+  /// Rates a new unlock pattern (see `encodePattern`). Zeroes [pattern]
+  /// afterwards.
+  SecretStrength checkPattern(Uint8List pattern);
+
   /// Rates a new passphrase. Zeroes [passphrase] afterwards.
   SecretStrength checkPassphrase(Uint8List passphrase);
 
@@ -160,6 +164,15 @@ class BridgeVaultRepository implements VaultRepository {
       return rust.checkPin(pin: pin);
     } finally {
       _zero(pin);
+    }
+  }
+
+  @override
+  SecretStrength checkPattern(Uint8List pattern) {
+    try {
+      return rust.checkPattern(pattern: pattern);
+    } finally {
+      _zero(pattern);
     }
   }
 
