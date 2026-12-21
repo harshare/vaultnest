@@ -24,6 +24,9 @@ class _VideoViewState extends ConsumerState<VideoView> {
   bool _opening = false;
   bool _playing = false;
   bool _failed = false;
+
+  /// While the user drags the slider, playback doesn't move it.
+  bool _dragging = false;
   Duration _position = Duration.zero;
   Timer? _ticker;
 
@@ -71,7 +74,9 @@ class _VideoViewState extends ConsumerState<VideoView> {
         ref.read(vaultControllerProvider.notifier).holdIdleLock();
     _ticker ??= Timer.periodic(const Duration(milliseconds: 250), (_) async {
       final position = await video.position();
-      if (mounted && _playing) setState(() => _position = position);
+      if (mounted && _playing && !_dragging) {
+        setState(() => _position = position);
+      }
     });
     await video.play();
   }
@@ -192,8 +197,11 @@ class _VideoViewState extends ConsumerState<VideoView> {
                 : (value) => setState(
                       () => _position = Duration(milliseconds: value.round()),
                     ),
-            onChangeEnd: (value) =>
-                video.seek(Duration(milliseconds: value.round())),
+            onChangeStart: (_) => _dragging = true,
+            onChangeEnd: (value) async {
+              await video.seek(Duration(milliseconds: value.round()));
+              _dragging = false;
+            },
           ),
         ),
         Padding(

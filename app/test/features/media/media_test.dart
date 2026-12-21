@@ -345,6 +345,22 @@ void main() {
       expect(find.text('1:05 / 5:00'), findsOneWidget);
       expect(locked(), isFalse);
 
+      // Playback doesn't pull the slider from under the user's finger.
+      final slider = find.byType(Slider);
+      double shown() => tester.widget<Slider>(slider).value;
+      final drag = await tester.startGesture(tester.getCenter(slider));
+      await drag.moveBy(const Offset(40, 0));
+      await tester.pump();
+      await drag.moveBy(const Offset(40, 0));
+      await tester.pump();
+      final dropped = shown();
+      expect(dropped, greaterThan(65000));
+      await tester.pump(const Duration(seconds: 1));
+      expect(shown(), dropped);
+      await drag.up();
+      await tester.pump();
+      expect(video.at.inMilliseconds, dropped.round());
+
       // Once it ends, the idle lock runs again.
       video.ended.value = VideoEnd.completed;
       await tester.pumpAndSettle();

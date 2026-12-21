@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -77,9 +78,14 @@ internal class VaultPlayer(
                 result.success(null)
             }
             "seek" -> {
-                val to = call.argument<Number>("position")?.toInt() ?: 0
-                @Suppress("DEPRECATION")
-                player?.seekTo(to)
+                val to = call.argument<Number>("position")?.toLong() ?: 0
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    // Exact. The default goes back to the last keyframe, which
+                    // in a screen recording can be the very start.
+                    player?.seekTo(to, MediaPlayer.SEEK_CLOSEST)
+                } else {
+                    player?.seekTo(to.toInt())
+                }
                 result.success(null)
             }
             "position" -> result.success(player?.currentPosition ?: 0)
