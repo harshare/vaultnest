@@ -45,6 +45,14 @@ void appFlowChecks() {
   testWidgets('app creates a vault, imports a photo, shows and deletes it', (
     tester,
   ) async {
+    // On a device, the real keyboard would also be connected to the fields and
+    // can overwrite what `enterText` puts in them.
+    final textInput = tester.testTextInput;
+    if (!textInput.isRegistered) {
+      textInput.register();
+      addTearDown(textInput.unregister);
+    }
+
     // Real Rust calls need real async, outside the test's fake clock.
     final repository = (await tester.runAsync(
       () => BridgeVaultRepository.open(
