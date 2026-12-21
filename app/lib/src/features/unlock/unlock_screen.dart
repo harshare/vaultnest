@@ -7,7 +7,9 @@ import 'package:vault/src/features/onboarding/new_secret_form.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/onboarding/welcome_pages.dart';
 import 'package:vault/src/features/security/biometric_widgets.dart';
+import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/features/security/secret_text_field.dart';
+import 'package:vault/src/features/unlock/pattern_preference.dart';
 import 'package:vault/src/features/unlock/vault_error_message.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
@@ -75,7 +77,7 @@ class _OpenFailed extends StatelessWidget {
   }
 }
 
-/// Welcome screens, then the first PIN or passphrase.
+/// Welcome screens, then the first PIN, pattern or passphrase.
 class _FirstRun extends ConsumerStatefulWidget {
   const _FirstRun();
 
@@ -166,21 +168,40 @@ class _UnlockFormState extends ConsumerState<_UnlockForm> {
     });
   }
 
-  Future<void> _submit() async {
-    if (_wait > 0) return;
+  Future<void> _submitText() async {
     final secret = _secret.text;
     if (secret.isEmpty) {
       setState(() => _error = 'Enter your PIN or passphrase.');
       return;
     }
-    setState(() => _error = null);
     _secret.clear();
+    await _unlock(secret);
+  }
+
+  Future<void> _submitPattern(String pattern) async {
+    // Too short to be right, so don't count it as a wrong attempt.
+    if (patternLength(pattern) < minPatternDots) {
+      setState(() => _error = 'Connect at least $minPatternDots dots.');
+      return;
+    }
+    await _unlock(pattern);
+  }
+
+  Future<void> _unlock(String secret) async {
+    if (_wait > 0) return;
+    setState(() => _error = null);
     await ref.read(vaultControllerProvider.notifier).unlock(secret);
     if (!mounted) return;
     if (ref.read(vaultControllerProvider) case VaultLocked(:final error?)) {
       setState(() => _error = vaultErrorMessage(error));
       await _loadDelay();
     }
+  }
+
+  void _setDrawing({required bool drawing}) {
+    _secret.clear();
+    setState(() => _error = null);
+    ref.read(patternPreferenceProvider.notifier).set(drawing);
   }
 
   static String _format(int seconds) {
@@ -193,6 +214,8 @@ class _UnlockFormState extends ConsumerState<_UnlockForm> {
     final busy =
         ref.watch(vaultControllerProvider.select((s) => s is VaultUnlocking));
     final theme = Theme.of(context);
+    final drawing = ref.watch(patternPreferenceProvider);
+    final canTry = !busy && _wait == 0;
     final error = _wait > 0
         ? 'Too many wrong attempts. Try again in ${_format(_wait)}.'
         : _error;
@@ -208,27 +231,40 @@ class _UnlockFormState extends ConsumerState<_UnlockForm> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Enter your PIN or passphrase to unlock.',
+        Text(
+          drawing
+              ? 'Draw your pattern to unlock.'
+              : 'Enter your PIN or passphrase to unlock.',
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),
-        SecretTextField(
-          key: const Key('passphrase'),
-          controller: _secret,
-          label: 'PIN or passphrase',
-          // Which one this vault uses is not stored, because that would tell
-          // an attacker what to guess. The default keyboard types both.
-          keyboardType:
-              _numberPad ? TextInputType.number : TextInputType.visiblePassword,
-          suffixIcon: IconButton(
-            icon: Icon(_numberPad ? Icons.keyboard : Icons.dialpad),
-            tooltip: _numberPad ? 'Use full keyboard' : 'Use number pad',
-            onPressed: () => setState(() => _numberPad = !_numberPad),
+        // Which kind this vault uses is not stored, because that would tell
+        // an attacker what to guess. The default keyboard types a PIN or a
+        // passphrase; the pattern grid is one tap away.
+        if (drawing)
+          Center(
+            child: PatternPad(
+              key: const Key('pattern'),
+              enabled: canTry,
+              onDrawn: _submitPattern,
+            ),
+          )
+        else
+          SecretTextField(
+            key: const Key('passphrase'),
+            controller: _secret,
+            label: 'PIN or passphrase',
+            keyboardType: _numberPad
+                ? TextInputType.number
+                : TextInputType.visiblePassword,
+            suffixIcon: IconButton(
+              icon: Icon(_numberPad ? Icons.keyboard : Icons.dialpad),
+              tooltip: _numberPad ? 'Use full keyboard' : 'Use number pad',
+              onPressed: () => setState(() => _numberPad = !_numberPad),
+            ),
+            enabled: canTry,
+            onSubmitted: (_) => _submitText(),
           ),
-          enabled: !busy && _wait == 0,
-          onSubmitted: (_) => _submit(),
-        ),
         if (error != null) ...[
           const SizedBox(height: 12),
           Text(
@@ -238,22 +274,30 @@ class _UnlockFormState extends ConsumerState<_UnlockForm> {
           ),
         ],
         const SizedBox(height: 24),
-        FilledButton(
-          onPressed: busy || _wait > 0 ? null : _submit,
-          child: busy
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Unlock'),
-        ),
+        if (busy)
+          const Center(
+            child: SizedBox.square(
+              dimension: 40,
+              child: CircularProgressIndicator(),
+            ),
+          )
+        else if (!drawing)
+          FilledButton(
+            onPressed: canTry ? _submitText : null,
+            child: const Text('Unlock'),
+          ),
         const SizedBox(height: 12),
+        TextButton.icon(
+          onPressed: busy ? null : () => _setDrawing(drawing: !drawing),
+          icon: Icon(drawing ? Icons.keyboard : Icons.pattern),
+          label: Text(drawing ? 'Use PIN or passphrase' : 'Use pattern'),
+        ),
         // Prompts on open when biometric unlock is on; the field above is
         // always the fallback. Hidden otherwise.
         const BiometricUnlockButton(),
         TextButton(
           onPressed: busy ? null : () => context.go('/unlock/recover'),
-          child: const Text('Forgot your PIN or passphrase?'),
+          child: const Text('Forgot your PIN, pattern or passphrase?'),
         ),
       ],
     );

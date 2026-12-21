@@ -284,6 +284,26 @@ fn recovery_phrase_stays_unconfirmed_until_confirmed_and_can_be_renewed() {
 }
 
 #[test]
+fn pattern_opens_only_with_the_same_dots_in_the_same_order() {
+    let mut f = fixture();
+    f.store
+        .change_passphrase(b"pattern:4103678", KdfParams::TEST)
+        .expect("change");
+    for wrong in [
+        &b"4103678"[..], // the same digits typed as a PIN
+        b"pattern:8763014",
+        b"pattern:410367",
+        b"pattern:41036785",
+    ] {
+        assert_eq!(f.store.unlock_at(wrong, 0).unwrap_err(), CoreError::Decrypt);
+    }
+    assert_eq!(
+        f.store.unlock_at(b"pattern:4103678", 0).expect("unlock"),
+        f.vault
+    );
+}
+
+#[test]
 fn vault_without_a_settings_record_counts_as_confirmed() {
     let mut f = fixture();
     let records = f
