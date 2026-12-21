@@ -72,6 +72,51 @@ void main() {
     await bringToForeground(tester);
   });
 
+  testWidgets('a capture is completed before the background lock', (
+    tester,
+  ) async {
+    final container = await pumpGuard(tester);
+    final controller = container.read(vaultControllerProvider.notifier);
+    await controller.unlock('correct horse');
+    final saved = Completer<void>();
+    final done = controller.finishBeforeLock(() => saved.future);
+
+    await sendToBackground(tester);
+    expect(repository.isUnlocked, isTrue);
+    saved.complete();
+    await tester.pump();
+    expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+    await bringToForeground(tester);
+
+    // A capture that has ended is not waited for.
+    done();
+    await controller.unlock('correct horse');
+    await sendToBackground(tester);
+    expect(repository.isUnlocked, isFalse);
+    await bringToForeground(tester);
+  });
+
+  testWidgets('a capture that hangs or fails does not prevent the lock', (
+    tester,
+  ) async {
+    final container = await pumpGuard(tester);
+    final controller = container.read(vaultControllerProvider.notifier);
+    await controller.unlock('correct horse');
+    final done = controller.finishBeforeLock(() => Completer<void>().future);
+    await sendToBackground(tester);
+    expect(repository.isUnlocked, isTrue);
+    await tester.pump(kFinishBeforeLock);
+    expect(repository.isUnlocked, isFalse);
+    await bringToForeground(tester);
+    done();
+
+    await controller.unlock('correct horse');
+    controller.finishBeforeLock(() async => throw Exception());
+    await sendToBackground(tester);
+    expect(repository.isUnlocked, isFalse);
+    await bringToForeground(tester);
+  });
+
   testWidgets('locks after a minute without input', (tester) async {
     final container = await pumpGuard(tester);
     await container

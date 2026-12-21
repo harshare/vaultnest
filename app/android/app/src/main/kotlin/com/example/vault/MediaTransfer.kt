@@ -2,9 +2,7 @@ package com.example.vault
 
 import android.content.ContentUris
 import android.content.ContentValues
-import android.graphics.Bitmap
 import android.graphics.ImageDecoder
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -14,7 +12,6 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.system.Os
-import android.util.Size
 import android.webkit.MimeTypeMap
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
@@ -24,7 +21,6 @@ import androidx.fragment.app.FragmentActivity
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
@@ -200,12 +196,13 @@ internal class MediaTransfer(
             stream.use {
                 VaultNative.importStream(
                     it, details.name, item.kind, details.createdAt, album, preview,
+                    stripLocation = false, // the photo picker already did
                 )
             }
         } finally {
             preview?.fill(0)
         }
-        if (reply.length != ID_LENGTH) {
+        if (!VaultNative.isId(reply)) {
             throw TransferException(
                 when {
                     cancelled -> "cancelled"
@@ -255,52 +252,12 @@ internal class MediaTransfer(
      * A small JPEG for the thumbnail, or null to let the core try. The system
      * decoders also know HEIC, WebP and video, which the core doesn't.
      */
-    private fun preview(item: Picked): ByteArray? {
-        val bitmap = try {
-            when (item.kind) {
-                KIND_PHOTO -> photoPreview(item.uri)
-                KIND_VIDEO -> videoPreview(item.uri)
-                else -> null
-            }
-        } catch (e: Exception) {
-            null
-        } ?: return null
-        val out = WipeableOutput()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-        bitmap.recycle()
-        return out.toByteArray().also { out.wipe() }
-    }
-
-    private fun photoPreview(uri: Uri): Bitmap? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
-        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val fit = fit(info.size)
-            decoder.setTargetSize(fit.width, fit.height)
+    private fun preview(item: Picked): ByteArray? = when (item.kind) {
+        KIND_PHOTO -> Previews.ofPhoto {
+            ImageDecoder.createSource(resolver, item.uri)
         }
-    }
-
-    private fun videoPreview(uri: Uri): Bitmap? {
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(activity, uri)
-            val sync = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                retriever.getScaledFrameAtTime(-1, sync, PREVIEW_SIDE, PREVIEW_SIDE)
-            } else {
-                retriever.getFrameAtTime(-1, sync)
-            }
-        } finally {
-            retriever.release()
-        }
-    }
-
-    private fun fit(size: Size): Size {
-        val scale = minOf(1f, PREVIEW_SIDE.toFloat() / maxOf(size.width, size.height))
-        return Size(
-            maxOf(1, (size.width * scale).toInt()),
-            maxOf(1, (size.height * scale).toInt()),
-        )
+        KIND_VIDEO -> Previews.ofVideo { it.setDataSource(activity, item.uri) }
+        else -> null
     }
 
     // ---- delete originals ----
@@ -469,19 +426,11 @@ internal class MediaTransfer(
 
     private class TransferException(val code: String) : IOException()
 
-    /** Lets us zero the stream's internal buffer once copied out. */
-    private class WipeableOutput : ByteArrayOutputStream() {
-        fun wipe() = buf.fill(0)
-    }
-
     private companion object {
-        /** Must match `importStream` in android.rs. */
-        const val KIND_PHOTO = 0
-        const val KIND_VIDEO = 1
-        const val KIND_FILE = 2
+        const val KIND_PHOTO = VaultNative.KIND_PHOTO
+        const val KIND_VIDEO = VaultNative.KIND_VIDEO
+        const val KIND_FILE = VaultNative.KIND_FILE
 
-        const val ID_LENGTH = 32
-        const val PREVIEW_SIDE = 512
         const val PROGRESS_INTERVAL_MS = 100
         const val EXPORT_FOLDER = "Vaultnest"
 

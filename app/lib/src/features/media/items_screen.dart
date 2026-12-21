@@ -194,6 +194,17 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         },
       ),
       actions: [
+        if (!_files)
+          IconButton(
+            onPressed: () => context.push(
+              switch (widget.source) {
+                InAlbum(:final albumId) => '/camera?album=$albumId',
+                _ => '/camera',
+              },
+            ),
+            tooltip: 'Camera',
+            icon: const Icon(Icons.photo_camera_outlined),
+          ),
         if (items.isNotEmpty)
           TextButton(
             onPressed: _startSelecting,

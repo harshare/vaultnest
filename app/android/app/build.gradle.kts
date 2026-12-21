@@ -53,4 +53,11 @@ dependencies {
     // 1.4.0 needs compileSdk 36.1, which the vendored cargokit plugin can't
     // parse yet; 1.1.0 has the same BiometricPrompt API used here.
     implementation("androidx.biometric:biometric:1.1.0")
+
+    // The in-vault camera. "strictly" because VaultMuxer.kt uses a part of
+    // camera-video that isn't public API: check that class before raising it.
+    val camerax = "1.7.0"
+    for (part in listOf("core", "camera2", "lifecycle", "video")) {
+        implementation("androidx.camera:camera-$part") { version { strictly(camerax) } }
+    }
 }

@@ -8,7 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 
 /**
  * Hosts the Flutter UI, media import, export and playback ([MediaTransfer],
- * [VaultPlayer]), and the security channel used by `biometric_unlock.dart`
+ * [VaultPlayer]), the camera ([VaultCamera]), and the security channel used by `biometric_unlock.dart`
  * and `keep_awake.dart` in `lib/src/features/security/`.
  *
  * FlutterFragmentActivity (not FlutterActivity) because BiometricPrompt needs
@@ -18,6 +18,7 @@ class MainActivity : FlutterFragmentActivity() {
     private lateinit var biometrics: BiometricVault
     private lateinit var media: MediaTransfer
     private lateinit var player: VaultPlayer
+    private lateinit var camera: VaultCamera
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // R5: no screenshots, screen recording or app-switcher previews.
@@ -33,6 +34,7 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         media = MediaTransfer(this, flutterEngine.dartExecutor.binaryMessenger)
         player = VaultPlayer(flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
+        camera = VaultCamera(this, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
         biometrics = BiometricVault(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SECURITY_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -73,6 +75,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         media.close()
         player.close()
+        camera.dispose()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

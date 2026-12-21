@@ -59,6 +59,20 @@ class FakeVaultRepository implements VaultRepository {
     platformKeyEnrolled = false;
   }
 
+  bool keepsLocation = false;
+
+  @override
+  Future<bool> cameraKeepsLocation() async {
+    _requireUnlocked();
+    return keepsLocation;
+  }
+
+  @override
+  Future<void> setCameraKeepsLocation({required bool keep}) async {
+    _requireUnlocked();
+    keepsLocation = keep;
+  }
+
   /// What [recoveryPhraseConfirmed] reports; [createVault] clears it.
   bool phraseConfirmed = true;
 

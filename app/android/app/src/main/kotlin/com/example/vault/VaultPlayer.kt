@@ -1,7 +1,6 @@
 package com.example.vault
 
 import android.media.AudioAttributes
-import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.os.Build
@@ -11,7 +10,6 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
-import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
@@ -179,22 +177,5 @@ internal class VaultPlayer(
         } finally {
             retriever.release()
         }
-    }
-
-    /** A vault item as the byte source of a platform player. */
-    private class VaultSource(private val id: String, private val size: Long) : MediaDataSource() {
-        override fun getSize() = size
-
-        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-            if (size == 0) return 0
-            val n = VaultNative.readAt(id, position, buffer, offset, size)
-            return when {
-                n > 0 -> n
-                n == 0 -> -1 // end of file
-                else -> throw IOException()
-            }
-        }
-
-        override fun close() = Unit
     }
 }
