@@ -8,9 +8,22 @@ import 'package:vault/src/vault/vault_repository.dart';
 /// In-memory [VaultRepository] for widget and unit tests. The correct
 /// passphrase is [passphrase].
 class FakeVaultRepository implements VaultRepository {
-  FakeVaultRepository({this.passphrase = 'correct horse'});
+  FakeVaultRepository({
+    this.passphrase = 'correct horse',
+    this.hasVault = true,
+    this.thumbnail,
+  });
 
-  final String passphrase;
+  String passphrase;
+
+  /// Whether a vault exists; [createVault] sets it.
+  bool hasVault;
+
+  /// Returned as every item's thumbnail when set.
+  final Uint8List? thumbnail;
+
+  /// Names of imported items, in order.
+  final List<String> importedNames = [];
   final Map<String, (VaultItem, Uint8List)> _items = {};
   bool _unlocked = false;
   int lockCalls = 0;
@@ -23,10 +36,20 @@ class FakeVaultRepository implements VaultRepository {
   bool get isUnlocked => _unlocked;
 
   @override
-  Future<CreatedVault> createVault(Uint8List passphrase) async => CreatedVault(
-        vaultId: 'v1',
-        recoveryWords: List.filled(24, 'word').join(' '),
-      );
+  Future<int> vaultCount() async => hasVault ? 1 : 0;
+
+  @override
+  Future<CreatedVault> createVault(Uint8List passphrase) async {
+    if (passphrase.isEmpty) {
+      throw const VaultException(VaultError.emptyPassphrase);
+    }
+    this.passphrase = String.fromCharCodes(passphrase);
+    hasVault = true;
+    return CreatedVault(
+      vaultId: 'v1',
+      recoveryWords: [for (var i = 1; i <= 24; i++) 'word$i'].join(' '),
+    );
+  }
 
   @override
   Future<String> unlock(Uint8List bytes) async {
@@ -67,9 +90,10 @@ class FakeVaultRepository implements VaultRepository {
       name: options.name,
       createdAt: options.createdAt,
       size: data.length,
-      hasThumbnail: false,
+      hasThumbnail: thumbnail != null,
     );
     _items[item.id] = (item, Uint8List.fromList(data));
+    importedNames.add(options.name);
     return item;
   }
 
@@ -118,7 +142,7 @@ class FakeVaultRepository implements VaultRepository {
   @override
   Future<Uint8List?> readThumbnail(String id) async {
     _requireUnlocked();
-    return null;
+    return thumbnail;
   }
 
   @override

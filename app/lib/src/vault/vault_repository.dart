@@ -21,6 +21,10 @@ class VaultException implements Exception {
 /// All work runs in Rust on flutter_rust_bridge's thread pool; these calls
 /// only await results and never block the UI isolate.
 abstract interface class VaultRepository {
+  /// Number of vaults in this install (zero before the first is created).
+  /// Not secret: the vault directories are visible on disk.
+  Future<int> vaultCount();
+
   /// Creates a locked vault. Zeroes [passphrase] afterwards.
   Future<CreatedVault> createVault(Uint8List passphrase);
 
@@ -85,6 +89,9 @@ class BridgeVaultRepository implements VaultRepository {
 
   final VaultApi _api;
   final Directory _playbackDir;
+
+  @override
+  Future<int> vaultCount() => _guard(_api.vaultCount());
 
   @override
   Future<CreatedVault> createVault(Uint8List passphrase) async {

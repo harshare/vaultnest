@@ -28,7 +28,7 @@ Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_
 - `app/rust/src/api/` is the API that Dart sees. After changing it, run `flutter_rust_bridge_codegen generate` in `app/` and commit the regenerated `app/lib/src/rust/` and `app/rust/src/frb_generated.rs`. Never edit them by hand.
 - `app/rust_builder/` is the cargokit FFI plugin (package `rust_lib_vault`), taken from `flutter_rust_bridge_codegen integrate` and trimmed to Android and iOS. It compiles `vault_bridge` during `flutter build`/`flutter run`, and its library name is `vault_bridge`.
 - `vault_core` forbids `unsafe`. `vault_bridge` denies it, and only the generated `frb_generated` module is allowed to use it (FFI glue).
-- `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/bridge_test.dart` checks that the Dart → Rust call works on a device or emulator.
+- `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/vault_test.dart` checks the repository against the real Rust vault, and `app_flow_test.dart` drives the whole app with it, on a device or emulator. `app/test/bridge_host_test.dart` runs the app-flow checks on the host against `rust/target/release/libvault_bridge.*` (skipped if it isn't built; CI builds it).
 - Android application id is the placeholder `com.example.vault`; change it before any release.
 
 ## Dart side (`app/lib/src/vault/`)
@@ -67,6 +67,14 @@ UI ──> riverpod providers ──> VaultRepository ──> generated bindings
 
 - `VaultLifecycleGuard` locks the vault when the app is hidden or paused.
 - `VaultController.whileAway(action)` suspends that while the app deliberately leaves the foreground, such as for a system picker or the camera.
+
+### Screens and photo import (`app/lib/src/features/`)
+
+- **Routing:** the router sends every location to `/unlock` unless `vaultControllerProvider` is `VaultUnlocked`, so a lock (button, background or idle) drops every vault screen and the providers holding decrypted bytes. While a new vault's recovery phrase is pending it sends `/recovery`.
+- **Create or unlock** (`unlock/`): `vaultExistsProvider` (from `VaultRepository.vaultCount`) picks the create or unlock form. Create runs `createVault` then `unlock`, then shows the 24 words once.
+- **Recovery phrase exception.** The phrase is key material, but it must be shown once, and Flutter can only draw Dart strings, so it is the one secret that crosses into Dart. It is held in `pendingRecoveryPhraseProvider` only until the user confirms they wrote it down, and is dropped on lock. There is no copy button.
+- **Lock** also clears Flutter's decoded-image cache; the memory is freed, not overwritten.
+- **Photo import** (`photos/`, `vault/photo_picker.dart`): the Android system photo picker is called from `MainActivity` over the `vaultnest/photo_picker` method channel inside `whileAway`. The photo is read from its content URI straight into memory (at most 64 MiB) and passed to `importBytes`. No copy goes to a cache or temp file, which is why we don't use `image_picker` or `file_picker`: both copy the picked file into the app's cache directory. The Kotlin buffers are zero-filled after the hand-off. The channel delivers the bytes to Dart as a read-only view, so the picker copies them into a writable buffer that `importBytes` zeroes; the read-only original can only be freed, not wiped. iOS has no picker yet.
 
 ## Key hierarchy (implemented in `vault_core`)
 

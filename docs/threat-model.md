@@ -54,6 +54,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
   - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed.
   - The existence of a decoy or hidden vault (see 5).
 - **How:** encrypt before write; random ids on disk; no plaintext temp files or caches; zeroize keys; Argon2id with documented parameters.
+- **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new vault's recovery phrase until the user confirms it, are held in Dart memory, which cannot be zeroized. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
 
 ### 5. A coercer forcing an unlock
 

@@ -13,6 +13,13 @@ final vaultRepositoryProvider = Provider<VaultRepository>(
   (ref) => throw UnimplementedError('Override vaultRepositoryProvider'),
 );
 
+/// Whether this install has a vault yet: the app shows "create" when not.
+/// Invalidate after creating one.
+final FutureProvider<bool> vaultExistsProvider = FutureProvider<bool>(
+  (ref) async => await ref.watch(vaultRepositoryProvider).vaultCount() > 0,
+  retry: (retryCount, error) => null,
+);
+
 /// Current lock state and the actions that change it.
 final vaultControllerProvider = NotifierProvider<VaultController, VaultState>(
   VaultController.new,

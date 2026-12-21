@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/router.dart';
 import 'package:vault/src/vault/vault_lifecycle.dart';
+import 'package:vault/src/vault/vault_providers.dart';
+import 'package:vault/src/vault/vault_state.dart';
 
 class VaultApp extends ConsumerWidget {
   const VaultApp({super.key});
@@ -9,6 +11,14 @@ class VaultApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    // Decoded vault images live in Flutter's image cache; drop them on lock.
+    ref.listen(vaultControllerProvider, (previous, next) {
+      if (next is VaultLocked) {
+        PaintingBinding.instance.imageCache
+          ..clear()
+          ..clearLiveImages();
+      }
+    });
     return MaterialApp.router(
       title: 'Vault',
       theme: ThemeData(colorSchemeSeed: Colors.indigo),
