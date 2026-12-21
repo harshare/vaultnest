@@ -95,10 +95,11 @@ void appFlowChecks() {
 
     await tester.tap(find.text('Import'));
     await _settle(tester);
-    expect(find.text("1 of 3 items couldn't be imported."), findsOneWidget);
+    await _waitFor(tester, find.text("1 of 3 items couldn't be imported."));
     // The originals go only after the real vault has read both copies back.
     await tester.tap(find.text('Delete originals'));
     await _settle(tester);
+    await _waitFor(tester, find.text('Originals deleted'));
     expect(transfer.deletedOriginals, ['one.png', 'two.png']);
     expect(find.byType(Image), findsNWidgets(2), reason: 'thumbnail tiles');
 
@@ -112,14 +113,15 @@ void appFlowChecks() {
     await tester.enterText(find.byKey(const Key('album-name')), 'Summer');
     await tester.tap(find.text('Create'));
     await _settle(tester);
-    expect(find.text('1 photo moved'), findsOneWidget);
+    await _waitFor(tester, find.text('1 photo moved'));
     await tester.binding.handlePopRoute();
     await _settle(tester);
     await tester.tap(find.text('Albums & files'));
     await _settle(tester);
+    await _waitFor(tester, find.text('Summer'));
     await tester.tap(find.text('Summer'));
     await _settle(tester);
-    expect(find.byType(Image), findsOneWidget);
+    await _waitFor(tester, find.byType(Image));
 
     await tester.tap(find.byType(Image));
     await _settle(tester);
@@ -129,8 +131,8 @@ void appFlowChecks() {
     await _settle(tester);
     await tester.tap(find.text('Delete'));
     await _settle(tester);
-    expect(find.text('Photo deleted'), findsOneWidget);
-    expect(find.text('No photos or videos yet'), findsOneWidget);
+    await _waitFor(tester, find.text('Photo deleted'));
+    await _waitFor(tester, find.text('No photos or videos yet'));
     expect(await tester.runAsync(repository.list), hasLength(1));
 
     await tester.tap(find.byTooltip('Lock vault'));
@@ -197,4 +199,16 @@ Future<void> _settle(WidgetTester tester) async {
     if (quiet >= 3) return;
   }
   fail('UI did not settle');
+}
+
+/// Pumps until [finder] matches. For results of real Rust calls that show no
+/// spinner, where [_settle] can return before a slow disk is done.
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 200 && finder.evaluate().isEmpty; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(finder, findsOneWidget);
 }
