@@ -3,25 +3,42 @@ package com.example.vault
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import io.flutter.embedding.android.FlutterActivity
+import android.view.WindowManager
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
 /**
- * Hosts the Flutter UI and the photo picker channel used by
- * `lib/src/features/vault/photo_picker.dart`.
+ * Hosts the Flutter UI, the photo picker channel used by
+ * `lib/src/features/vault/photo_picker.dart`, and the security channel used
+ * by `lib/src/features/security/biometric_unlock.dart`.
+ *
+ * FlutterFragmentActivity (not FlutterActivity) because BiometricPrompt needs
+ * a FragmentActivity.
  *
  * The picked photo is read from its content URI straight into memory and
  * handed to Dart, which passes it to the Rust core for encryption. Nothing is
  * copied to a cache or temp file (common picker plugins do copy), and no
  * file name or content is logged or put in an error.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private var pendingPick: MethodChannel.Result? = null
+    private lateinit var biometrics: BiometricVault
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // R5: no screenshots, screen recording or app-switcher previews.
+        // Set before super.onCreate so the first frame is already protected.
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE,
+        )
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -29,6 +46,31 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pickPhoto" -> pickPhoto(result)
+                    else -> result.notImplemented()
+                }
+            }
+        biometrics = BiometricVault(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SECURITY_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isFlagSecure" -> result.success(
+                        window.attributes.flags and
+                            WindowManager.LayoutParams.FLAG_SECURE != 0,
+                    )
+                    "availability" -> result.success(biometrics.availability())
+                    "isEnabled" -> result.success(biometrics.isEnabled())
+                    "enable" -> biometrics.enable(
+                        call.argument<String>("title").orEmpty(),
+                        call.argument<String>("cancel").orEmpty(),
+                    ) { result.success(it) }
+                    "unlock" -> biometrics.unlock(
+                        call.argument<String>("title").orEmpty(),
+                        call.argument<String>("cancel").orEmpty(),
+                    ) { result.success(it) }
+                    "disable" -> {
+                        biometrics.disable()
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -128,6 +170,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val PICKER_CHANNEL = "vaultnest/photo_picker"
+        const val SECURITY_CHANNEL = "vaultnest/security"
         const val REQUEST_PICK_PHOTO = 0x5650
 
         /** Must match `PlatformPhotoPicker.maxBytes` in Dart. */

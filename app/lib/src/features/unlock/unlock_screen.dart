@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/security/biometric_widgets.dart';
+import 'package:vault/src/features/security/secret_text_field.dart';
 import 'package:vault/src/features/unlock/recovery_phrase.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -177,21 +179,23 @@ class _PassphraseFormState extends ConsumerState<_PassphraseForm> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),
-        _SecretField(
+        SecretTextField(
           key: const Key('passphrase'),
           controller: _passphrase,
           label: 'Passphrase',
           enabled: !busy,
-          onSubmitted: widget.create ? null : _submit,
+          textInputAction:
+              widget.create ? TextInputAction.next : TextInputAction.done,
+          onSubmitted: widget.create ? null : (_) => _submit(),
         ),
         if (widget.create) ...[
           const SizedBox(height: 12),
-          _SecretField(
+          SecretTextField(
             key: const Key('confirm'),
             controller: _confirm,
             label: 'Confirm passphrase',
             enabled: !busy,
-            onSubmitted: _submit,
+            onSubmitted: (_) => _submit(),
           ),
         ],
         if (_error case final error?) ...[
@@ -212,44 +216,13 @@ class _PassphraseFormState extends ConsumerState<_PassphraseForm> {
                 )
               : Text(widget.create ? 'Create vault' : 'Unlock'),
         ),
+        if (!widget.create) ...[
+          const SizedBox(height: 12),
+          // Prompts on open when biometric unlock is on; the passphrase
+          // above is always the fallback. Hidden otherwise.
+          const BiometricUnlockButton(),
+        ],
       ],
-    );
-  }
-}
-
-/// A passphrase field that keeps the keyboard from learning or suggesting
-/// what is typed.
-class _SecretField extends StatelessWidget {
-  const _SecretField({
-    required this.controller,
-    required this.label,
-    required this.enabled,
-    required this.onSubmitted,
-    super.key,
-  });
-
-  final TextEditingController controller;
-  final String label;
-  final bool enabled;
-  final VoidCallback? onSubmitted;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      enabled: enabled,
-      obscureText: true,
-      autocorrect: false,
-      enableSuggestions: false,
-      enableIMEPersonalizedLearning: false,
-      keyboardType: TextInputType.visiblePassword,
-      textInputAction:
-          onSubmitted == null ? TextInputAction.next : TextInputAction.done,
-      onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-      ),
     );
   }
 }

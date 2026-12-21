@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/security/biometric_widgets.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -25,6 +26,9 @@ class HomeScreen extends StatelessWidget {
             subtitle: Text('Coming soon'),
             enabled: false,
           ),
+          const Divider(),
+          // Hidden on devices without strong biometrics.
+          const BiometricSettingTile(),
         ],
       ),
     );

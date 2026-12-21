@@ -3,7 +3,10 @@
 //! types. `frb_generated.rs` is written by `flutter_rust_bridge_codegen
 //! generate`; do not edit it by hand.
 
+#[cfg(target_os = "android")]
+mod android;
 pub mod api;
+mod platform;
 // Generated FFI glue needs `unsafe`; nothing else in this crate may use it.
 #[allow(unsafe_code)]
 mod frb_generated;

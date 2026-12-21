@@ -19,7 +19,7 @@ Rules for the boundary:
 - Dart never sees key material. It holds opaque handles.
 - Plaintext crosses into Dart only for display, and only in memory.
 - `vault_bridge` converts types; any logic that touches secrets belongs in `vault_core`.
-- Platform key storage (Android Keystore, iOS Keychain/Secure Enclave) is called from the platform side and passes only wrapped keys or handles to Rust.
+- Platform key storage (Android Keystore, iOS Keychain/Secure Enclave) is called from the platform side. The unwrapped platform key goes from Kotlin straight to Rust over JNI (`app/rust/src/android.rs`), never through Dart. See "Biometric unlock" below.
 
 ## flutter_rust_bridge setup
 
@@ -27,7 +27,7 @@ Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_
 
 - `app/rust/src/api/` is the API that Dart sees. After changing it, run `flutter_rust_bridge_codegen generate` in `app/` and commit the regenerated `app/lib/src/rust/` and `app/rust/src/frb_generated.rs`. Never edit them by hand.
 - `app/rust_builder/` is the cargokit FFI plugin (package `rust_lib_vault`), taken from `flutter_rust_bridge_codegen integrate` and trimmed to Android and iOS. It compiles `vault_bridge` during `flutter build`/`flutter run`, and its library name is `vault_bridge`.
-- `vault_core` forbids `unsafe`. `vault_bridge` denies it, and only the generated `frb_generated` module is allowed to use it (FFI glue).
+- `vault_core` forbids `unsafe`. `vault_bridge` denies it. Two places may opt in: the generated `frb_generated` module (FFI glue), and the two JNI exports in `android.rs`, which need `#[unsafe(no_mangle)]` and contain no `unsafe` blocks.
 - `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/vault_test.dart` checks the repository against the real Rust vault, and `app_flow_test.dart` drives the whole app with it, on a device or emulator. `app/test/bridge_host_test.dart` runs the app-flow checks on the host against `rust/target/release/libvault_bridge.*` (skipped if it isn't built; CI builds it).
 - Android application id is the placeholder `com.example.vault`; change it before any release.
 
@@ -63,10 +63,40 @@ UI ──> riverpod providers ──> VaultRepository ──> generated bindings
   - The directory is wiped (overwrite, fsync, delete) on lock, whenever the app is hidden or paused (`VaultLifecycleGuard`), and at every launch in `main()`. The launch wipe covers a previous run that was killed before it could clean up.
   - **To remove the temp file:** a native data source (Android `DataSource`, iOS `AVAssetResourceLoaderDelegate`) or a token-protected loopback server that serves decrypted chunk ranges. The chunked file format already allows random access by chunk.
 
-### Auto-lock
+### Auto-lock and screen protection (R5)
 
-- `VaultLifecycleGuard` locks the vault when the app is hidden or paused.
-- `VaultController.whileAway(action)` suspends that while the app deliberately leaves the foreground, such as for a system picker or the camera.
+- `VaultLifecycleGuard` locks the vault when the app is hidden or paused. `inactive` alone does not lock, because the notification shade and the biometric prompt cause it.
+- It also locks after **60 s without touches or key presses** (`IdleLock`, `app/lib/src/features/security/idle_lock.dart`).
+- `VaultController.whileAway(action)` suspends the background lock while the app deliberately leaves the foreground, such as for a system picker or the camera. The idle timer keeps counting, but if it fires while away it starts over instead of locking.
+- Lock calls `VaultStore::lock`, which zeroizes keys and metadata.
+- `MainActivity` sets `FLAG_SECURE` before the first frame: no screenshots, screen recording or app-switcher previews. On iOS, `IdleLock` paints an opaque cover whenever the app is not in the foreground.
+- `SecretTextField` is used for every secret. It is obscured, has no suggestions, autocorrect, IME personalised learning or autofill, and allows no selection or context menu, so nothing reaches the clipboard.
+- **Known gap:** a video playing with no touches locks after 60 s. The player should suspend the idle timer while playing.
+
+### Biometric unlock (Android, R4)
+
+```
+BiometricPrompt (BIOMETRIC_STRONG) ─unlocks─> Keystore AES-256-GCM key "vaultnest.platform.v1"
+                                                 │ (StrongBox if present, per-use auth, invalidated on new enrolment,
+                                                 │  unlocked device required)
+noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 random bytes) ──JNI──> vault_bridge ──> VaultStore
+```
+
+- **Opt-in, never the only factor:** enabling needs a vault already unlocked with its passphrase. The passphrase always works. Turning it on shows a warning about shared enrolments and decoys first.
+- **How Rust finds the store:** `VaultApi::open` registers a weak reference to its store in `app/rust/src/platform.rs`. The JNI calls use it. Once Dart drops the handle, biometric unlock finds no store. `VaultApi` has no method that takes a platform key.
+- **Enable:**
+  1. Kotlin (`BiometricVault.kt`) creates the Keystore key and shows the prompt with a `CryptoObject`.
+  2. It draws 32 bytes from `SecureRandom` and encrypts them.
+  3. It passes the plaintext to Rust (`enrollPlatformKey`, which sets the open vault's platform slot).
+  4. It stores `version ‖ iv length ‖ iv ‖ ciphertext+tag` atomically and zero-fills its copy.
+- **Unlock:** Kotlin decrypts after the prompt, calls Rust over JNI and zero-fills its copy. Rust copies the key into a `Zeroizing` buffer and a `PlatformKey`. Dart then calls `refreshAfterBiometricUnlock()`, which reads `currentVaultId`.
+- **New biometric enrolled:** the Keystore throws `KeyPermanentlyInvalidatedException`. The app deletes the key and the wrapped blob, turns biometrics off and asks for the passphrase.
+- **Disable:** removes the open vault's platform slot (`removePlatformKey`) and deletes the Keystore key and blob.
+- **Not backed up:** the wrapped key sits in `noBackupFilesDir`, since the Keystore key can't leave the device.
+- **One per install:** enabling from another vault replaces the stored key. The first vault's slot stays in its header, but its key is gone, so the slot can't be used.
+- **Android 11+ only:** per-use `AUTH_BIOMETRIC_STRONG` keys need API 30. Older devices use the passphrase.
+- **Dart sees only status strings** over the `vaultnest/security` channel. `hasPlatformKey` reports only the open vault, so a decoy reveals nothing about another vault's settings.
+- `androidx.biometric` is pinned to 1.1.0. 1.4.0 needs `compileSdk` 36.1, which the vendored cargokit Gradle plugin can't parse yet.
 
 ### Screens and photo import (`app/lib/src/features/`)
 
@@ -252,4 +282,5 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-20 | Added `aead` module: XChaCha20-Poly1305 seal/open, sealed format v1, `SecretKey` with zeroize-on-drop | `core/src/aead.rs` tests: round trip, empty input, layout, nonce uniqueness, wrong key, wrong AAD, tampered ciphertext and nonce, unknown version, truncation, Debug redaction |
 | 2026-12-20 | Key hierarchy: `MasterKey`, passphrase slot (Argon2id 64 MiB/3/1, per-vault salt), 24-word recovery slot, platform-key slot, key check, vault header v1; per-file keys and chunked STREAM file format v1 (64 KiB chunks); new error variants | `core/src/{keys,kdf,recovery,vault}.rs` and `core/src/file/tests.rs`: round trips (passphrase incl. real mobile params, recovery, platform), wrong passphrase/phrase/platform key/master key/file id, tampered header and chunks, truncation at every chunk boundary and mid-chunk, reordered and duplicated chunks, chunks moved between files, slot swapping, header parsing; proptest: round trip, any bit flip, any truncation, swapping any two chunks, vault unlock |
 | 2026-12-20 | Vault storage: multiple vaults per install (decoy), unlock tries every vault with no early exit, sealed per-item/album records (AAD binds vault id and record id), blobs bound to vault id and blob id, in-memory search index, encrypted thumbnails, atomic writes, best-effort secure delete, orphan cleanup | `core/src/store/tests.rs` (plus `search`, `thumbnail`, `fsutil` unit tests): every API while locked and unlocked, lock/unlock cycles, search after re-unlock, no plaintext/names/dates on disk, swapped records skipped, blobs not movable between vaults, decoy isolation |
+| 2026-12-21 | Platform key handling: an Android Keystore AES-256-GCM key (StrongBox when available, per-use strong biometric, invalidated on new enrolment) wraps a random 32-byte platform key. The key goes Kotlin → Rust over JNI, never through Dart; `VaultApi::unlock_with_platform_key`/`enroll_platform_key` removed. Added `VaultStore::has_platform_key` | `core/src/store/tests.rs`: has/enrol/remove platform key, locked errors. `app/rust/src/platform.rs`: enrol while locked fails, enrol, wrong platform key, unlock with platform key reaches Dart's store, remove, no store after the handle is dropped. Kotlin: needs an on-device check |
 | 2026-12-20 | Bridge: `VaultApi` exposes `VaultStore` to Dart. `export_for_playback` writes **plaintext video** to an app-private cache dir (0600, random name), wiped by `wipe_dir` on lock, background and launch (documented R1 exception). `read_stream` reports failures in-stream with an explicit end event | `core/src/store/tests.rs`: export and wipe. `app/integration_test/vault_test.dart` on device: create, import, lock, unlock, read back; streaming; truncation fails instead of returning partial data; playback file wiped on lock; decoy isolation |

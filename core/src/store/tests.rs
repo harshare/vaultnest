@@ -90,7 +90,9 @@ fn create_and_unlock_with_passphrase_recovery_and_platform_key() {
     assert_eq!(f.store.current_vault(), Some(f.vault));
 
     let pk = PlatformKey::from_bytes([9; 32]);
+    assert!(!f.store.has_platform_key().expect("has"));
     f.store.enroll_platform_key(&pk).expect("enrol");
+    assert!(f.store.has_platform_key().expect("has"));
 
     f.store.lock();
     assert!(!f.store.is_unlocked());
@@ -110,6 +112,7 @@ fn create_and_unlock_with_passphrase_recovery_and_platform_key() {
     );
 
     f.store.remove_platform_key().expect("remove");
+    assert!(!f.store.has_platform_key().expect("has"));
     f.store.lock();
     assert_eq!(
         f.store.unlock_with_platform_key(&pk).unwrap_err(),
@@ -186,6 +189,7 @@ fn every_api_needs_an_unlocked_vault() {
     let pk = PlatformKey::from_bytes([1; 32]);
     assert_eq!(s.enroll_platform_key(&pk).unwrap_err(), CoreError::Locked);
     assert_eq!(s.remove_platform_key().unwrap_err(), CoreError::Locked);
+    assert_eq!(s.has_platform_key().unwrap_err(), CoreError::Locked);
     s.lock(); // locking twice is fine
 }
 

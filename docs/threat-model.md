@@ -36,6 +36,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
   - Stalkerware they install, or an observed or guessed vault secret.
   - Biometric unlock with their own enrolled fingerprint or face.
 - **How:** the vault secret is never the device PIN and the app refuses to reuse it where it can tell. Biometric unlock is opt-in, warns about shared enrolments, and its key is invalidated when a new biometric is enrolled. Failed attempts are shown to the user on the next unlock.
+- **Limit:** biometric unlock opens whichever vault it was enabled from. Someone who can force your finger opens that vault, not a decoy. The enable screen says so.
 
 ### 3. A thief with a locked phone
 

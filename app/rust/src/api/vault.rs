@@ -8,13 +8,13 @@
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 use flutter_rust_bridge::frb;
 use vault_core::store::{
     self, AlbumId, DocumentFields, ImportRequest, ItemId, ItemMeta, ItemType, ListFilter,
 };
-use vault_core::{CoreError, KdfParams, PlatformKey, RecoveryPhrase, VaultStore};
+use vault_core::{CoreError, KdfParams, RecoveryPhrase, VaultStore};
 use zeroize::Zeroize;
 
 use crate::frb_generated::StreamSink;
@@ -182,15 +182,19 @@ pub fn wipe_plaintext_dir(dir: String) -> Result<u32, VaultError> {
 /// Handle to all vaults under one directory. Opaque to Dart.
 #[frb(opaque)]
 pub struct VaultApi {
-    store: RwLock<VaultStore>,
+    store: Arc<RwLock<VaultStore>>,
 }
 
 impl VaultApi {
     /// Opens the store under `root` (the app's private support directory).
+    ///
+    /// The store is also registered for biometric unlock, which reaches it
+    /// from Kotlin over JNI (`crate::platform`), so the platform key never
+    /// passes through Dart.
     pub fn open(root: String) -> Result<VaultApi, VaultError> {
-        Ok(VaultApi {
-            store: RwLock::new(VaultStore::open(PathBuf::from(root))?),
-        })
+        let store = Arc::new(RwLock::new(VaultStore::open(PathBuf::from(root))?));
+        crate::platform::register(&store);
+        Ok(VaultApi { store })
     }
 
     /// Creates a locked vault. `passphrase` is zeroized here; the caller
@@ -223,18 +227,25 @@ impl VaultApi {
         Ok(self.write()?.unlock_with_recovery_phrase(&phrase)?.to_hex())
     }
 
-    /// Unlocks with a 32-byte platform key released by biometrics.
-    pub fn unlock_with_platform_key(&self, mut key: Vec<u8>) -> Result<String, VaultError> {
-        let platform_key = PlatformKey::from_slice(&key);
-        key.zeroize();
-        Ok(self.write()?.unlock_with_platform_key(&platform_key?)?.to_hex())
+    // There is deliberately no unlock_with_platform_key or
+    // enroll_platform_key here: the key goes Kotlin -> Rust over JNI
+    // (`crate::android`), never through Dart.
+
+    /// Whether the open vault has biometric unlock enrolled. Only the open
+    /// vault is reported, so a decoy reveals nothing about other vaults.
+    pub fn has_platform_key(&self) -> Result<bool, VaultError> {
+        Ok(self.read()?.has_platform_key()?)
     }
 
-    /// Enrols a 32-byte platform key for the unlocked vault.
-    pub fn enroll_platform_key(&self, mut key: Vec<u8>) -> Result<(), VaultError> {
-        let platform_key = PlatformKey::from_slice(&key);
-        key.zeroize();
-        Ok(self.write()?.enroll_platform_key(&platform_key?)?)
+    /// The open vault's id, if any. Used after a biometric unlock, which
+    /// happens outside Dart.
+    #[frb(sync)]
+    pub fn current_vault_id(&self) -> Option<String> {
+        self.store
+            .read()
+            .ok()
+            .and_then(|s| s.current_vault())
+            .map(|id| id.to_hex())
     }
 
     /// Removes the platform key slot.
@@ -255,7 +266,11 @@ impl VaultApi {
     }
 
     /// Imports a file the app can read by path (e.g. from a picker).
-    pub fn import_file(&self, path: String, options: ImportOptions) -> Result<VaultItem, VaultError> {
+    pub fn import_file(
+        &self,
+        path: String,
+        options: ImportOptions,
+    ) -> Result<VaultItem, VaultError> {
         let request = to_request(options)?;
         let input = std::io::BufReader::new(File::open(path)?);
         let mut store = self.write()?;
@@ -264,7 +279,11 @@ impl VaultApi {
     }
 
     /// Imports bytes already in memory (e.g. a camera capture or scan).
-    pub fn import_bytes(&self, mut data: Vec<u8>, options: ImportOptions) -> Result<VaultItem, VaultError> {
+    pub fn import_bytes(
+        &self,
+        mut data: Vec<u8>,
+        options: ImportOptions,
+    ) -> Result<VaultItem, VaultError> {
         let request = to_request(options);
         let result = request.and_then(|request| {
             let mut store = self.write()?;
@@ -281,7 +300,11 @@ impl VaultApi {
     }
 
     /// Items, newest first, optionally filtered.
-    pub fn list(&self, album_id: Option<String>, kind: Option<ItemKind>) -> Result<Vec<VaultItem>, VaultError> {
+    pub fn list(
+        &self,
+        album_id: Option<String>,
+        kind: Option<ItemKind>,
+    ) -> Result<Vec<VaultItem>, VaultError> {
         let filter = ListFilter {
             album: album_id.as_deref().map(parse_album).transpose()?,
             item_type: kind.map(Into::into),
@@ -328,7 +351,9 @@ impl VaultApi {
     /// that needs a path (video). Returns the path. The app must wipe `dir`
     /// with [`wipe_plaintext_dir`] on lock, on background and at launch.
     pub fn export_for_playback(&self, id: String, dir: String) -> Result<String, VaultError> {
-        let path = self.read()?.export_for_playback(parse_item(&id)?, Path::new(&dir))?;
+        let path = self
+            .read()?
+            .export_for_playback(parse_item(&id)?, Path::new(&dir))?;
         Ok(path.to_string_lossy().into_owned())
     }
 

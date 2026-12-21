@@ -35,6 +35,27 @@ class FakeVaultRepository implements VaultRepository {
   @override
   bool get isUnlocked => _unlocked;
 
+  /// Whether the open vault has a platform slot (biometric unlock).
+  bool platformKeyEnrolled = false;
+
+  /// Simulates Kotlin + Rust unlocking the vault with the platform key.
+  void unlockNatively() => _unlocked = true;
+
+  @override
+  String? get currentVaultId => _unlocked ? 'v1' : null;
+
+  @override
+  Future<bool> hasPlatformKey() async {
+    _requireUnlocked();
+    return platformKeyEnrolled;
+  }
+
+  @override
+  Future<void> removePlatformKey() async {
+    _requireUnlocked();
+    platformKeyEnrolled = false;
+  }
+
   @override
   Future<int> vaultCount() async => hasVault ? 1 : 0;
 
