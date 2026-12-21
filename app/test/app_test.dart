@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
-import 'package:vault/src/features/unlock/recovery_phrase.dart';
+import 'package:vault/src/features/onboarding/setup.dart';
+import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/features/vault/photo_picker.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
+import 'fake_biometrics.dart';
 import 'fake_photo_picker.dart';
 import 'fake_vault_repository.dart';
 
@@ -22,6 +24,10 @@ void main() {
       overrides: [
         vaultRepositoryProvider.overrideWithValue(repo),
         photoPickerProvider.overrideWithValue(picker),
+        biometricUnlockProvider.overrideWithValue(
+          FakeBiometrics(availabilityValue: BiometricAvailability.unavailable),
+        ),
+        confirmPositionsProvider.overrideWithValue((_) => [1, 8, 23]),
       ],
     );
     addTearDown(container.dispose);
@@ -35,6 +41,16 @@ void main() {
 
   Future<void> enter(WidgetTester tester, String key, String text) =>
       tester.enterText(find.byKey(Key(key)), text);
+
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.scrollUntilVisible(
+      finder,
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
 
   Future<void> unlock(WidgetTester tester) async {
     await enter(tester, 'passphrase', 'correct horse');
@@ -54,25 +70,25 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester);
+      for (final next in ['Next', 'Next', 'Get started']) {
+        await tester.tap(find.text(next));
+        await tester.pumpAndSettle();
+      }
       expect(find.text('Create your vault'), findsOneWidget);
+      await enter(tester, 'passphrase', '839201');
+      await enter(tester, 'confirm', '839201');
+      await tapVisible(tester, find.text('Create vault'));
+      expect(repo.passphrase, '839201');
 
-      await enter(tester, 'passphrase', 'a long passphrase');
-      await enter(tester, 'confirm', 'a long passphrase');
-      await tester.tap(find.text('Create vault'));
-      await tester.pumpAndSettle();
-      expect(repo.passphrase, 'a long passphrase');
-
-      // Recovery phrase, shown once; Continue needs the checkbox.
-      expect(find.text('Recovery phrase'), findsOneWidget);
       expect(find.text('1. word1'), findsOneWidget);
       expect(find.text('24. word24'), findsOneWidget);
-      await tester.tap(find.byType(Checkbox));
-      await tester.pump();
-      final continueButton = find.widgetWithText(FilledButton, 'Continue');
-      await tester.scrollUntilVisible(continueButton, 100);
-      await tester.tap(continueButton);
-      await tester.pumpAndSettle();
-      expect(container.read(pendingRecoveryPhraseProvider), isNull);
+      await tapVisible(tester, find.text("I've written them down"));
+      await enter(tester, 'word0', 'word2');
+      await enter(tester, 'word1', 'word9');
+      await enter(tester, 'word2', 'word24');
+      await tapVisible(tester, find.text('Continue'));
+      await tapVisible(tester, find.text('Open my vault'));
+      expect(container.read(setupProvider), isNull);
 
       // Home, then the empty grid.
       await tester.tap(find.text('Photos & videos'));
@@ -100,23 +116,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('photo')), findsOneWidget);
     });
-
-    testWidgets('rejects short and mismatched passphrases', (tester) async {
-      await pumpApp(tester);
-
-      await enter(tester, 'passphrase', 'short');
-      await enter(tester, 'confirm', 'short');
-      await tester.tap(find.text('Create vault'));
-      await tester.pump();
-      expect(find.text('Use at least 8 characters.'), findsOneWidget);
-
-      await enter(tester, 'passphrase', 'a long passphrase');
-      await enter(tester, 'confirm', 'a different one');
-      await tester.tap(find.text('Create vault'));
-      await tester.pump();
-      expect(find.text("The passphrases don't match."), findsOneWidget);
-      expect(repo.hasVault, isFalse);
-    });
   });
 
   group('existing vault', () {
@@ -131,7 +130,7 @@ void main() {
       await enter(tester, 'passphrase', 'wrong horse');
       await tester.tap(find.text('Unlock'));
       await tester.pumpAndSettle();
-      expect(find.text('Wrong passphrase.'), findsOneWidget);
+      expect(find.text('Wrong PIN or passphrase.'), findsOneWidget);
       expect(container.read(vaultControllerProvider), isA<VaultLocked>());
 
       await unlock(tester);

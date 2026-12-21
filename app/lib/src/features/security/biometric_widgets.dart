@@ -9,8 +9,16 @@ import 'package:vault/src/vault/vault_providers.dart';
 const kBiometricWarning =
     'Anyone whose fingerprint or face is enrolled on this phone will be able '
     'to open this vault. Someone who forces your finger opens this vault, '
-    'not a decoy. Your passphrase keeps working, and adding a new '
+    'not a decoy. Your PIN or passphrase keeps working, and adding a new '
     'fingerprint or face turns biometric unlock off.';
+
+/// Text for a failed attempt to turn biometrics on; `null` when there is
+/// nothing to say.
+String? biometricEnableError(BiometricResult result) => switch (result) {
+      BiometricResult.ok || BiometricResult.cancelled => null,
+      BiometricResult.lockout => 'Too many attempts. Try again later.',
+      _ => 'Biometric unlock could not be turned on.',
+    };
 
 /// Settings switch for opt-in biometric unlock of the open vault (R4).
 class BiometricSettingTile extends ConsumerStatefulWidget {
@@ -81,12 +89,7 @@ class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
           title: 'Turn on biometric unlock',
           cancel: 'Cancel',
         );
-        _message = switch (result) {
-          BiometricResult.ok => null,
-          BiometricResult.cancelled => null,
-          BiometricResult.lockout => 'Too many attempts. Try again later.',
-          _ => 'Biometric unlock could not be turned on.',
-        };
+        _message = biometricEnableError(result);
       }
     } else {
       try {
@@ -116,7 +119,7 @@ class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
         _message ??
             (noneEnrolled
                 ? 'Add a fingerprint or face in system settings first.'
-                : 'Your passphrase always works too.'),
+                : 'Your PIN or passphrase always works too.'),
       ),
       value: _enabled,
       onChanged: _busy || noneEnrolled ? null : _toggle,
@@ -171,7 +174,7 @@ class _BiometricUnlockButtonState extends ConsumerState<BiometricUnlockButton> {
     });
     final result = await ref
         .read(biometricUnlockProvider)
-        .unlock(title: 'Unlock vault', cancel: 'Use passphrase');
+        .unlock(title: 'Unlock vault', cancel: 'Use PIN or passphrase');
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -182,19 +185,21 @@ class _BiometricUnlockButtonState extends ConsumerState<BiometricUnlockButton> {
         case BiometricResult.invalidated:
           _enabled = false;
           _message = 'A new fingerprint or face was added to this phone, so '
-              'biometric unlock was turned off. Use your passphrase.';
+              'biometric unlock was turned off. Use your PIN or passphrase.';
         case BiometricResult.notEnabled:
           _enabled = false;
         case BiometricResult.lockout:
-          _message = 'Too many attempts. Use your passphrase.';
+          _message = 'Too many attempts. Use your PIN or passphrase.';
         case BiometricResult.locked:
         case BiometricResult.unavailable:
         case BiometricResult.failed:
-          _message = 'Biometric unlock failed. Use your passphrase.';
+          _message = 'Biometric unlock failed. Use your PIN or passphrase.';
       }
     });
     if (result == BiometricResult.ok) {
-      ref.read(vaultControllerProvider.notifier).refreshAfterBiometricUnlock();
+      await ref
+          .read(vaultControllerProvider.notifier)
+          .refreshAfterBiometricUnlock();
       widget.onUnlocked?.call();
     }
   }

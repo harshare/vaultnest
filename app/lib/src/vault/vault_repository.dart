@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:vault/src/rust/api/vault.dart';
+import 'package:vault/src/rust/api/vault.dart' as rust;
 
 /// A failed vault operation. [code] is deliberately coarse: it never says
 /// which secret was wrong or why decryption failed.
@@ -34,6 +35,32 @@ abstract interface class VaultRepository {
 
   /// Unlocks with the 24-word recovery phrase.
   Future<String> unlockWithRecoveryPhrase(String words);
+
+  /// How long until [unlock] accepts another attempt; zero if it does now.
+  Future<Duration> unlockDelay();
+
+  /// Wrong attempts between the previous unlock and the current one.
+  Future<int> failedAttemptsBeforeUnlock();
+
+  /// Rates a new PIN. Zeroes [pin] afterwards.
+  SecretStrength checkPin(Uint8List pin);
+
+  /// Rates a new passphrase. Zeroes [passphrase] afterwards.
+  SecretStrength checkPassphrase(Uint8List passphrase);
+
+  /// Replaces the open vault's passphrase or PIN. Zeroes [passphrase]
+  /// afterwards.
+  Future<void> changePassphrase(Uint8List passphrase);
+
+  /// Replaces the open vault's recovery phrase and returns the new 24 words
+  /// (show once). The old phrase stops working.
+  Future<String> renewRecoveryPhrase();
+
+  /// Whether the user confirmed writing down the current recovery phrase.
+  Future<bool> recoveryPhraseConfirmed();
+
+  /// Records that they did.
+  Future<void> confirmRecoveryPhrase();
 
   /// Locks (zeroizing keys, metadata and the index in Rust) and wipes any
   /// plaintext playback files.
@@ -125,6 +152,51 @@ class BridgeVaultRepository implements VaultRepository {
   @override
   Future<String> unlockWithRecoveryPhrase(String words) =>
       _guard(_api.unlockWithRecoveryPhrase(words: words));
+
+  @override
+  Future<Duration> unlockDelay() async =>
+      Duration(seconds: await _guard(_api.unlockDelaySeconds()));
+
+  @override
+  Future<int> failedAttemptsBeforeUnlock() =>
+      _guard(_api.failedAttemptsBeforeUnlock());
+
+  @override
+  SecretStrength checkPin(Uint8List pin) {
+    try {
+      return rust.checkPin(pin: pin);
+    } finally {
+      _zero(pin);
+    }
+  }
+
+  @override
+  SecretStrength checkPassphrase(Uint8List passphrase) {
+    try {
+      return rust.checkPassphrase(passphrase: passphrase);
+    } finally {
+      _zero(passphrase);
+    }
+  }
+
+  @override
+  Future<void> changePassphrase(Uint8List passphrase) async {
+    try {
+      await _guard(_api.changePassphrase(passphrase: passphrase));
+    } finally {
+      _zero(passphrase);
+    }
+  }
+
+  @override
+  Future<String> renewRecoveryPhrase() => _guard(_api.renewRecoveryPhrase());
+
+  @override
+  Future<bool> recoveryPhraseConfirmed() =>
+      _guard(_api.recoveryPhraseConfirmed());
+
+  @override
+  Future<void> confirmRecoveryPhrase() => _guard(_api.confirmRecoveryPhrase());
 
   @override
   Future<void> lock() async {

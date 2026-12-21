@@ -6,12 +6,20 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `parse_album`, `parse_item`, `read`, `to_item`, `to_request`, `write`
+// These functions are ignored because they are not marked as `pub`: `parse_album`, `parse_item`, `rate`, `read`, `to_item`, `to_request`, `write`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SinkWriter`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `write`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `write`
 
 /// Version of `vault_core`, for the diagnostics screen.
 String coreVersion() => RustLib.instance.api.crateApiVaultCoreVersion();
+
+/// Rates a new PIN. Fast enough to run on every keystroke.
+SecretStrength checkPin({required List<int> pin}) =>
+    RustLib.instance.api.crateApiVaultCheckPin(pin: pin);
+
+/// Rates a new passphrase. Fast enough to run on every keystroke.
+SecretStrength checkPassphrase({required List<int> passphrase}) =>
+    RustLib.instance.api.crateApiVaultCheckPassphrase(passphrase: passphrase);
 
 /// Masks a document number to its last 4 characters.
 String maskNumber({required String number}) =>
@@ -24,6 +32,12 @@ Future<int> wipePlaintextDir({required String dir}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>>
 abstract class VaultApi implements RustOpaqueInterface {
+  /// Replaces the open vault's passphrase.
+  Future<void> changePassphrase({required List<int> passphrase});
+
+  /// Records that the user wrote down the current recovery phrase.
+  Future<void> confirmRecoveryPhrase();
+
   /// Creates an album and returns its id.
   Future<String> createAlbum({required String name});
 
@@ -45,6 +59,10 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// that needs a path (video). Returns the path. The app must wipe `dir`
   /// with [`wipe_plaintext_dir`] on lock, on background and at launch.
   Future<String> exportForPlayback({required String id, required String dir});
+
+  /// Wrong passphrases entered since the previous unlock, to show to the
+  /// user. 0 while locked.
+  Future<int> failedAttemptsBeforeUnlock();
 
   /// One item.
   Future<VaultItem> get_({required String id});
@@ -97,11 +115,19 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// The decrypted thumbnail (JPEG), if any.
   Future<Uint8List?> readThumbnail({required String id});
 
+  /// Whether the user confirmed writing down the open vault's current
+  /// recovery phrase.
+  Future<bool> recoveryPhraseConfirmed();
+
   /// Removes the platform key slot.
   Future<void> removePlatformKey();
 
   /// Renames an album.
   Future<void> renameAlbum({required String id, required String name});
+
+  /// Replaces the open vault's recovery phrase and returns the new 24
+  /// words. Show once, never store. The old phrase stops working.
+  Future<String> renewRecoveryPhrase();
 
   /// Prefix search over names, OCR text and document types.
   Future<List<VaultItem>> search({required String query});
@@ -111,6 +137,10 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Unlocks whichever vault the passphrase opens. Returns its id.
   Future<String> unlock({required List<int> passphrase});
+
+  /// Seconds until [`VaultApi::unlock`] accepts another passphrase; 0 if
+  /// it does now.
+  Future<int> unlockDelaySeconds();
 
   /// Unlocks with the 24-word recovery phrase.
   Future<String> unlockWithRecoveryPhrase({required String words});
@@ -260,6 +290,25 @@ class ReadChunk {
           end == other.end;
 }
 
+/// How well a new PIN or passphrase resists guessing.
+enum SecretStrength {
+  /// Shorter than the minimum, or (for a PIN) not only digits. Rejected.
+  tooShort,
+
+  /// Common or easy to guess. Rejected.
+  weak,
+
+  /// Accepted. The best a short PIN can get.
+  fair,
+
+  /// Accepted.
+  good,
+
+  /// Accepted. Only a passphrase can reach this.
+  strong,
+  ;
+}
+
 /// An album.
 class VaultAlbum {
   final String id;
@@ -303,6 +352,9 @@ enum VaultError {
 
   /// Another vault already uses this passphrase.
   passphraseInUse,
+
+  /// Too many wrong passphrases; see [`VaultApi::unlock_delay_seconds`].
+  tooManyAttempts,
 
   /// No such item or album.
   notFound,

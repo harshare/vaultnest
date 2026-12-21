@@ -2,10 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/home/home_screen.dart';
+import 'package:vault/src/features/onboarding/setup.dart';
+import 'package:vault/src/features/onboarding/setup_screen.dart';
 import 'package:vault/src/features/photos/photo_grid_screen.dart';
 import 'package:vault/src/features/photos/photo_viewer_screen.dart';
-import 'package:vault/src/features/unlock/recovery_phrase.dart';
-import 'package:vault/src/features/unlock/recovery_phrase_screen.dart';
+import 'package:vault/src/features/unlock/recovery_unlock_screen.dart';
 import 'package:vault/src/features/unlock/unlock_screen.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
@@ -17,33 +18,39 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   void bump() => refresh.value++;
   ref
-    ..listen(vaultControllerProvider, (previous, next) => bump())
-    ..listen(pendingRecoveryPhraseProvider, (previous, next) => bump());
+    // Setup first, so its state is up to date when the vault's changes.
+    ..listen(setupProvider, (previous, next) => bump())
+    ..listen(vaultControllerProvider, (previous, next) => bump());
 
   final router = GoRouter(
     initialLocation: '/unlock',
     refreshListenable: refresh,
     redirect: (context, state) {
       final unlocked = ref.read(vaultControllerProvider) is VaultUnlocked;
-      final hasPhrase = ref.read(pendingRecoveryPhraseProvider) != null;
-      final target = switch ((unlocked, hasPhrase)) {
-        (false, _) => '/unlock',
-        (true, true) => '/recovery',
-        (true, false) => state.matchedLocation == '/unlock' ||
-                state.matchedLocation == '/recovery'
-            ? '/'
-            : null,
+      final settingUp = ref.read(setupProvider) != null;
+      final location = state.matchedLocation;
+      final onUnlock = location == '/unlock' || location == '/unlock/recover';
+      final target = switch ((unlocked, settingUp)) {
+        (false, _) => onUnlock ? null : '/unlock',
+        (true, true) => '/setup',
+        (true, false) => onUnlock || location == '/setup' ? '/' : null,
       };
-      return target == state.matchedLocation ? null : target;
+      return target == location ? null : target;
     },
     routes: [
       GoRoute(
         path: '/unlock',
         builder: (context, state) => const UnlockScreen(),
+        routes: [
+          GoRoute(
+            path: 'recover',
+            builder: (context, state) => const RecoveryUnlockScreen(),
+          ),
+        ],
       ),
       GoRoute(
-        path: '/recovery',
-        builder: (context, state) => const RecoveryPhraseScreen(),
+        path: '/setup',
+        builder: (context, state) => const SetupScreen(),
       ),
       GoRoute(
         path: '/',

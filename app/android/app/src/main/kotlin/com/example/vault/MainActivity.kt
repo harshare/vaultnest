@@ -16,7 +16,8 @@ import java.io.IOException
 /**
  * Hosts the Flutter UI, the photo picker channel used by
  * `lib/src/features/vault/photo_picker.dart`, and the security channel used
- * by `lib/src/features/security/biometric_unlock.dart`.
+ * by `biometric_unlock.dart` and `keep_awake.dart` in
+ * `lib/src/features/security/`.
  *
  * FlutterFragmentActivity (not FlutterActivity) because BiometricPrompt needs
  * a FragmentActivity.
@@ -57,6 +58,16 @@ class MainActivity : FlutterFragmentActivity() {
                         window.attributes.flags and
                             WindowManager.LayoutParams.FLAG_SECURE != 0,
                     )
+                    // While the user copies the recovery phrase: the screen
+                    // turning off would lock the vault.
+                    "keepScreenOn" -> {
+                        if (call.arguments == true) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(null)
+                    }
                     "availability" -> result.success(biometrics.availability())
                     "isEnabled" -> result.success(biometrics.isEnabled())
                     "enable" -> biometrics.enable(

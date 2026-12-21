@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/security/secret_text_field.dart';
 import 'package:vault/src/features/vault/photo_picker.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
@@ -20,7 +21,8 @@ final Uint8List testPng = Uint8List.fromList(const [
   0x82,
 ]);
 
-const _passphrase = 'integration test passphrase';
+const _pin = '839201';
+const _newPin = '47108265';
 
 /// The whole app against the real Rust vault: create, recovery phrase,
 /// import, grid, viewer, delete, lock. Shared by `integration_test/app_flow_test.dart`
@@ -62,20 +64,38 @@ void appFlowChecks() {
       ),
     );
     await _settle(tester);
+    for (final next in ['Next', 'Next', 'Get started']) {
+      await tester.tap(find.text(next));
+      await _settle(tester);
+    }
     expect(find.text('Create your vault'), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('passphrase')), _passphrase);
-    await tester.enterText(find.byKey(const Key('confirm')), _passphrase);
-    await tester.tap(find.text('Create vault'));
-    await _settle(tester);
+    // The real strength check refuses an obvious PIN.
+    await _enter(tester, 'passphrase', '123456');
+    await _tap(tester, find.text('Create vault'));
+    expect(find.textContaining('easy to guess.'), findsOneWidget);
+
+    await _enter(tester, 'passphrase', _pin);
+    await _enter(tester, 'confirm', _pin);
+    await _tap(tester, find.text('Create vault'));
 
     expect(find.text('Recovery phrase'), findsOneWidget);
-    await tester.tap(find.byType(Checkbox));
-    await tester.pump();
-    final continueButton = find.text('Continue');
-    await tester.scrollUntilVisible(continueButton, 100);
-    await tester.tap(continueButton);
-    await _settle(tester);
+    final words = [
+      for (final chip in tester.widgetList<Chip>(find.byType(Chip)))
+        (chip.label as Text).data!.split(' ').last,
+    ];
+    expect(words.length, 24);
+    await _tap(tester, find.text("I've written them down"));
+    for (var i = 0; i < 3; i++) {
+      final field = tester.widget<SecretTextField>(find.byKey(Key('word$i')));
+      final number = int.parse(field.label.split(' ').last);
+      await _enter(tester, 'word$i', words[number - 1]);
+    }
+    await _tap(tester, find.text('Continue'));
+    if (find.text('Not now').evaluate().isNotEmpty) {
+      await _tap(tester, find.text('Not now')); // biometrics, on a device
+    }
+    await _tap(tester, find.text('Open my vault'));
 
     await tester.tap(find.text('Photos & videos'));
     await _settle(tester);
@@ -101,7 +121,48 @@ void appFlowChecks() {
     await _settle(tester);
     expect(find.text('Vault locked'), findsOneWidget);
     expect(repository.isUnlocked, isFalse);
+
+    // Wrong PINs, until the real delay starts.
+    for (var i = 0; i < 5; i++) {
+      await _enter(tester, 'passphrase', '000000');
+      await _tap(tester, find.text('Unlock'));
+    }
+    expect(find.textContaining('Try again in 0:'), findsOneWidget);
+
+    // Forgot PIN: the recovery phrase still works and sets a new PIN.
+    await _tap(tester, find.text('Forgot your PIN or passphrase?'));
+    await _enter(tester, 'recovery', words.join(' '));
+    await _tap(tester, find.text('Unlock'));
+    expect(find.text('Choose a new PIN or passphrase'), findsOneWidget);
+    await _enter(tester, 'passphrase', _newPin);
+    await _enter(tester, 'confirm', _newPin);
+    await _tap(tester, find.text('Save'));
+    expect(find.text('5 wrong unlock attempts'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Lock vault'));
+    await _settle(tester);
+    await _enter(tester, 'passphrase', _newPin);
+    await _tap(tester, find.text('Unlock'));
+    expect(find.text('Photos & videos'), findsOneWidget);
+    expect(find.textContaining('wrong unlock attempt'), findsNothing);
   });
+}
+
+Future<void> _enter(WidgetTester tester, String key, String text) async {
+  final field = find.byKey(Key(key));
+  await tester.ensureVisible(field);
+  await tester.enterText(field, text);
+  await tester.pump();
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    100,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.tap(finder);
+  await _settle(tester);
 }
 
 /// Pumps until the UI settles, giving real Rust calls (key derivation

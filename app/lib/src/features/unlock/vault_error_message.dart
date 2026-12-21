@@ -1,0 +1,12 @@
+import 'package:vault/src/rust/api/vault.dart';
+
+/// Text for a failed vault operation. Never says which secret was wrong.
+String vaultErrorMessage(VaultError error) => switch (error) {
+      VaultError.wrongSecretOrCorrupted => 'Wrong PIN or passphrase.',
+      VaultError.emptyPassphrase => 'Enter your PIN or passphrase.',
+      VaultError.passphraseInUse => 'Choose a different PIN or passphrase.',
+      VaultError.tooManyAttempts => 'Too many wrong attempts.',
+      VaultError.locked => 'The vault locked. Unlock it and try again.',
+      VaultError.storage => "Couldn't read or write the vault's storage.",
+      _ => 'Something went wrong. Try again.',
+    };

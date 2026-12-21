@@ -2,9 +2,14 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/idle_lock.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
+
+/// Idle timeout while the recovery phrase is shown or being checked. Writing
+/// down 24 words takes longer than the usual timeout, with no touches.
+const kPhraseIdleTimeout = Duration(minutes: 5);
 
 /// Locks the vault and wipes plaintext playback files whenever the app is
 /// hidden or paused (sent to the background), unless the app is deliberately
@@ -48,7 +53,8 @@ class _VaultLifecycleGuardState extends ConsumerState<VaultLifecycleGuard> {
   Future<void> _onBackground() async {
     final controller = ref.read(vaultControllerProvider.notifier);
     if (controller.autoLockSuspended) return;
-    if (ref.read(vaultControllerProvider) is VaultUnlocked) {
+    // Also while unlocking, so the vault doesn't open in the background.
+    if (ref.read(vaultControllerProvider) is! VaultLocked) {
       await controller.lock(); // also wipes playback files
     } else {
       await ref.read(vaultRepositoryProvider).wipePlaybackFiles();
@@ -59,9 +65,13 @@ class _VaultLifecycleGuardState extends ConsumerState<VaultLifecycleGuard> {
   Widget build(BuildContext context) {
     final unlocked = ref.watch(vaultControllerProvider) is VaultUnlocked;
     final controller = ref.read(vaultControllerProvider.notifier);
+    final copyingPhrase = switch (ref.watch(setupProvider)) {
+      SetupShowPhrase() || SetupConfirmPhrase() => true,
+      _ => false,
+    };
     return IdleLock(
       unlocked: unlocked,
-      idleTimeout: widget.idleTimeout,
+      idleTimeout: copyingPhrase ? kPhraseIdleTimeout : widget.idleTimeout,
       isSuspended: () => controller.autoLockSuspended,
       onLock: () => unawaited(controller.lock()),
       child: widget.child,

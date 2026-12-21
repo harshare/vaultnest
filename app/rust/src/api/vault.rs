@@ -14,6 +14,7 @@ use flutter_rust_bridge::frb;
 use vault_core::store::{
     self, AlbumId, DocumentFields, ImportRequest, ItemId, ItemMeta, ItemType, ListFilter,
 };
+use vault_core::strength::{self, Strength};
 use vault_core::{CoreError, KdfParams, RecoveryPhrase, VaultStore};
 use zeroize::Zeroize;
 
@@ -46,6 +47,8 @@ pub enum VaultError {
     EmptyPassphrase,
     /// Another vault already uses this passphrase.
     PassphraseInUse,
+    /// Too many wrong passphrases; see [`VaultApi::unlock_delay_seconds`].
+    TooManyAttempts,
     /// No such item or album.
     NotFound,
     /// Invalid argument (empty name, bad id).
@@ -66,6 +69,7 @@ impl From<CoreError> for VaultError {
             CoreError::InvalidRecoveryPhrase => Self::InvalidRecoveryPhrase,
             CoreError::EmptyPassphrase => Self::EmptyPassphrase,
             CoreError::PassphraseInUse => Self::PassphraseInUse,
+            CoreError::TooManyAttempts => Self::TooManyAttempts,
             CoreError::NotFound => Self::NotFound,
             CoreError::InvalidInput | CoreError::InvalidKeyLength => Self::InvalidInput,
             CoreError::Io(_) => Self::Storage,
@@ -78,6 +82,51 @@ impl From<std::io::Error> for VaultError {
     fn from(_: std::io::Error) -> Self {
         Self::Storage
     }
+}
+
+/// How well a new PIN or passphrase resists guessing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretStrength {
+    /// Shorter than the minimum, or (for a PIN) not only digits. Rejected.
+    TooShort,
+    /// Common or easy to guess. Rejected.
+    Weak,
+    /// Accepted. The best a short PIN can get.
+    Fair,
+    /// Accepted.
+    Good,
+    /// Accepted. Only a passphrase can reach this.
+    Strong,
+}
+
+impl From<Strength> for SecretStrength {
+    fn from(s: Strength) -> Self {
+        match s {
+            Strength::TooShort => Self::TooShort,
+            Strength::Weak => Self::Weak,
+            Strength::Fair => Self::Fair,
+            Strength::Good => Self::Good,
+            Strength::Strong => Self::Strong,
+        }
+    }
+}
+
+/// Rates a new PIN. Fast enough to run on every keystroke.
+#[frb(sync)]
+pub fn check_pin(pin: Vec<u8>) -> SecretStrength {
+    rate(pin, strength::check_pin)
+}
+
+/// Rates a new passphrase. Fast enough to run on every keystroke.
+#[frb(sync)]
+pub fn check_passphrase(passphrase: Vec<u8>) -> SecretStrength {
+    rate(passphrase, strength::check_passphrase)
+}
+
+fn rate(mut secret: Vec<u8>, check: fn(&str) -> Strength) -> SecretStrength {
+    let rating = std::str::from_utf8(&secret).map_or(Strength::TooShort, check);
+    secret.zeroize();
+    rating.into()
 }
 
 /// Kind of item.
@@ -222,9 +271,52 @@ impl VaultApi {
     }
 
     /// Unlocks with the 24-word recovery phrase.
-    pub fn unlock_with_recovery_phrase(&self, words: String) -> Result<String, VaultError> {
-        let phrase = RecoveryPhrase::parse(&words)?;
-        Ok(self.write()?.unlock_with_recovery_phrase(&phrase)?.to_hex())
+    pub fn unlock_with_recovery_phrase(&self, mut words: String) -> Result<String, VaultError> {
+        let phrase = RecoveryPhrase::parse(&words);
+        words.zeroize();
+        Ok(self
+            .write()?
+            .unlock_with_recovery_phrase(&phrase?)?
+            .to_hex())
+    }
+
+    /// Seconds until [`VaultApi::unlock`] accepts another passphrase; 0 if
+    /// it does now.
+    pub fn unlock_delay_seconds(&self) -> Result<u32, VaultError> {
+        Ok(self.read()?.unlock_delay())
+    }
+
+    /// Wrong passphrases entered since the previous unlock, to show to the
+    /// user. 0 while locked.
+    pub fn failed_attempts_before_unlock(&self) -> Result<u32, VaultError> {
+        Ok(self.read()?.failed_attempts_before_unlock())
+    }
+
+    /// Replaces the open vault's passphrase.
+    pub fn change_passphrase(&self, mut passphrase: Vec<u8>) -> Result<(), VaultError> {
+        let result = self
+            .write()
+            .and_then(|mut s| Ok(s.change_passphrase(&passphrase, KdfParams::MOBILE)?));
+        passphrase.zeroize();
+        result
+    }
+
+    /// Replaces the open vault's recovery phrase and returns the new 24
+    /// words. Show once, never store. The old phrase stops working.
+    pub fn renew_recovery_phrase(&self) -> Result<String, VaultError> {
+        let phrase = self.write()?.renew_recovery_phrase()?;
+        Ok(phrase.to_words().to_string())
+    }
+
+    /// Whether the user confirmed writing down the open vault's current
+    /// recovery phrase.
+    pub fn recovery_phrase_confirmed(&self) -> Result<bool, VaultError> {
+        Ok(self.read()?.recovery_phrase_confirmed()?)
+    }
+
+    /// Records that the user wrote down the current recovery phrase.
+    pub fn confirm_recovery_phrase(&self) -> Result<(), VaultError> {
+        Ok(self.write()?.confirm_recovery_phrase()?)
     }
 
     // There is deliberately no unlock_with_platform_key or

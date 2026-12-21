@@ -1,0 +1,54 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/app.dart';
+import 'package:vault/src/features/onboarding/setup.dart';
+import 'package:vault/src/features/security/biometric_unlock.dart';
+import 'package:vault/src/features/vault/photo_picker.dart';
+import 'package:vault/src/vault/vault_providers.dart';
+
+import 'fake_biometrics.dart';
+import 'fake_photo_picker.dart';
+import 'fake_vault_repository.dart';
+
+/// Starts the whole app on fakes. The recovery check asks for words 2, 9
+/// and 24.
+Future<ProviderContainer> pumpVaultApp(
+  WidgetTester tester,
+  FakeVaultRepository repository,
+  FakeBiometrics biometrics,
+) async {
+  final container = ProviderContainer(
+    overrides: [
+      vaultRepositoryProvider.overrideWithValue(repository),
+      photoPickerProvider.overrideWithValue(FakePhotoPicker()),
+      biometricUnlockProvider.overrideWithValue(biometrics),
+      confirmPositionsProvider.overrideWithValue((_) => [1, 8, 23]),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const VaultApp()),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+/// Types into the field with [key], scrolling to it first.
+Future<void> enter(WidgetTester tester, String key, String text) async {
+  final field = find.byKey(Key(key));
+  await tester.ensureVisible(field);
+  await tester.enterText(field, text);
+  await tester.pump();
+}
+
+/// Taps the widget with [text], scrolling to it first.
+Future<void> tapText(WidgetTester tester, String text) async {
+  await tester.scrollUntilVisible(
+    find.text(text),
+    100,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.tap(find.text(text));
+  await tester.pumpAndSettle();
+}
