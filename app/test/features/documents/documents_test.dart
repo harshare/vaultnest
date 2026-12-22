@@ -561,6 +561,27 @@ void main() {
     expect(repo.scanPages().single.corners, [0, 0, 1, 0, 1, 1, 0, 1]);
   });
 
+  testWidgets('corners at the edge are clear of the Back gesture', (
+    tester,
+  ) async {
+    await openDocuments(tester);
+    // 30 on each side of a screen that is 400 wide.
+    tester.view.systemGestureInsets = const FakeViewPadding(
+      left: 90,
+      right: 90,
+    );
+    await add(tester, 'Scan');
+    await tapTip(tester, 'Scan page');
+    await tapText(tester, 'Done (1)');
+    await tapTip(tester, 'Adjust corners of page 1');
+    await tapText(tester, 'Whole photo');
+    for (var i = 0; i < 4; i++) {
+      final handle = tester.getRect(find.byKey(Key('corner-$i')));
+      expect(handle.left, greaterThanOrEqualTo(30));
+      expect(handle.right, lessThanOrEqualTo(370));
+    }
+  });
+
   testWidgets('leaving a scan asks first, and locking wipes it', (
     tester,
   ) async {

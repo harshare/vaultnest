@@ -63,6 +63,7 @@ class _CornersScreenState extends ConsumerState<CornersScreen> {
   @override
   Widget build(BuildContext context) {
     final page = _page;
+    final gestures = MediaQuery.systemGestureInsetsOf(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Adjust corners'),
@@ -75,8 +76,13 @@ class _CornersScreenState extends ConsumerState<CornersScreen> {
                 children: [
                   Expanded(
                     child: Padding(
-                      // Room for the handles at the edges.
-                      padding: const EdgeInsets.all(28),
+                      // Room for the handles at the edges, outside the strips
+                      // where Android takes a drag as Back.
+                      padding: const EdgeInsets.all(_Handle.size / 2) +
+                          EdgeInsets.only(
+                            left: gestures.left,
+                            right: gestures.right,
+                          ),
                       child: Center(
                         child: AspectRatio(
                           aspectRatio: page.width / page.height,
