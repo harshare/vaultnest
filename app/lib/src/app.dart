@@ -39,10 +39,9 @@ class VaultApp extends ConsumerWidget {
 
 /// Flutter's own transitions, but without turning pages into pictures first.
 ///
-/// That can crash Flutter 3.50 on OpenGL ES when the app has just come back from
-/// the background and has nothing to draw on yet: the engine then sets up its
-/// renderer without a GL context (`DlDeferredImageGPUImpeller::ImageWrapper::
-/// SnapshotDisplayList`).
+/// That crashes Flutter before 3.50.3 on OpenGL ES while the app is in the
+/// background (flutter/flutter#197137). It happened on locking with the camera
+/// or a video open, because their pictures make Flutter draw even then.
 final _transitions = PageTransitionsTheme(
   builders: {
     ...const PageTransitionsTheme().builders,
