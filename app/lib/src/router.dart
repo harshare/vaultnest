@@ -76,7 +76,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/calculator',
-        builder: (context, state) => const CalculatorScreen(),
+        // Without a transition, which would still show the vault screen for a
+        // moment when the app is opened again after locking.
+        pageBuilder: (context, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const CalculatorScreen(),
+        ),
       ),
       GoRoute(
         path: '/setup',
