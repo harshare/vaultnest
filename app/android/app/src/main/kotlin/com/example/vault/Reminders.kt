@@ -62,9 +62,7 @@ internal class Reminders(
                         context,
                         daysBefore,
                         WidgetMode.entries.find { it.name == widget } ?: WidgetMode.off,
-                        days.mapIndexed { i, day ->
-                            ExpiringDocument(day.toLong(), names?.getOrNull(i))
-                        },
+                        days.mapIndexed { i, day -> day.toLong() to names?.getOrNull(i) },
                     )
                 }
             }

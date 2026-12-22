@@ -9,8 +9,11 @@ import java.util.TimeZone
 /** What the widget shows. The names must match `ExpiryWidget` in Dart. */
 internal enum class WidgetMode { off, count, names }
 
-/** [name] is only there if the user wants names on the widget. */
-internal data class ExpiringDocument(val day: Long, val name: String?)
+/**
+ * [name] is only there if the user wants names on the widget. Reminders up to
+ * and including [checkedDay] were given.
+ */
+internal data class ExpiringDocument(val day: Long, val name: String?, val checkedDay: Long)
 
 /** [count] documents expire [daysLeft] days from now. [day] is that day. */
 internal data class Reminder(val day: Long, val daysLeft: Int, val count: Int)
@@ -26,21 +29,22 @@ internal data class ExpiryPlan(
     val daysBefore: List<Int>,
     val widget: WidgetMode,
     val documents: List<ExpiringDocument>,
-    /** Reminders up to and including this day were given. */
-    val checkedDay: Long,
 ) {
     /**
      * Reminders to give [today], soonest first. That includes any that were
      * missed while the phone was off, unless the document has expired since.
      */
-    fun due(today: Long): List<Reminder> {
-        val new = (minOf(checkedDay, today) + 1)..today
-        return documents
-            .filter { it.day >= today && daysBefore.any { days -> it.day - days in new } }
-            .groupBy { it.day }
-            .map { (day, documents) -> Reminder(day, (day - today).toInt(), documents.size) }
-            .sortedBy { it.day }
-    }
+    fun due(today: Long): List<Reminder> = documents
+        .filter {
+            val new = (minOf(it.checkedDay, today) + 1)..today
+            it.day >= today && daysBefore.any { days -> it.day - days in new }
+        }
+        .groupBy { it.day }
+        .map { (day, documents) -> Reminder(day, (day - today).toInt(), documents.size) }
+        .sortedBy { it.day }
+
+    /** The plan once the reminders that are [due] were given. */
+    fun checked(today: Long) = copy(documents = documents.map { it.copy(checkedDay = today) })
 
     /** Documents for the widget, soonest first. */
     fun soon(today: Long): List<ExpiringDocument> =
@@ -48,7 +52,7 @@ internal data class ExpiryPlan(
 
     /**
      * When to look again, in milliseconds since 1970: the next 9 o'clock, or
-     * at once if today's is over and was missed.
+     * at once if today's is over and a document wasn't there or was missed.
      */
     fun nextCheck(now: Long, zone: TimeZone): Long {
         val nine = Calendar.getInstance(zone).apply {
@@ -59,7 +63,8 @@ internal data class ExpiryPlan(
             set(Calendar.MILLISECOND, 0)
         }
         if (nine.timeInMillis > now) return nine.timeInMillis
-        if (checkedDay < localDay(now, zone)) return now
+        val today = localDay(now, zone)
+        if (documents.any { it.checkedDay < today }) return now
         nine.add(Calendar.DAY_OF_MONTH, 1)
         return nine.timeInMillis
     }
@@ -67,11 +72,15 @@ internal data class ExpiryPlan(
     fun toJson(): String = JSONObject()
         .put("daysBefore", JSONArray(daysBefore))
         .put("widget", widget.name)
-        .put("checkedDay", checkedDay)
         .put(
             "documents",
             JSONArray(
-                documents.map { JSONObject().put("day", it.day).putOpt("name", it.name) },
+                documents.map {
+                    JSONObject()
+                        .put("day", it.day)
+                        .putOpt("name", it.name)
+                        .put("checkedDay", it.checkedDay)
+                },
             ),
         )
         .toString()
@@ -82,21 +91,35 @@ internal data class ExpiryPlan(
         const val REMIND_HOUR = 9
 
         /**
-         * A plan with new settings or documents. It goes on from [old], so no
-         * reminder is given twice or lost.
+         * A plan with new settings or [documents], given as the day they
+         * expire and their name. It goes on from [old], so no reminder is
+         * given twice or lost.
+         *
+         * What is new since today's check can still be due today: a document,
+         * a changed date, or a chosen day. Documents are told apart only by
+         * the day they expire, since nothing else about them is kept.
          */
         fun make(
             daysBefore: List<Int>,
             widget: WidgetMode,
-            documents: List<ExpiringDocument>,
+            documents: List<Pair<Long, String?>>,
             old: ExpiryPlan?,
             today: Long,
-        ) = ExpiryPlan(
-            daysBefore,
-            widget,
-            documents,
-            checkedDay = minOf(old?.checkedDay ?: (today - 1), today),
-        )
+        ): ExpiryPlan {
+            val known = old?.documents.orEmpty().groupBy { it.day }
+                .mapValues { it.value.toMutableList() }
+            return ExpiryPlan(
+                daysBefore,
+                widget,
+                documents.map { (day, name) ->
+                    val before = known[day]?.removeFirstOrNull()
+                    val wasPlanned = before != null &&
+                        old!!.daysBefore.any { it.toLong() == day - today }
+                    val latest = if (wasPlanned) today else today - 1
+                    ExpiringDocument(day, name, minOf(before?.checkedDay ?: latest, latest))
+                },
+            )
+        }
 
         @Throws(JSONException::class)
         fun fromJson(json: String): ExpiryPlan {
@@ -111,9 +134,9 @@ internal data class ExpiryPlan(
                     ExpiringDocument(
                         document.getLong("day"),
                         if (document.has("name")) document.getString("name") else null,
+                        document.getLong("checkedDay"),
                     )
                 },
-                root.getLong("checkedDay"),
             )
         }
 

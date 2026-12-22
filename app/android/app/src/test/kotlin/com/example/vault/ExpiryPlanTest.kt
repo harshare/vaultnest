@@ -29,9 +29,15 @@ class ExpiryPlanTest {
     ) = ExpiryPlan(
         daysBefore,
         WidgetMode.count,
-        days.map { ExpiringDocument(day(it), null) },
-        day(checked),
+        days.map { ExpiringDocument(day(it), null, day(checked)) },
     )
+
+    /** The same documents and settings again, or other ones, on [today]. */
+    private fun ExpiryPlan?.changed(
+        today: Long,
+        days: List<Long> = this!!.documents.map { it.day },
+        daysBefore: List<Int> = this?.daysBefore ?: listOf(90, 30, 7, 0),
+    ) = ExpiryPlan.make(daysBefore, WidgetMode.count, days.map { it to null }, this, today)
 
     /** Plays [ExpiryWorker] on each of [days]; returns what it said when. */
     private fun run(start: ExpiryPlan, days: LongRange, off: LongRange = LongRange.EMPTY): List<Pair<Long, Reminder>> {
@@ -40,7 +46,7 @@ class ExpiryPlanTest {
         for (today in days) {
             if (today in off) continue
             plan.due(today).forEach { said += today to it }
-            plan = plan.copy(checkedDay = today)
+            plan = plan.checked(today)
         }
         return said
     }
@@ -94,14 +100,53 @@ class ExpiryPlanTest {
     fun aChangedPlanGoesOnWhereTheOldOneWas() {
         val today = day("2026-12-01")
         val old = plan("2026-12-31", checked = "2026-12-01")
-        fun change(from: ExpiryPlan?) = ExpiryPlan.make(
-            listOf(30), WidgetMode.off, old.documents, from, today,
-        )
-        assertTrue("given today already", change(old).due(today).isEmpty())
-        assertEquals("the first plan starts today", 1, change(null).due(today).size)
+        assertTrue("given today already", old.changed(today).due(today).isEmpty())
+        val none: ExpiryPlan? = null
+        val expiry = listOf(day("2026-12-31"))
+        assertEquals("the first plan starts today", 1, none.changed(today, expiry).due(today).size)
         // A date from long ago doesn't bring up everything since.
-        val late = ExpiryPlan.make(listOf(90), WidgetMode.off, old.documents, null, today)
-        assertTrue(late.due(today).isEmpty())
+        assertTrue(none.changed(today, expiry, listOf(90)).due(today).isEmpty())
+        // Missed days stay due.
+        val late = plan("2026-12-31", checked = "2026-11-28").changed(today + 2)
+        assertEquals(28, late.due(today + 2).single().daysLeft)
+    }
+
+    @Test
+    fun aDocumentAddedAfterTodaysCheckIsStillDueToday() {
+        val today = day("2026-12-01")
+        val now = at("2026-12-01 15:00")
+        val inThirty = day("2026-12-31")
+        val old = plan("2026-12-31", "2026-12-08", checked = "2026-12-01")
+        assertTrue(old.nextCheck(now, berlin) > now)
+
+        // Another one for a day that was reminded of, and one for another day.
+        val added = old.changed(today, listOf(inThirty, today + 7, inThirty, today + 90))
+        assertEquals("looks at once", now, added.nextCheck(now, berlin))
+        assertEquals(
+            listOf(Reminder(inThirty, 30, 1), Reminder(today + 90, 90, 1)),
+            added.due(today),
+        )
+        // Still so after another change before that look, and never twice.
+        assertEquals(added.due(today), added.changed(today).due(today))
+        val given = added.checked(today)
+        assertTrue(given.due(today).isEmpty())
+        assertTrue(given.changed(today).due(today).isEmpty())
+        assertEquals(at("2026-12-02 09:00"), given.nextCheck(now, berlin))
+        assertTrue(run(given, today + 1..today + 5).isEmpty())
+    }
+
+    @Test
+    fun aDateOrDayChangedAfterTodaysCheckIsStillDueToday() {
+        val today = day("2026-12-01")
+        val old = plan("2027-06-30", "2026-12-15", checked = "2026-12-01")
+        val moved = old.changed(today, listOf(today + 7, today + 14))
+        assertEquals(listOf(Reminder(today + 7, 7, 1)), moved.due(today))
+        // The user adds "14 days before".
+        val more = moved.checked(today).changed(today, daysBefore = listOf(14, 7))
+        assertEquals(listOf(Reminder(today + 14, 14, 1)), more.due(today))
+        // Reminders turned on while only the widget was.
+        val widget = plan("2026-12-08", checked = "2026-12-01", daysBefore = emptyList())
+        assertEquals(1, widget.changed(today, daysBefore = listOf(7)).due(today).size)
     }
 
     @Test
@@ -109,8 +154,7 @@ class ExpiryPlanTest {
         val today = day("2026-12-01")
         val old = plan("2026-12-31", checked = "2030-01-01")
         assertTrue(old.due(today).isEmpty())
-        val next = ExpiryPlan.make(old.daysBefore, old.widget, old.documents, old, today)
-        assertEquals(today, next.checkedDay)
+        val next = old.changed(today)
         assertEquals(listOf(7, 0), run(next, today..today + 40).map { it.second.daysLeft })
     }
 
@@ -174,8 +218,10 @@ class ExpiryFileTest {
     private val plan = ExpiryPlan(
         listOf(30, 0),
         WidgetMode.names,
-        listOf(ExpiringDocument(20_000, "Pässport"), ExpiringDocument(20_001, null)),
-        checkedDay = 19_000,
+        listOf(
+            ExpiringDocument(20_000, "Pässport", checkedDay = 19_000),
+            ExpiringDocument(20_001, null, checkedDay = 19_001),
+        ),
     )
 
     @Test
@@ -184,8 +230,8 @@ class ExpiryFileTest {
         assertNull(file.read())
         file.write(plan)
         assertEquals(plan, file.read())
-        file.write(plan.copy(checkedDay = 19_001))
-        assertEquals(19_001, file.read()!!.checkedDay)
+        file.write(plan.checked(19_002))
+        assertEquals(plan.checked(19_002), file.read())
         assertEquals("no temporary file", listOf(path), folder.root.listFiles()!!.toList())
     }
 

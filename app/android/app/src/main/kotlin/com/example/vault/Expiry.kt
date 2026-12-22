@@ -40,7 +40,7 @@ internal object Expiry {
         context: Context,
         daysBefore: List<Int>,
         widget: WidgetMode,
-        documents: List<ExpiringDocument>,
+        documents: List<Pair<Long, String?>>,
     ) {
         val file = ExpiryFile.of(context)
         val plan = ExpiryPlan.make(daysBefore, widget, documents, file.read(), today())
@@ -68,7 +68,7 @@ internal object Expiry {
         if (plan != null) {
             val today = today()
             // First, so that a crash can't repeat a reminder every day.
-            val checked = plan.copy(checkedDay = today)
+            val checked = plan.checked(today)
             file.write(checked)
             if (!Disguise.isOn(context)) plan.due(today).forEach { notify(context, it) }
             schedule(context, checked)
