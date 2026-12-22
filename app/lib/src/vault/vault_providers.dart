@@ -61,6 +61,11 @@ class VaultController extends Notifier<VaultState> {
         return await _repository.unlock(_bytes(secret));
       });
 
+  /// Checks the open vault's current PIN, pattern or passphrase. Needed
+  /// before [changeSecret]. Throws [VaultException].
+  Future<void> verifySecret(String secret) =>
+      _repository.verifyPassphrase(_bytes(secret));
+
   /// Replaces the open vault's PIN, pattern or passphrase. Throws
   /// [VaultException].
   Future<void> changeSecret(String secret) =>

@@ -100,6 +100,12 @@ struct Session {
     index: SearchIndex,
     settings: VaultSettings,
     skipped_records: usize,
+    /// Whether the passphrase may be changed: the user just proved they know
+    /// the current one, or the recovery phrase.
+    change_allowed: bool,
+    /// Passphrase changes since unlock, and when the last one was.
+    changes: u32,
+    last_change: i64,
     /// Tells this session apart from any other, including a later one of the
     /// same vault.
     serial: u64,
@@ -216,11 +222,57 @@ impl VaultStore {
         result
     }
 
-    /// Seconds until [`VaultStore::unlock`] accepts another passphrase; 0 if
+    /// Seconds until [`VaultStore::unlock`] (or, while a vault is open,
+    /// [`VaultStore::verify_passphrase`]) accepts another passphrase; 0 if
     /// it does now. The recovery phrase and platform key are never delayed:
     /// neither can be guessed.
     pub fn unlock_delay(&self) -> u32 {
-        self.attempts.wait(now())
+        self.wait_at(now())
+    }
+
+    fn wait_at(&self, now: i64) -> u32 {
+        let after_changes = self
+            .session
+            .as_ref()
+            .map_or(0, |s| attempts::remaining(s.changes, s.last_change, now));
+        self.attempts.wait(now).max(after_changes)
+    }
+
+    /// Checks the open vault's current passphrase, which allows one
+    /// [`VaultStore::change_passphrase`]. Without this, someone who picks up
+    /// an unlocked phone could replace the passphrase.
+    ///
+    /// Wrong ones count as failed attempts and cause the same delays as in
+    /// [`VaultStore::unlock`]; the vault stays open. Only the open vault is
+    /// tried, so another vault's passphrase is simply wrong.
+    pub fn verify_passphrase(&mut self, passphrase: &[u8]) -> Result<()> {
+        self.verify_passphrase_at(passphrase, now())
+    }
+
+    fn verify_passphrase_at(&mut self, passphrase: &[u8], now: i64) -> Result<()> {
+        if passphrase.is_empty() {
+            return Err(CoreError::EmptyPassphrase);
+        }
+        self.session_mut()?.change_allowed = false;
+        self.attempts.reanchor(now);
+        if self.wait_at(now) > 0 {
+            return Err(CoreError::TooManyAttempts);
+        }
+        let (failures, last_failure) = self.attempts.snapshot();
+        self.attempts.record_failure(now);
+        let result = self.session()?.header.unlock_with_passphrase(passphrase);
+        match result {
+            Ok(_) => {
+                self.attempts.clear();
+                self.session_mut()?.change_allowed = true;
+                Ok(())
+            }
+            Err(CoreError::Decrypt) => Err(CoreError::Decrypt),
+            Err(e) => {
+                self.attempts.restore(failures, last_failure);
+                Err(e)
+            }
+        }
     }
 
     /// Wrong passphrases entered between the previous unlock and the current
@@ -229,17 +281,30 @@ impl VaultStore {
         self.failed_before_unlock
     }
 
-    /// Replaces the unlocked vault's passphrase. Fails with
-    /// [`CoreError::PassphraseInUse`] if the new one opens another vault.
+    /// Replaces the unlocked vault's passphrase. Allowed once after
+    /// [`VaultStore::verify_passphrase`] or an unlock with the recovery
+    /// phrase; otherwise fails with [`CoreError::NotVerified`].
+    ///
+    /// Fails with [`CoreError::PassphraseInUse`] if the new one opens another
+    /// vault. That lets someone inside one vault test guesses at another's
+    /// passphrase, so repeated changes cause the same delays as wrong
+    /// passphrases.
     pub fn change_passphrase(&mut self, new_passphrase: &[u8], params: KdfParams) -> Result<()> {
         if new_passphrase.is_empty() {
             return Err(CoreError::EmptyPassphrase);
         }
         params.validate()?;
-        let current = self.session()?.vault_id;
-        self.check_passphrase_unused(new_passphrase, Some(current))?;
-        self.session_mut()?
-            .update_header(|header, mk| header.change_passphrase(mk, new_passphrase, params))
+        let session = self.session()?;
+        if !session.change_allowed {
+            return Err(CoreError::NotVerified);
+        }
+        self.check_passphrase_unused(new_passphrase, Some(session.vault_id))?;
+        let session = self.session_mut()?;
+        session.update_header(|header, mk| header.change_passphrase(mk, new_passphrase, params))?;
+        session.change_allowed = false;
+        session.changes = session.changes.saturating_add(1);
+        session.last_change = now();
+        Ok(())
     }
 
     /// Replaces the unlocked vault's recovery phrase and returns the new one
@@ -264,7 +329,10 @@ impl VaultStore {
 
     /// Unlocks with a recovery phrase.
     pub fn unlock_with_recovery_phrase(&mut self, phrase: &RecoveryPhrase) -> Result<VaultId> {
-        self.unlock_by(|h| h.unlock_with_recovery_phrase(phrase))
+        let vault_id = self.unlock_by(|h| h.unlock_with_recovery_phrase(phrase))?;
+        // The user may have forgotten the passphrase and needs a new one.
+        self.session_mut()?.change_allowed = true;
+        Ok(vault_id)
     }
 
     /// Unlocks with a platform key from the app (after biometrics).
@@ -615,6 +683,9 @@ impl Session {
                 recovery_confirmed,
             },
             skipped_records: 0,
+            change_allowed: false,
+            changes: 0,
+            last_change: 0,
             serial: 0,
             reader: Mutex::new(None),
         }

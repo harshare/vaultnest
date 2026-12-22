@@ -242,7 +242,15 @@ fn change_passphrase_after_recovery_keeps_items_and_other_slots() {
     f.store
         .change_passphrase(b"839201", KdfParams::TEST)
         .expect("change");
+    // One change per proof of who is asking.
+    assert_eq!(
+        f.store
+            .change_passphrase(b"other", KdfParams::TEST)
+            .unwrap_err(),
+        CoreError::NotVerified
+    );
     // Setting the same one again is allowed.
+    f.store.verify_passphrase(b"839201").expect("verify");
     f.store
         .change_passphrase(b"839201", KdfParams::TEST)
         .expect("same again");
@@ -254,6 +262,122 @@ fn change_passphrase_after_recovery_keeps_items_and_other_slots() {
     store
         .unlock_with_recovery_phrase(&f.recovery)
         .expect("phrase still works");
+}
+
+#[test]
+fn changing_the_passphrase_needs_the_current_one() {
+    let mut f = fixture();
+    let new = b"839201";
+    let refused = |store: &mut VaultStore| {
+        assert_eq!(
+            store.change_passphrase(new, KdfParams::TEST).unwrap_err(),
+            CoreError::NotVerified
+        );
+    };
+    f.store
+        .create_vault(DECOY, KdfParams::TEST)
+        .expect("second vault");
+
+    // Being unlocked is not enough, however it was unlocked.
+    refused(&mut f.store);
+    let pk = PlatformKey::from_bytes([9; 32]);
+    f.store.enroll_platform_key(&pk).expect("enrol");
+    f.store.unlock_with_platform_key(&pk).expect("platform");
+    refused(&mut f.store);
+
+    // Neither is a wrong one, an empty one or another vault's.
+    assert_eq!(
+        f.store.verify_passphrase(b"").unwrap_err(),
+        CoreError::EmptyPassphrase
+    );
+    for wrong in [&b"wrong"[..], DECOY] {
+        assert_eq!(
+            f.store.verify_passphrase(wrong).unwrap_err(),
+            CoreError::Decrypt
+        );
+        assert!(f.store.is_unlocked());
+        refused(&mut f.store);
+    }
+
+    // A wrong one takes back an earlier right one, and so does locking.
+    f.store.verify_passphrase(REAL).expect("verify");
+    assert!(f.store.verify_passphrase(b"wrong").is_err());
+    refused(&mut f.store);
+    f.store.verify_passphrase(REAL).expect("verify");
+    f.store.unlock(REAL).expect("unlock");
+    refused(&mut f.store);
+
+    f.store.verify_passphrase(REAL).expect("verify");
+    // Refused because another vault uses it: may pick a different one.
+    assert_eq!(
+        f.store
+            .change_passphrase(DECOY, KdfParams::TEST)
+            .unwrap_err(),
+        CoreError::PassphraseInUse
+    );
+    f.store
+        .change_passphrase(new, KdfParams::TEST)
+        .expect("change");
+    assert_eq!(f.store.unlock(REAL).unwrap_err(), CoreError::Decrypt);
+    assert_eq!(f.store.unlock(new).expect("new"), f.vault);
+    // The other ways in still work.
+    f.store.unlock_with_platform_key(&pk).expect("platform");
+    f.store
+        .unlock_with_recovery_phrase(&f.recovery)
+        .expect("recovery");
+}
+
+#[test]
+fn wrong_current_passphrases_are_delayed_and_reported() {
+    let mut f = fixture();
+    let t = now();
+    for _ in 0..5 {
+        assert_eq!(
+            f.store.verify_passphrase_at(b"wrong", t).unwrap_err(),
+            CoreError::Decrypt
+        );
+    }
+    assert!((1..=30).contains(&f.store.unlock_delay()));
+    assert_eq!(
+        f.store.verify_passphrase_at(REAL, t + 29).unwrap_err(),
+        CoreError::TooManyAttempts
+    );
+    // Locking does not get around it.
+    f.store.lock();
+    assert_eq!(
+        f.store.unlock_at(REAL, t + 29).unwrap_err(),
+        CoreError::TooManyAttempts
+    );
+    f.store.unlock_at(REAL, t + 30).expect("unlock");
+    assert_eq!(f.store.failed_attempts_before_unlock(), 5);
+
+    // The right one resets the count.
+    let _ = f.store.verify_passphrase_at(b"wrong", t + 31);
+    f.store.verify_passphrase_at(REAL, t + 31).expect("verify");
+    f.store.unlock_at(REAL, t + 32).expect("unlock");
+    assert_eq!(f.store.failed_attempts_before_unlock(), 0);
+}
+
+#[test]
+fn repeated_changes_are_delayed() {
+    let mut f = fixture();
+    for _ in 0..5 {
+        f.store.verify_passphrase(REAL).expect("verify");
+        f.store
+            .change_passphrase(REAL, KdfParams::TEST)
+            .expect("change");
+    }
+    assert!((1..=30).contains(&f.store.unlock_delay()));
+    assert_eq!(
+        f.store.verify_passphrase(REAL).unwrap_err(),
+        CoreError::TooManyAttempts
+    );
+    f.store
+        .verify_passphrase_at(REAL, now() + 31)
+        .expect("after the wait");
+    // Not reported as wrong attempts.
+    f.store.unlock(REAL).expect("unlock");
+    assert_eq!(f.store.failed_attempts_before_unlock(), 0);
 }
 
 #[test]
@@ -286,6 +410,7 @@ fn recovery_phrase_stays_unconfirmed_until_confirmed_and_can_be_renewed() {
 #[test]
 fn pattern_opens_only_with_the_same_dots_in_the_same_order() {
     let mut f = fixture();
+    f.store.verify_passphrase(REAL).expect("verify");
     f.store
         .change_passphrase(b"pattern:4103678", KdfParams::TEST)
         .expect("change");
@@ -361,6 +486,7 @@ fn every_api_needs_an_unlocked_vault() {
         s.change_passphrase(b"new", KdfParams::TEST).unwrap_err(),
         CoreError::Locked
     );
+    assert_eq!(s.verify_passphrase(REAL).unwrap_err(), CoreError::Locked);
     assert_eq!(s.renew_recovery_phrase().unwrap_err(), CoreError::Locked);
     assert_eq!(
         s.recovery_phrase_confirmed().unwrap_err(),
