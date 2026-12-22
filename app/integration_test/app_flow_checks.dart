@@ -99,10 +99,15 @@ void appFlowChecks() {
       await _enter(tester, 'word$i', words[number - 1]);
     }
     await _tap(tester, find.text('Continue'));
+    // Saving that the words were confirmed shows no spinner. The next step,
+    // whichever it is, has this button.
+    await _waitFor(tester, find.text('Not now'));
     // Biometrics come first on a device that has them.
     if (find.text('Encrypted backup').evaluate().isEmpty) {
       await _tap(tester, find.text('Not now'));
     }
+    await _waitFor(tester, find.text('Encrypted backup'));
+    await _waitFor(tester, find.text('Not now'));
     await _tap(tester, find.text('Not now')); // backup
 
     await tester.tap(find.text('Photos & videos'));
