@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -49,7 +50,7 @@ internal class ExpiryFile(private val file: File, private val key: ExpiryKey) {
             null
         } else {
             val body = 2 + (bytes[1].toInt() and 0xff)
-            if (bytes.size < body) {
+            if (bytes.size < body + TAG_BITS / 8) {
                 null
             } else {
                 val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -63,6 +64,9 @@ internal class ExpiryFile(private val file: File, private val key: ExpiryKey) {
     } catch (_: IOException) {
         null
     } catch (_: GeneralSecurityException) {
+        null
+    } catch (_: ProviderException) {
+        // Unchecked: the Keystore itself failed.
         null
     } catch (_: JSONException) {
         null

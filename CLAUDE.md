@@ -61,7 +61,6 @@ flutter test                           # vault checks against real Rust need: ca
 dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features lib/src/vault test integration_test
 flutter_rust_bridge_codegen generate   # after changing app/rust/src/api; commit the output
 (cd android && ./gradlew :app:testDebugUnitTest)  # Kotlin tests; needs one `flutter build apk --config-only` first
-(cd android && ./gradlew :app:testDebugUnitTest)  # Kotlin; first: flutter build apk --debug --config-only
 flutter test integration_test          # on a device/emulator: checks Dart -> Rust
 flutter run                            # Android device or emulator
 ```
