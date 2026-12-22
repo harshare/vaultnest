@@ -272,6 +272,11 @@ pub(crate) struct VaultSettings {
     /// Missing in records written before the camera existed.
     #[serde(default)]
     pub camera_keeps_location: bool,
+    /// Whether the PIN, pattern or passphrase opens the vault's backup too,
+    /// not just the recovery phrase. Missing in records written before
+    /// backup existed.
+    #[serde(default)]
+    pub backup_passphrase: bool,
 }
 
 pub(crate) const RECORD_VERSION: u8 = 1;

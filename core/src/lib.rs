@@ -16,6 +16,7 @@
 //! secrets after use.
 
 pub mod aead;
+pub mod backup;
 pub mod error;
 pub mod file;
 pub mod kdf;
