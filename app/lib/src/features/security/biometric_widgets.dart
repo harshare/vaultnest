@@ -140,7 +140,7 @@ class BiometricUnlockButton extends ConsumerStatefulWidget {
   final VoidCallback? onUnlocked;
 
   /// Show the prompt as soon as the screen opens (biometric first, then
-  /// the passphrase as fallback).
+  /// the passphrase as fallback), unless another screen covers it.
   final bool autoPrompt;
 
   @override
@@ -163,7 +163,10 @@ class _BiometricUnlockButtonState extends ConsumerState<BiometricUnlockButton> {
     final enabled = await ref.read(biometricUnlockProvider).isEnabled();
     if (!mounted) return;
     setState(() => _enabled = enabled);
-    if (enabled && widget.autoPrompt) await _unlock();
+    // The unlock screen is also built underneath the recovery screen, where
+    // a prompt would cover what the user asked for.
+    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    if (enabled && widget.autoPrompt && onTop) await _unlock();
   }
 
   Future<void> _unlock() async {

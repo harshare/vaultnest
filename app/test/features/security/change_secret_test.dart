@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
@@ -12,13 +13,16 @@ void main() {
   const tile = 'Change PIN, pattern or passphrase';
   const chooseNew = 'Choose a new PIN, pattern or passphrase';
   late FakeVaultRepository repo;
+  late FakeBiometrics biometrics;
   late ProviderContainer container;
 
-  setUp(() => repo = FakeVaultRepository(passphrase: '839201'));
+  setUp(() {
+    repo = FakeVaultRepository(passphrase: '839201');
+    biometrics = FakeBiometrics()..repository = repo;
+  });
 
   Future<void> open(WidgetTester tester) async {
-    container =
-        await pumpVaultApp(tester, repo, FakeBiometrics()..repository = repo);
+    container = await pumpVaultApp(tester, repo, biometrics);
     await enter(tester, 'passphrase', '839201');
     await tapText(tester, 'Unlock');
     await tapText(tester, tile);
@@ -123,5 +127,27 @@ void main() {
     await tapText(tester, 'Forgot it? Use your recovery phrase');
     expect(find.text('Use your recovery phrase'), findsOneWidget);
     expect(repo.isUnlocked, isFalse);
+  });
+
+  testWidgets('forgot it: no biometric prompt over the recovery screen', (
+    tester,
+  ) async {
+    biometrics
+      ..enabled = true
+      ..nextResult = BiometricResult.cancelled;
+    await open(tester);
+    expect(biometrics.calls, ['unlock'], reason: 'prompt at launch');
+    biometrics.calls.clear();
+
+    await tapText(tester, 'Forgot it? Use your recovery phrase');
+    expect(find.text('Use your recovery phrase'), findsOneWidget);
+    expect(biometrics.calls, isEmpty);
+
+    // Still offered on the unlock screen, one tap away.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(biometrics.calls, isEmpty);
+    await tapText(tester, 'Unlock with biometrics');
+    expect(biometrics.calls, ['unlock']);
   });
 }
