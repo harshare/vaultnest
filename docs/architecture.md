@@ -152,7 +152,7 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 
 - **Routing:** the router sends every location to `/unlock` unless `vaultControllerProvider` is `VaultUnlocked`, so a lock (button, background or idle) drops every vault screen and the providers holding decrypted bytes. While `setupProvider` has a step left it sends `/setup`.
 - **Create or unlock** (`unlock/`): `vaultExistsProvider` (from `VaultRepository.vaultCount`) picks onboarding or the unlock form.
-- **Onboarding** (`onboarding/`): three welcome screens, a PIN (6+ digits), pattern (6+ dots) or passphrase (8+ characters) with a strength check, the 24 words, a check of 3 random words, the biometric offer, and the backup offer. `SetupController` holds the current step. Backup is a stub (`backup/backup_service.dart`): the screen says it isn't available yet.
+- **Onboarding** (`onboarding/`): three welcome screens, a PIN (6+ digits), pattern (6+ dots) or passphrase (8+ characters) with a strength check, the 24 words, a check of 3 random words, the biometric offer, and the backup offer. `SetupController` holds the current step. The backup offer turns on [encrypted backup](#encrypted-backup-and-restore); without Google Play services it says so instead.
 - **Interrupted onboarding:** a vault remembers, in a sealed settings record, whether its phrase was confirmed. If it locks before that, the words are gone, so the next unlock replaces the phrase with a new one and shows that.
 - **While the phrase is shown or checked** the screen is kept on and the idle lock waits 5 minutes instead of 60 seconds, because writing down 24 words takes longer than that. Going to the background still locks at once.
 - **Forgot PIN** (`/unlock/recover`): the 24 words unlock the vault, then the user must choose a new PIN, pattern or passphrase. The phrase stays the same.
@@ -277,13 +277,15 @@ What each protection relies on:
 <root>/vaults/<vault id>/header            VaultHeader v1 (key slots)
 <root>/vaults/<vault id>/records/<id>      seal(MK, JSON record, AAD = "vaultnest/v1/record" ‖ vault id ‖ record id)
 <root>/vaults/<vault id>/blobs/<blob id>   encrypted file format v1, file id = vault id ‖ blob id
+<root>/vaults/<vault id>/backup/           only while backup is on: the sealed head, and unencrypted state (see "Encrypted backup and restore")
+<root>/restoring/                          only during a restore: downloaded ciphertext
 ```
 
 - All ids are 128-bit random values, written as 32 hex characters.
 - There are no names, extensions or dates on disk. Every file's modification time is set to 2000-01-01 (best effort).
 - Each record is bound to its own file name and vault, so swapping records between items or vaults makes them fail to decrypt.
 - Blobs are bound to their vault and blob id, so they can't be swapped either.
-- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed and whether the camera keeps the location (missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id, document fields (type, expiry date, masked number) and OCR text.
+- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed, whether the camera keeps the location and whether the passphrase opens the backup (the last two missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id, document fields (type, expiry date, masked number) and OCR text.
 - Writes are atomic (temp file, fsync, rename).
 - **Crash cleanup at unlock:** leftover `.tmp` files are deleted. Blobs no record refers to are deleted too, but only if every record decrypted, so a corrupted record never causes data loss.
 - **Records that fail to decrypt** are skipped and counted (`skipped_records()`), not deleted.
@@ -348,7 +350,7 @@ What each protection relies on:
 ### Delete
 
 - The record is deleted first, then the content and thumbnail blobs.
-- Each file is overwritten with random bytes, fsynced, then removed.
+- Each file is renamed to `.tmp`, overwritten with random bytes, fsynced, then removed. The rename comes first so that a running backup never takes a half-overwritten blob for a good one.
 - On flash storage with wear levelling, old blocks may survive. They are still ciphertext under keys that need the vault secret.
 
 ### Known leaks
@@ -357,8 +359,99 @@ What each protection relies on:
 - The number of items is visible.
 - Directory modification times change.
 - The wrong-attempt counter is readable.
+- With backup on, its state is readable: whether it is on, the Wi-Fi choice, when the last one was, its size, the last problem and the list of blob ids and sizes.
 
 All of these are within what the threat model already concedes to forensic tools.
+
+## Encrypted backup and restore
+
+```
+VaultStore ──lock / "Back up now"──> sealed head + plan (on disk)
+BackupWorker (WorkManager) ──> DriveRemote ──JNI──> vault_core::backup::run ──ciphertext──> Google Drive appDataFolder
+new phone: fetch_heads ──> open_backup(24 words, or PIN if allowed) ──> download + verify every blob ──> finish_restore
+```
+
+All decisions are in `core/src/backup/`, which has no network code. It drives a `Remote` trait: Google Drive on Android, a fake in the tests. iOS will implement the same trait with CloudKit's private database (Phase 3); until then backup reports itself as unavailable there.
+
+**`core/tests/backup_restore.rs` must pass before every release.** It backs up to a fake storage, wipes the phone, restores, and compares every file byte for byte. CI runs it with the other core tests.
+
+### What is stored
+
+| Remote name | Content |
+|---|---|
+| `<vault id>-b-<blob id>` | A content or thumbnail blob, byte for byte as on disk |
+| `<vault id>-h-<generation>-<tag>` | The head: key slots and the sealed manifest |
+
+- **The provider sees** random ids, sizes, the number of blobs, and when they were uploaded. It can also tell how many vaults are backed up in one account, a decoy included.
+- **Incremental:** blobs never change once written, so only those missing remotely (by name and size) are uploaded.
+- **The head goes last** and lists every blob it needs. Then older heads and blobs that are no longer needed are deleted. An interrupted backup leaves the previous one intact.
+
+### Backup head format v1 (`core/src/backup/head.rs`)
+
+Integers are big-endian.
+
+| Offset | Len | Field |
+|---|---|---|
+| 0 | 4 | magic `VNBK` |
+| 4 | 1 | version = 1 |
+| 5 | 16 | vault id |
+| 21 | 8 | generation, counts up |
+| 29 | 8 | random tag; tells apart two phones that reach the same generation |
+| 37 | 221 | vault header v1, without the platform slot |
+| 258 | … | manifest: encrypted file format v1 under MK, file id = `"vaultnest/v1/backup"` ‖ bytes 0..258 |
+
+- The manifest is JSON: `{"v":1,"created_at":…,"blobs":[{"id","size"}],"records":[…]}`. The records are the vault's items, albums and settings.
+- Everything before the manifest is in its associated data. A head can't pass for another vault's or another generation's, and its key slots can't be exchanged.
+- **The PIN, pattern or passphrase does not open a backup unless the user allows it.** By default the salt and passphrase slot are replaced with random bytes of the same length (`VaultHeader::for_backup`), so only the 24 words work. A PIN can be guessed in days, and a backup can be copied by anyone who gets into the account. The choice is in the sealed settings record. From outside, a random slot can't be told from a real one.
+- **Changing the PIN or the words** reaches the backup with the next head. Google may keep deleted files or older versions for a while, so an old head may still open with the old secret.
+
+### Uploading while the vault is locked
+
+- A head can only be sealed while the vault is open, but uploads take longer than that. So `lock()` seals a new head if anything changed, and writes a plan: the blobs it needs. `run` needs no key.
+- `<vault>/backup/` holds `state`, `plan`, the sealed head and a `changed` marker. The marker is written before a change and removed with the next head, so a crash can't hide a change. State and plan are not encrypted, because they are needed while locked. They hold random ids, sizes, the settings and times.
+- If an item is deleted while its backup runs, the run stops as stale and the next head puts it right.
+
+### When something is off
+
+| Found | What happens |
+|---|---|
+| A newer head, or an unknown one | Another phone has taken over. Nothing is uploaded until the user chooses "Use this phone" |
+| Only a head older than the last one made here | It is replaced, and the user is warned that someone may have rolled the backup back |
+| No head | Everything missing is uploaded again |
+| Records or blobs that can't be read here | No new head is written, so the last good backup is never replaced by a damaged one |
+
+On a new phone there is nothing to compare with, so a rollback shows only in the backup's date, which the app displays before restoring.
+
+### Restore
+
+1. Download the newest head of every vault in the account. No secret is needed.
+2. Try the user's secret on all of them, with no early exit. Rust now holds the master key; Dart gets only the date, number of items and size.
+3. Download each blob to `<root>/restoring` and decrypt it completely to check it, throwing the plaintext away. An interrupted restore continues with what is there, after checking it again.
+4. If items are damaged or missing, say how many. The user can restore the rest.
+5. Write the records, rename the directory into place and open the vault. Backup stays on for it, on Wi-Fi only.
+
+After a restore with the words, the user must choose a new PIN. Going to the background stops a restore and drops the key, as it locks an open vault. Nothing downloaded is trusted until it decrypts under the vault's key.
+
+### Google Drive (`DriveRemote.kt`, `DriveAccess.kt`)
+
+- **Scope `drive.appdata` only:** a hidden folder for this app. The app can't see other files and doesn't learn the user's name or address.
+- **Google's `AuthorizationClient`**, since the old Google Sign-In is deprecated. It comes with `play-services-auth`, which talks to the Play services app on the phone. That app belongs to Google and may send its own usage data. It runs only for backup: the client is not used until the user turns backup on or restores. Access tokens last an hour and stay in memory; Google Play services keeps the grant.
+- **Drive's REST API over plain HTTPS**, without Google's Drive library. The User-Agent is `vault`, since Android's default names the phone's model.
+- **Resumable uploads** for files over 4 MiB, in 8 MiB pieces. The upload's address is kept in `noBackupFilesDir/backup_upload`, so it continues after a restart. Google forgets it after a week. The address is only used if it points to Google.
+- **Setup, once per signing key:** a Google Cloud project with the Drive API on and an Android OAuth client for the application id and the key's SHA-1. There is no secret to put in the app. Without it, sign-in fails and backup stays off.
+- `DriveRemoteTest` runs it on the JVM against a fake Drive: pieces, resuming, expired tokens and uploads, quotas, cut-off downloads and stopping.
+
+### Scheduling (`BackupWorker.kt`)
+
+- WorkManager runs a backup once a day while backup is on, and one as soon as possible after the vault locks with changes, or on "Back up now". The network must be unmetered if "Only on Wi-Fi" is on.
+- Android stops a worker after 10 minutes, so ours stops after 9 and schedules the rest. There is no notification.
+- Offline and temporary failures are retried with growing delays. What only the user can solve is shown on the home and backup screens.
+- **Android's own backup is off** (`allowBackup="false"`), so there is no second copy that the user doesn't know about.
+
+### Dart side (`features/backup/`)
+
+- `BackupService` is the platform channel `vaultnest/backup`: signing in, scheduling, progress and downloads. No secret goes through it. Settings, status and the restore's secret go through `VaultRepository`.
+- `BackupScreen` is at `/backup`, `RestoreScreen` at `/unlock/restore` from the welcome screens. Both suspend the background lock only while Google's own screen is open.
 
 ## Sealed format v1 (`vault_core::aead`)
 
@@ -387,3 +480,4 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-21 | Unlock pattern: passed to the existing passphrase slot as `pattern:<dots>`. No change to algorithms, parameters or file formats | `core/src/strength.rs`: length, drawable, common shapes in every direction, number of patterns. `core/src/store/tests.rs`: opens only with the same dots in the same order; the same digits as a PIN fail |
 | 2026-12-21 | `VaultStore::change_passphrase` now needs `verify_passphrase` (current passphrase) or an unlock with the recovery phrase first, once per change. Wrong current passphrases use the wrong-attempt counter; repeated changes are delayed as well. No change to algorithms, parameters or file formats | `core/src/store/tests.rs`: refused when only unlocked (passphrase or platform key), after a wrong, empty or other vault's passphrase, after a re-lock and for a second change; other slots keep working; delays for wrong ones and for repeated changes; locked error |
 | 2026-12-21 | In-vault camera. No change to algorithms, keys or file formats: photos and videos go through the existing import. The sealed `settings` record gains `camera_keeps_location` (defaults to no). `VaultStore::set_thumbnail` replaces a thumbnail blob. A recording is imported while it is made, and must end with an explicit marker, so a cut-off one is never stored as complete | `core/src/store/tests.rs`: setting is sealed, survives a restart, locked errors, old records still load; thumbnail replaced without leftovers, bad image, locked. `core/src/media/`: location removed in both byte orders, unparseable Exif and XMP blanked; every MP4 sample found through the index. `app/rust/src/recording.rs`: read back in full, dropped, empty and locked recordings leave nothing |
+| 2026-12-22 | Encrypted backup and restore. New backup head format v1: a copy of the vault header and a manifest in encrypted file format v1 under MK, bound to vault id, generation and key slots. `VaultHeader::for_backup` leaves out the platform slot and, unless the user allows it, replaces the salt and passphrase slot with random bytes. The sealed `settings` record gains `backup_passphrase` (defaults to no). `secure_delete` renames before overwriting. No change to algorithms, keys, KDF parameters or existing formats | `core/tests/backup_restore.rs`: back up, wipe, restore, every file byte for byte. `core/src/backup/tests.rs`: head round trip, wrong key, tampering, truncation, head under another name, exchanged key slots; PIN refused by default; incremental, interrupted and stale runs; other phone, rollback, damaged vault; damaged, missing and swapped blobs on restore; no plaintext or names in the storage |

@@ -92,6 +92,24 @@ class VaultController extends Notifier<VaultState> {
         usedRecoveryPhrase: true,
       );
 
+  /// Opens the vault of a downloaded backup. With [byRecoveryPhrase], the
+  /// user then has to choose a new PIN, pattern or passphrase.
+  Future<void> finishRestore({
+    required bool withoutDamaged,
+    required bool byRecoveryPhrase,
+  }) async {
+    await _unlockWith(
+      () => _repository.finishRestore(withoutDamaged: withoutDamaged),
+      usedRecoveryPhrase: byRecoveryPhrase,
+    );
+    ref.invalidate(vaultExistsProvider);
+  }
+
+  /// Finds the fetched backup that [passphrase] opens. Throws
+  /// [VaultException].
+  Future<BackupSummary> openBackup(String passphrase) =>
+      _repository.openBackup(_bytes(passphrase));
+
   /// Locks the vault. Running imports, exports and playback stop.
   Future<void> lock() async {
     _locks++;

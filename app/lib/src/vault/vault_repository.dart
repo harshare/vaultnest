@@ -123,6 +123,46 @@ abstract interface class VaultRepository {
   Future<void> deleteAlbum(String id);
   Future<List<VaultAlbum>> listAlbums();
   Future<void> setItemAlbum(String id, String? albumId);
+
+  /// Turns encrypted backup on for the open vault, or changes whether it
+  /// waits for Wi-Fi. `BackupService` does the uploading.
+  Future<void> enableBackup({required bool wifiOnly});
+
+  /// Turns it off. The next background run deletes what is stored.
+  Future<void> disableBackup();
+
+  /// The open vault's backup, or null if it is off.
+  Future<BackupStatus?> backupStatus();
+
+  /// Whether the PIN, pattern or passphrase should open the backup too, not
+  /// just the recovery phrase.
+  Future<void> setBackupPassphrase({required bool opens});
+
+  /// Seals what the next backup uploads, if the vault changed. [lock] does
+  /// this too.
+  Future<void> prepareBackup();
+
+  /// Lets this phone replace what another phone backed up.
+  Future<void> takeOverBackup();
+
+  /// Forgets a [BackupProblem.rolledBack] warning.
+  Future<void> dismissBackupWarning();
+
+  /// Finds the backup that [passphrase] opens, among those
+  /// `BackupService.fetchBackups` got. Zeroes [passphrase] afterwards.
+  Future<BackupSummary> openBackup(Uint8List passphrase);
+
+  /// Same with the 24-word recovery phrase.
+  Future<BackupSummary> openBackupWithRecoveryPhrase(String words);
+
+  /// Puts the vault that `BackupService.downloadBackup` got in place, opens
+  /// it and returns its id. Fails if items are damaged, unless
+  /// [withoutDamaged] leaves them out.
+  Future<String> finishRestore({required bool withoutDamaged});
+
+  /// Stops a restore and drops its key. The next one continues with what was
+  /// downloaded.
+  void cancelRestore();
 }
 
 /// [VaultRepository] backed by the Rust core.
@@ -326,6 +366,50 @@ class BridgeVaultRepository implements VaultRepository {
   @override
   Future<void> setItemAlbum(String id, String? albumId) =>
       _guard(_api.setItemAlbum(id: id, albumId: albumId));
+
+  @override
+  Future<void> enableBackup({required bool wifiOnly}) =>
+      _guard(_api.enableBackup(wifiOnly: wifiOnly));
+
+  @override
+  Future<void> disableBackup() => _guard(_api.disableBackup());
+
+  @override
+  Future<BackupStatus?> backupStatus() => _guard(_api.backupStatus());
+
+  @override
+  Future<void> setBackupPassphrase({required bool opens}) =>
+      _guard(_api.setBackupPassphrase(opens: opens));
+
+  @override
+  Future<void> prepareBackup() => _guard(_api.prepareBackup());
+
+  @override
+  Future<void> takeOverBackup() => _guard(_api.takeOverBackup());
+
+  @override
+  Future<void> dismissBackupWarning() => _guard(_api.dismissBackupWarning());
+
+  @override
+  Future<BackupSummary> openBackup(Uint8List passphrase) async {
+    try {
+      return await _guard(_api.openBackup(passphrase: passphrase));
+    } finally {
+      _zero(passphrase);
+    }
+  }
+
+  @override
+  Future<BackupSummary> openBackupWithRecoveryPhrase(String words) =>
+      _guard(_api.openBackupWithRecoveryPhrase(words: words));
+
+  @override
+  Future<String> finishRestore({required bool withoutDamaged}) => _guard(
+        _api.finishRestore(withoutDamaged: withoutDamaged, wifiOnly: true),
+      );
+
+  @override
+  void cancelRestore() => _api.cancelRestore();
 
   static void _zero(Uint8List bytes) => bytes.fillRange(0, bytes.length, 0);
 

@@ -48,7 +48,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  BackupProblem dco_decode_backup_problem(dynamic raw);
+
+  @protected
+  BackupStatus dco_decode_backup_status(dynamic raw);
+
+  @protected
+  BackupSummary dco_decode_backup_summary(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  BackupProblem dco_decode_box_autoadd_backup_problem(dynamic raw);
+
+  @protected
+  BackupStatus dco_decode_box_autoadd_backup_status(dynamic raw);
 
   @protected
   DocumentInfo dco_decode_box_autoadd_document_info(dynamic raw);
@@ -97,6 +112,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  BackupProblem? dco_decode_opt_box_autoadd_backup_problem(dynamic raw);
+
+  @protected
+  BackupStatus? dco_decode_opt_box_autoadd_backup_status(dynamic raw);
 
   @protected
   DocumentInfo? dco_decode_opt_box_autoadd_document_info(dynamic raw);
@@ -166,7 +187,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  BackupProblem sse_decode_backup_problem(SseDeserializer deserializer);
+
+  @protected
+  BackupStatus sse_decode_backup_status(SseDeserializer deserializer);
+
+  @protected
+  BackupSummary sse_decode_backup_summary(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  BackupProblem sse_decode_box_autoadd_backup_problem(
+      SseDeserializer deserializer);
+
+  @protected
+  BackupStatus sse_decode_box_autoadd_backup_status(
+      SseDeserializer deserializer);
 
   @protected
   DocumentInfo sse_decode_box_autoadd_document_info(
@@ -217,6 +255,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  BackupProblem? sse_decode_opt_box_autoadd_backup_problem(
+      SseDeserializer deserializer);
+
+  @protected
+  BackupStatus? sse_decode_opt_box_autoadd_backup_status(
+      SseDeserializer deserializer);
 
   @protected
   DocumentInfo? sse_decode_opt_box_autoadd_document_info(
@@ -289,7 +335,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_backup_problem(BackupProblem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_backup_status(BackupStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_backup_summary(BackupSummary self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_backup_problem(
+      BackupProblem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_backup_status(
+      BackupStatus self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_document_info(
@@ -346,6 +409,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_backup_problem(
+      BackupProblem? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_backup_status(
+      BackupStatus? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_document_info(

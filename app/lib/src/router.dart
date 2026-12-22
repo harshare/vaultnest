@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/backup/backup_screen.dart';
+import 'package:vault/src/features/backup/restore_screen.dart';
 import 'package:vault/src/features/camera/camera_screen.dart';
 import 'package:vault/src/features/home/home_screen.dart';
 import 'package:vault/src/features/media/albums_screen.dart';
@@ -33,7 +35,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final unlocked = ref.read(vaultControllerProvider) is VaultUnlocked;
       final settingUp = ref.read(setupProvider) != null;
       final location = state.matchedLocation;
-      final onUnlock = location == '/unlock' || location == '/unlock/recover';
+      final onUnlock = location == '/unlock' || location.startsWith('/unlock/');
       final target = switch ((unlocked, settingUp)) {
         (false, _) => onUnlock ? null : '/unlock',
         (true, true) => '/setup',
@@ -50,6 +52,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'recover',
             builder: (context, state) => const RecoveryUnlockScreen(),
           ),
+          GoRoute(
+            path: 'restore',
+            builder: (context, state) => const RestoreScreen(),
+          ),
         ],
       ),
       GoRoute(
@@ -64,6 +70,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/camera',
         builder: (context, state) =>
             CameraScreen(albumId: state.uri.queryParameters['album']),
+      ),
+      GoRoute(
+        path: '/backup',
+        builder: (context, state) => const BackupScreen(),
       ),
       GoRoute(
         path: '/change-secret',

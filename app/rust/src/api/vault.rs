@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLockReadGuard, RwLockWriteGuard};
 
 use flutter_rust_bridge::frb;
+use vault_core::backup::{self, RestoreSecret};
 use vault_core::store::{
     self, AlbumId, DocumentFields, ImportRequest, ItemId, ItemMeta, ItemType, ListFilter,
 };
@@ -52,6 +53,10 @@ pub enum VaultError {
     TooManyAttempts,
     /// No such item or album.
     NotFound,
+    /// Items in the vault can't be read, so it isn't backed up.
+    BackupDamaged,
+    /// The backed up vault is already on this phone.
+    AlreadyRestored,
     /// Invalid argument (empty name, bad id).
     InvalidInput,
     /// Storage read/write failed.
@@ -72,12 +77,17 @@ impl From<CoreError> for VaultError {
             CoreError::PassphraseInUse => Self::PassphraseInUse,
             CoreError::TooManyAttempts => Self::TooManyAttempts,
             CoreError::NotFound => Self::NotFound,
+            CoreError::BackupDamaged => Self::BackupDamaged,
+            CoreError::AlreadyRestored => Self::AlreadyRestored,
             CoreError::InvalidInput | CoreError::InvalidKeyLength => Self::InvalidInput,
             CoreError::Io(_) => Self::Storage,
             CoreError::Encrypt
             | CoreError::Kdf
             | CoreError::NoPlatformSlot
-            | CoreError::NotVerified => Self::Internal,
+            | CoreError::NotVerified
+            | CoreError::Remote(_)
+            | CoreError::BackupBusy
+            | CoreError::BackupNotFound => Self::Internal,
         }
     }
 }
@@ -225,6 +235,66 @@ pub struct CreatedVault {
     pub vault_id: String,
     /// The 24 words. Show once, never store.
     pub recovery_words: String,
+}
+
+/// Why backups are not going through, or something the user should know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackupProblem {
+    /// Sign in or give permission again.
+    SignIn,
+    /// The backup storage is full.
+    StorageFull,
+    /// Another phone has backed up this vault since. Waits for
+    /// [`VaultApi::take_over_backup`].
+    OtherPhone,
+    /// Items in the vault can't be read. The last good backup is kept.
+    Damaged,
+    /// The stored backup was older than the last one made here, and was
+    /// replaced. A warning, until [`VaultApi::dismiss_backup_warning`].
+    RolledBack,
+    /// Anything else.
+    Failed,
+}
+
+impl From<backup::BackupProblem> for BackupProblem {
+    fn from(p: backup::BackupProblem) -> Self {
+        match p {
+            backup::BackupProblem::SignIn => Self::SignIn,
+            backup::BackupProblem::StorageFull => Self::StorageFull,
+            backup::BackupProblem::OtherPhone => Self::OtherPhone,
+            backup::BackupProblem::Damaged => Self::Damaged,
+            backup::BackupProblem::RolledBack => Self::RolledBack,
+            backup::BackupProblem::Failed => Self::Failed,
+        }
+    }
+}
+
+/// Backup of the open vault.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupStatus {
+    pub wifi_only: bool,
+    /// Whether the PIN, pattern or passphrase opens the backup, besides the
+    /// recovery phrase.
+    pub passphrase_opens: bool,
+    /// Unix seconds.
+    pub last_backup: Option<i64>,
+    /// Bytes stored.
+    pub size: i64,
+    /// Whether something waits to be uploaded.
+    pub pending: bool,
+    /// Turned off, but not deleted yet.
+    pub deleting: bool,
+    pub problem: Option<BackupProblem>,
+}
+
+/// A backup that was opened to restore it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupSummary {
+    /// Unix seconds.
+    pub created_at: i64,
+    pub items: u32,
+    /// Bytes to download.
+    pub size: i64,
 }
 
 /// Masks a document number to its last 4 characters.
@@ -506,6 +576,102 @@ impl VaultApi {
             .collect())
     }
 
+    /// Turns backup on for the open vault, or changes whether it waits for
+    /// Wi-Fi. Kotlin does the uploading (`BackupWorker.kt`).
+    pub fn enable_backup(&self, wifi_only: bool) -> Result<(), VaultError> {
+        Ok(self.write()?.enable_backup(wifi_only)?)
+    }
+
+    /// Turns it off. The next background run deletes what is stored.
+    pub fn disable_backup(&self) -> Result<(), VaultError> {
+        Ok(self.write()?.disable_backup()?)
+    }
+
+    /// The open vault's backup, or `None` if it is off.
+    pub fn backup_status(&self) -> Result<Option<BackupStatus>, VaultError> {
+        Ok(self.read()?.backup_status()?.map(|s| BackupStatus {
+            wifi_only: s.wifi_only,
+            passphrase_opens: s.passphrase_opens,
+            last_backup: s.last_backup,
+            size: to_i64(s.size),
+            pending: s.pending,
+            deleting: s.deleting,
+            problem: s.problem.map(Into::into),
+        }))
+    }
+
+    /// Whether the PIN, pattern or passphrase should open the backup too.
+    pub fn set_backup_passphrase(&self, opens: bool) -> Result<(), VaultError> {
+        Ok(self.write()?.set_backup_passphrase(opens)?)
+    }
+
+    /// Seals what the next backup uploads, if the vault changed. Locking
+    /// does this too.
+    pub fn prepare_backup(&self) -> Result<(), VaultError> {
+        Ok(self.write()?.prepare_backup()?)
+    }
+
+    /// Lets this phone replace what another phone backed up.
+    pub fn take_over_backup(&self) -> Result<(), VaultError> {
+        Ok(self.write()?.take_over_backup()?)
+    }
+
+    /// Forgets a [`BackupProblem::RolledBack`] warning.
+    pub fn dismiss_backup_warning(&self) -> Result<(), VaultError> {
+        Ok(self.write()?.dismiss_backup_warning()?)
+    }
+
+    /// Second step of a restore, once Kotlin has fetched the backups: finds
+    /// the one this PIN, pattern or passphrase opens.
+    pub fn open_backup(&self, mut passphrase: Vec<u8>) -> Result<BackupSummary, VaultError> {
+        let result = self.open_backup_with(RestoreSecret::Passphrase(&passphrase));
+        passphrase.zeroize();
+        result
+    }
+
+    /// Same with the 24-word recovery phrase.
+    pub fn open_backup_with_recovery_phrase(
+        &self,
+        mut words: String,
+    ) -> Result<BackupSummary, VaultError> {
+        let phrase = RecoveryPhrase::parse(&words);
+        words.zeroize();
+        self.open_backup_with(RestoreSecret::Recovery(&phrase?))
+    }
+
+    /// Last step of a restore, once Kotlin has downloaded it: puts the vault
+    /// in place, opens it and returns its id. Fails if items are damaged,
+    /// unless `without_damaged` leaves them out.
+    pub fn finish_restore(
+        &self,
+        without_damaged: bool,
+        wifi_only: bool,
+    ) -> Result<String, VaultError> {
+        let opened = self.store.take_restore()?;
+        Ok(self
+            .write()?
+            .finish_restore(opened, without_damaged, wifi_only)?
+            .to_hex())
+    }
+
+    /// Stops a restore and drops its key. What was downloaded stays, as
+    /// ciphertext, so that the next attempt continues there.
+    #[frb(sync)]
+    pub fn cancel_restore(&self) {
+        self.store.cancel_restore();
+    }
+
+    fn open_backup_with(&self, secret: RestoreSecret<'_>) -> Result<BackupSummary, VaultError> {
+        let opened = self.read()?.open_backup(secret)?;
+        let summary = opened.summary();
+        self.store.start_restore(opened);
+        Ok(BackupSummary {
+            created_at: summary.created_at,
+            items: u32::try_from(summary.items).unwrap_or(u32::MAX),
+            size: to_i64(summary.size),
+        })
+    }
+
     fn read(&self) -> Result<RwLockReadGuard<'_, VaultStore>, VaultError> {
         self.store.read()
     }
@@ -567,6 +733,10 @@ fn to_request(o: ImportOptions) -> Result<ImportRequest, VaultError> {
     Ok(request)
 }
 
+fn to_i64(size: u64) -> i64 {
+    i64::try_from(size).unwrap_or(i64::MAX)
+}
+
 fn to_item(m: &ItemMeta) -> VaultItem {
     VaultItem {
         id: m.id.to_hex(),
@@ -574,7 +744,7 @@ fn to_item(m: &ItemMeta) -> VaultItem {
         name: m.name.clone(),
         album_id: m.album.map(|a| a.to_hex()),
         created_at: m.created_at,
-        size: i64::try_from(m.size).unwrap_or(i64::MAX),
+        size: to_i64(m.size),
         has_thumbnail: m.thumbnail_blob.is_some(),
         document: m.document.as_ref().map(|d| DocumentInfo {
             doc_type: d.doc_type.clone(),

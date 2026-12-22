@@ -106,4 +106,29 @@ internal object VaultNative {
 
     /** An item's size in bytes, or a negated status code. */
     @JvmStatic external fun itemSize(id: String): Long
+
+    // Backups. They need no Dart and no open vault, except downloadBackup.
+
+    const val BACKUP_WIFI = 1
+    const val BACKUP_NETWORK = 2
+    const val BACKUP_PENDING = 4
+
+    /**
+     * What the vaults under [root] need to be backed up: 0 if none has backup
+     * on, [BACKUP_WIFI], or [BACKUP_NETWORK]; plus [BACKUP_PENDING] if
+     * something is waiting to be uploaded.
+     */
+    @JvmStatic external fun backupNeeds(root: String): Int
+
+    /** Uploads what is new. Returns a [BackupStatus]. */
+    @JvmStatic external fun runBackup(root: String, metered: Boolean, remote: BackupRemote): Int
+
+    /** First step of a restore. Returns a [BackupStatus]. */
+    @JvmStatic external fun fetchBackups(root: String, remote: BackupRemote): Int
+
+    /**
+     * Downloads and verifies the backup that Dart opened. Returns the number
+     * of damaged items, or a negated [BackupStatus].
+     */
+    @JvmStatic external fun downloadBackup(remote: BackupRemote): Int
 }

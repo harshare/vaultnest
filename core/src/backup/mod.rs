@@ -28,7 +28,7 @@ mod run;
 pub use files::{BackupProblem, BackupStatus};
 pub use restore::{fetch_heads, BackupSummary, OpenedBackup, RestoreReport, RestoreSecret};
 pub(crate) use restore::{open as restore_open, restoring_dir as restore_dir};
-pub use run::{needs, run, Needs, RunReport};
+pub use run::{needs, pending, run, Needs, RunReport};
 
 use std::path::Path;
 

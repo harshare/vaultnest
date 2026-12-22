@@ -287,6 +287,7 @@ fn uploads_only_what_is_new_and_removes_what_is_gone() {
     assert_eq!(remote.uploads.len(), 2); // blob, head
     assert!(remote.uploads[1].contains("-h-"));
     assert!(!p.status().pending);
+    assert_eq!(pending(&p.root), Ok(false));
     assert!(p.status().last_backup.is_some());
     let stored: u64 = remote.files.iter().map(|(f, _)| f.size).sum();
     assert_eq!(p.status().size, stored);
@@ -443,6 +444,7 @@ fn turning_off_deletes_everything_of_this_vault_only() {
 
     p.store.disable_backup().expect("off");
     assert!(p.status().deleting);
+    assert_eq!(pending(&p.root), Ok(true));
     remote.fail_after = Some((0, RemoteError::Unavailable));
     p.run(&mut remote).expect_err("offline");
     assert!(p.status().deleting, "tried again later");
@@ -482,6 +484,7 @@ fn a_second_phone_stops_the_first_until_the_user_decides() {
     let report = old.back_up(&mut remote);
     assert_eq!((report.completed, report.blocked), (0, 1));
     assert_eq!(old.problem(), Some(BackupProblem::OtherPhone));
+    assert_eq!(pending(&old.root), Ok(false));
     assert_eq!(remote.names().join(" "), before);
 
     // Turning it off here must not delete the new phone's backup.

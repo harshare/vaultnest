@@ -2,9 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// The three welcome screens shown before the first vault is created.
 class WelcomePages extends StatefulWidget {
-  const WelcomePages({required this.onDone, super.key});
+  const WelcomePages({
+    required this.onDone,
+    required this.onRestore,
+    super.key,
+  });
 
   final VoidCallback onDone;
+
+  /// The user has a backup from another phone.
+  final VoidCallback onRestore;
 
   @override
   State<WelcomePages> createState() => _WelcomePagesState();
@@ -113,13 +120,20 @@ class _WelcomePagesState extends State<WelcomePages> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(24),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _next,
-              child: Text(_page == _pages.length - 1 ? 'Get started' : 'Next'),
-            ),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton(
+                onPressed: _next,
+                child:
+                    Text(_page == _pages.length - 1 ? 'Get started' : 'Next'),
+              ),
+              TextButton(
+                onPressed: widget.onRestore,
+                child: const Text('Restore from a backup'),
+              ),
+            ],
           ),
         ),
       ],

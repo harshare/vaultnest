@@ -72,6 +72,23 @@ pub fn needs(root: &Path) -> Result<Needs> {
     Ok(needs)
 }
 
+/// Whether a run now would have something to upload or delete.
+pub fn pending(root: &Path) -> Result<bool> {
+    for (_, dir) in vault_dirs(root)? {
+        let backup = BackupDir::of(&dir);
+        let Some(state) = backup.state()? else {
+            continue;
+        };
+        // Waiting for the user, not for a run.
+        let blocked = state.problem == Some(BackupProblem::OtherPhone);
+        let planned = backup.plan()?.map(|p| p.head);
+        if state.deleting || (!blocked && planned != state.head) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Brings the backup of every vault under `root` up to date with its plan,
 /// and deletes the ones turned off. Safe to stop at any point and to repeat.
 /// On a `metered` network, vaults set to Wi-Fi only are left out.

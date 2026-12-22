@@ -9,6 +9,9 @@
 //! frame at a time. A Java exception is cleared and becomes a
 //! status; it is never described or logged, since it could name a file.
 //!
+//! Backups run without Dart too: Rust decides what to transfer and calls a
+//! `BackupRemote` for each file.
+//!
 //! Status codes must match `VaultNative.kt`.
 //!
 //! `#[unsafe(no_mangle)]` is required for the JVM to find these symbols and
@@ -16,13 +19,15 @@
 //! `unsafe` blocks in this module.
 
 use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
 
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jint, jlong};
 use jni::{jni_sig, jni_str, Env, EnvUnowned};
+use vault_core::backup::{Needs, Remote, RemoteError, RemoteFile};
 use vault_core::media::mp4::{AudioTrack, Mp4Info, TrackKind, VideoTrack};
 use vault_core::store::{ImportRequest, ItemType};
-use vault_core::PlatformKey;
+use vault_core::{CoreError, PlatformKey};
 use zeroize::Zeroizing;
 
 use crate::api::vault::{parse_album, VaultError};
@@ -507,6 +512,261 @@ pub extern "system" fn Java_com_example_vault_VaultNative_itemSize<'caller>(
         Ok(match platform::item_size(&id.try_to_string(env)?) {
             Ok(size) => jlong::try_from(size).unwrap_or(jlong::MAX),
             Err(e) => -jlong::from(status(Err(e))),
+        })
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+// Results of the backup functions. They must match `VaultNative.kt`.
+const BACKUP_OK: jint = 0;
+const BACKUP_UNAVAILABLE: jint = 1;
+const BACKUP_STOPPED: jint = 2;
+const BACKUP_SIGN_IN: jint = 3;
+const BACKUP_FULL: jint = 4;
+const BACKUP_FAILED: jint = 5;
+const BACKUP_NOT_FOUND: jint = 6;
+
+fn backup_status(error: CoreError) -> jint {
+    match error {
+        CoreError::Remote(RemoteError::Unavailable) | CoreError::BackupBusy => BACKUP_UNAVAILABLE,
+        CoreError::Remote(RemoteError::Cancelled) | CoreError::Locked => BACKUP_STOPPED,
+        CoreError::Remote(RemoteError::SignIn) => BACKUP_SIGN_IN,
+        CoreError::Remote(RemoteError::Full) => BACKUP_FULL,
+        CoreError::BackupNotFound => BACKUP_NOT_FOUND,
+        _ => BACKUP_FAILED,
+    }
+}
+
+fn remote_result(status: jint) -> Result<(), RemoteError> {
+    Err(match status {
+        BACKUP_OK => return Ok(()),
+        BACKUP_UNAVAILABLE => RemoteError::Unavailable,
+        BACKUP_STOPPED => RemoteError::Cancelled,
+        BACKUP_SIGN_IN => RemoteError::SignIn,
+        BACKUP_FULL => RemoteError::Full,
+        _ => RemoteError::Failed,
+    })
+}
+
+/// `com.example.vault.BackupRemote` as a [`Remote`]. Only paths of encrypted
+/// files and random names pass through here.
+struct JavaRemote<'a, 'local> {
+    env: &'a Env<'local>,
+    remote: &'a JObject<'local>,
+}
+
+impl JavaRemote<'_, '_> {
+    /// Calls into Java in its own frame, since a backup of thousands of files
+    /// would otherwise run out of local references.
+    fn call<T>(
+        &self,
+        f: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>,
+    ) -> Result<T, RemoteError> {
+        self.env
+            .with_local_frame(8, |env| f(env, self.remote))
+            .map_err(|_: jni::errors::Error| {
+                self.env.exception_clear();
+                RemoteError::Failed
+            })
+    }
+}
+
+impl Remote for JavaRemote<'_, '_> {
+    fn list(&mut self) -> Result<Vec<RemoteFile>, RemoteError> {
+        let listing = self.call(|env, remote| {
+            let reply = env
+                .call_method(
+                    remote,
+                    jni_str!("list"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )?
+                .l()?;
+            env.cast_local::<JString>(reply)?.try_to_string(env)
+        })?;
+        // "!" and a status, or a line of id, name and size for each file.
+        if let Some(status) = listing.strip_prefix('!') {
+            remote_result(status.parse().unwrap_or(BACKUP_FAILED))?;
+        }
+        listing
+            .lines()
+            .map(|line| {
+                let mut parts = line.split('\t');
+                let mut next = || parts.next().ok_or(RemoteError::Failed);
+                Ok(RemoteFile {
+                    id: next()?.to_owned(),
+                    name: next()?.to_owned(),
+                    size: next()?.parse().map_err(|_| RemoteError::Failed)?,
+                })
+            })
+            .collect()
+    }
+
+    fn upload(&mut self, name: &str, path: &Path) -> Result<(), RemoteError> {
+        let path = path.to_str().ok_or(RemoteError::Failed)?;
+        remote_result(self.call(|env, remote| {
+            let name = env.new_string(name)?;
+            let path = env.new_string(path)?;
+            env.call_method(
+                remote,
+                jni_str!("upload"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)I"),
+                &[JValue::Object(&name), JValue::Object(&path)],
+            )?
+            .i()
+        })?)
+    }
+
+    fn download(&mut self, id: &str, path: &Path, max: u64) -> Result<(), RemoteError> {
+        let path = path.to_str().ok_or(RemoteError::Failed)?;
+        let max = jlong::try_from(max).map_err(|_| RemoteError::Failed)?;
+        remote_result(self.call(|env, remote| {
+            let id = env.new_string(id)?;
+            let path = env.new_string(path)?;
+            env.call_method(
+                remote,
+                jni_str!("download"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;J)I"),
+                &[
+                    JValue::Object(&id),
+                    JValue::Object(&path),
+                    JValue::Long(max),
+                ],
+            )?
+            .i()
+        })?)
+    }
+
+    fn delete(&mut self, id: &str) -> Result<(), RemoteError> {
+        remote_result(self.call(|env, remote| {
+            let id = env.new_string(id)?;
+            env.call_method(
+                remote,
+                jni_str!("delete"),
+                jni_sig!("(Ljava/lang/String;)I"),
+                &[JValue::Object(&id)],
+            )?
+            .i()
+        })?)
+    }
+
+    fn progress(&mut self, done: u64, total: u64) {
+        let to_long = |n: u64| JValue::Long(jlong::try_from(n).unwrap_or(jlong::MAX));
+        // Only for show.
+        let _ = self.call(|env, remote| {
+            env.call_method(
+                remote,
+                jni_str!("progress"),
+                jni_sig!("(JJ)V"),
+                &[to_long(done), to_long(total)],
+            )?
+            .v()
+        });
+    }
+
+    fn cancelled(&self) -> bool {
+        self.call(|env, remote| {
+            env.call_method(remote, jni_str!("cancelled"), jni_sig!("()Z"), &[])?
+                .z()
+        })
+        .unwrap_or(true)
+    }
+}
+
+fn root_dir(env: &Env, root: &JString) -> jni::errors::Result<PathBuf> {
+    Ok(PathBuf::from(root.try_to_string(env)?))
+}
+
+/// `static native int backupNeeds(String root)`
+///
+/// Returns 0 if no vault has backup on, 1 if only Wi-Fi will do, 2 for any
+/// network; plus 4 if something is waiting to be uploaded.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_backupNeeds<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    root: JString<'caller>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let root = root_dir(env, &root)?;
+        let needs = match platform::backup_needs(&root) {
+            Ok(Needs::Nothing) | Err(_) => return Ok(0),
+            Ok(Needs::Wifi) => 1,
+            Ok(Needs::Network) => 2,
+        };
+        let pending = platform::backup_pending(&root).unwrap_or(true);
+        Ok(needs + if pending { 4 } else { 0 })
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native int runBackup(String root, boolean metered,
+/// BackupRemote remote)`
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_runBackup<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    root: JString<'caller>,
+    metered: jboolean,
+    remote: JObject<'caller>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let root = root_dir(env, &root)?;
+        let mut remote = JavaRemote {
+            env,
+            remote: &remote,
+        };
+        Ok(match platform::run_backup(&root, metered, &mut remote) {
+            Ok(_) => BACKUP_OK,
+            Err(e) => backup_status(e),
+        })
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native int fetchBackups(String root, BackupRemote remote)`
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_fetchBackups<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    root: JString<'caller>,
+    remote: JObject<'caller>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let root = root_dir(env, &root)?;
+        let mut remote = JavaRemote {
+            env,
+            remote: &remote,
+        };
+        Ok(match platform::fetch_backups(&root, &mut remote) {
+            Ok(()) => BACKUP_OK,
+            Err(e) => backup_status(e),
+        })
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native int downloadBackup(BackupRemote remote)`
+///
+/// Returns the number of damaged items, or a negated status.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_downloadBackup<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    remote: JObject<'caller>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let mut remote = JavaRemote {
+            env,
+            remote: &remote,
+        };
+        Ok(match platform::download_backup(&mut remote) {
+            Ok(damaged) => jint::try_from(damaged).unwrap_or(jint::MAX),
+            Err(e) => -backup_status(e),
         })
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
