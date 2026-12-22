@@ -17,8 +17,10 @@ import com.android.billingclient.api.BillingFlowParams.ProductDetailsParams
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.ProductDetailsResponseListener
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.Purchase.PurchaseState
+import com.android.billingclient.api.PurchasesResponseListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import io.flutter.plugin.common.BinaryMessenger
@@ -153,7 +155,12 @@ internal class ProStore(
         then: (List<Purchase>?) -> Unit,
     ) = client.queryPurchasesAsync(
         QueryPurchasesParams.newBuilder().setProductType(type).build(),
-    ) { result, purchases -> main.post { then(purchases.takeIf { result.isOk }) } }
+        firstOnMain(then).let { answer ->
+            PurchasesResponseListener { result, purchases ->
+                answer(purchases.takeIf { result.isOk })
+            }
+        },
+    )
 
     /** Google refunds what isn't acknowledged within three days. */
     private fun acknowledge(
@@ -165,18 +172,19 @@ internal class ProStore(
         var worked = true
         if (left == 0) return then(true)
         for (purchase in purchases) {
+            val answer = firstOnMain<Boolean> { isOk ->
+                worked = worked && isOk
+                if (--left == 0) then(worked)
+            }
             client.acknowledgePurchase(
                 AcknowledgePurchaseParams.newBuilder()
                     .setPurchaseToken(purchase.purchaseToken)
                     .build(),
-            ) { result ->
-                main.post {
-                    worked = worked && result.isOk
-                    if (--left == 0) then(worked)
-                }
-            }
+            ) { result -> answer(result.isOk) }
         }
     }
+
+    private fun <T> firstOnMain(then: (T) -> Unit) = firstAnswer({ main.post(it) }, then)
 
     private fun offers(client: BillingClient, result: MethodChannel.Result) =
         products(client, ProductType.SUBS, SUBSCRIPTION) { subscription ->
@@ -211,7 +219,12 @@ internal class ProStore(
                 ),
             )
             .build(),
-    ) { result, found -> main.post { then(found.productDetailsList.takeIf { result.isOk }) } }
+        firstOnMain(then).let { answer ->
+            ProductDetailsResponseListener { result, found ->
+                answer(found.productDetailsList.takeIf { result.isOk })
+            }
+        },
+    )
 
     private fun offersOf(product: ProductDetails): List<Pair<String, Offer>> {
         product.oneTimePurchaseOfferDetails?.let {
@@ -306,6 +319,25 @@ internal class ProStore(
         private const val OWNED = "owned"
         private const val CONFIRMED_AT = "confirmedAt"
         private const val ASK_AGAIN = "askAgain"
+    }
+}
+
+/**
+ * Passes only the first answer on to [then], through [post]. The billing
+ * library can answer a slow request twice: when it gives up on it, and when
+ * the request ends after all. Flutter crashes the app if it gets two replies.
+ *
+ * Answers can come on any thread, so they are told apart where [post] runs.
+ */
+internal fun <T> firstAnswer(post: (() -> Unit) -> Unit, then: (T) -> Unit): (T) -> Unit {
+    var isAnswered = false
+    return { answer ->
+        post {
+            if (!isAnswered) {
+                isAnswered = true
+                then(answer)
+            }
+        }
     }
 }
 

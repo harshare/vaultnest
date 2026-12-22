@@ -1,6 +1,7 @@
 package com.example.vault
 
 import com.android.billingclient.api.Purchase
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -45,5 +46,29 @@ class ProStoreTest {
         val pro = ProPurchases(listOf(purchase(ProStore.SUBSCRIPTION), new, other))
         assertEquals(listOf(new), pro.toAcknowledge)
         assertFalse(pro.isPending)
+    }
+
+    @Test
+    fun `a request that Play answers twice is answered once`() {
+        val main = mutableListOf<() -> Unit>()
+        val replies = mutableListOf<String?>()
+        val answer = firstAnswer<String?>({ main += it }) { replies += it }
+        // Given up on, then answered late, both before the main thread runs.
+        answer(null)
+        answer("late")
+        main.forEach { it() }
+        assertEquals(listOf(null), replies)
+        answer("later")
+        main.last()()
+        assertEquals(listOf(null), replies)
+    }
+
+    /** Each has to go through [firstAnswer]. */
+    @Test
+    fun `no billing callback replies on its own`() {
+        val source = File("src/main/kotlin/com/example/vault/ProStore.kt").readText()
+        // Connecting and buying forget who waits before they reply.
+        assertEquals(4, Regex("""main\.post""").findAll(source).count())
+        assertEquals(3, Regex("""firstOnMain(<Boolean>)?[ (]""").findAll(source).count() - 1)
     }
 }
