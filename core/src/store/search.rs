@@ -103,6 +103,7 @@ mod tests {
             size: 0,
             content_blob: BlobId::random(),
             thumbnail_blob: None,
+            thumbnail_size: None,
             document: None,
             ocr_text: ocr.map(Into::into),
         }

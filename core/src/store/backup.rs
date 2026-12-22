@@ -159,7 +159,10 @@ impl VaultStore {
                         }
                         continue;
                     }
-                    meta.thumbnail_blob = meta.thumbnail_blob.filter(|b| !damaged.contains(b));
+                    if meta.thumbnail_blob.is_some_and(|b| damaged.contains(&b)) {
+                        meta.thumbnail_blob = None;
+                        meta.thumbnail_size = None;
+                    }
                     session.write_record(meta.id.as_bytes(), &RecordRef::Item(&meta))?;
                 }
                 Record::Album(album) => {
