@@ -289,7 +289,8 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
     );
     await tester.pump(const Duration(milliseconds: 50));
   }
-  expect(finder, findsOneWidget);
-  // It may still be sliding in, and a tap would miss it.
+  // It may still be sliding in, and a tap would miss it. While a screen
+  // closes, a notice also shows on both screens.
   await _settle(tester);
+  expect(finder, findsOneWidget);
 }
