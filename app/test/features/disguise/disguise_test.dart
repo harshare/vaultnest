@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/disguise/calculator_screen.dart';
+import 'package:vault/src/features/home/home_screen.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
@@ -97,6 +98,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CalculatorScreen), findsOneWidget);
     expect(display(tester), '0', reason: 'not the PIN');
+  });
+
+  testWidgets('coming back shows only the calculator, from the first frame', (
+    tester,
+  ) async {
+    await start(tester);
+    await press(tester, '839201=');
+    expect(find.byType(HomeScreen), findsOneWidget);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+      await tester.pump();
+    }
+    expect(find.byType(CalculatorScreen), findsOneWidget);
+    expect(find.byType(HomeScreen, skipOffstage: false), findsNothing);
   });
 
   testWidgets("the decoy's PIN opens the decoy", (tester) async {
