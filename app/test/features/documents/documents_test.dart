@@ -580,6 +580,31 @@ void main() {
       expect(handle.left, greaterThanOrEqualTo(30));
       expect(handle.right, lessThanOrEqualTo(370));
     }
+    // Each can be held anywhere, also outside the photo.
+    const inwards = [
+      Offset(1, 1),
+      Offset(-1, 1),
+      Offset(-1, -1),
+      Offset(1, -1),
+    ];
+    for (final (i, direction) in inwards.indexed) {
+      final handle = tester.getRect(find.byKey(Key('corner-$i')));
+      await tester.dragFrom(
+        handle.center - direction * 24,
+        direction * 60,
+      );
+      await tester.pumpAndSettle();
+      final moved = tester.getRect(find.byKey(Key('corner-$i')));
+      final by = moved.center - handle.center;
+      expect(by.dx * direction.dx, greaterThan(20), reason: 'corner $i');
+      expect(by.dy * direction.dy, greaterThan(20), reason: 'corner $i');
+    }
+    await tapText(tester, 'Done');
+    final corners = repo.scanPages().single.corners;
+    for (final (i, value) in corners.indexed) {
+      final near = const [0, 0, 1, 0, 1, 1, 0, 1][i];
+      expect((value - near).abs(), inExclusiveRange(0.05, 0.4));
+    }
   });
 
   testWidgets('leaving a scan asks first, and locking wipes it', (
