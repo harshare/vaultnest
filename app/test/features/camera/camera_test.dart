@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/camera/camera_screen.dart';
 import 'package:vault/src/features/camera/vault_camera.dart';
+import 'package:vault/src/features/home/home_screen.dart';
 import 'package:vault/src/features/media/viewer_screen.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
+import 'package:vault/src/features/unlock/unlock_screen.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
 import '../../fake_biometrics.dart';
@@ -141,6 +143,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CameraScreen), findsNothing);
     expect(camera.opened, isNull);
+  });
+
+  testWidgets('coming back shows only the unlock screen, from the first frame',
+      (
+    tester,
+  ) async {
+    await openCamera(tester);
+    await setState(tester, [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
+    expect(find.byType(UnlockScreen), findsOneWidget);
+    expect(find.byType(CameraScreen, skipOffstage: false), findsNothing);
+    expect(camera.opened, isNull);
+  });
+
+  testWidgets('opening it takes no snapshot of a page', (tester) async {
+    await openCamera(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Camera'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // In the middle of the transition: both pages are there.
+    expect(find.byType(CameraScreen), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    final snapshots = tester.widgetList<SnapshotWidget>(
+      find.byType(SnapshotWidget, skipOffstage: false),
+    );
+    expect(snapshots.where((s) => s.controller.allowSnapshotting), isEmpty);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('location is kept only after turning it on', (tester) async {

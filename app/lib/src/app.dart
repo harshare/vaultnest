@@ -21,10 +21,14 @@ class VaultApp extends ConsumerWidget {
     });
     return MaterialApp.router(
       title: 'Vault',
-      theme: ThemeData(colorSchemeSeed: Colors.indigo),
+      theme: ThemeData(
+        colorSchemeSeed: Colors.indigo,
+        pageTransitionsTheme: _transitions,
+      ),
       darkTheme: ThemeData(
         colorSchemeSeed: Colors.indigo,
         brightness: Brightness.dark,
+        pageTransitionsTheme: _transitions,
       ),
       routerConfig: router,
       builder: (context, child) =>
@@ -32,3 +36,17 @@ class VaultApp extends ConsumerWidget {
     );
   }
 }
+
+/// Flutter's own transitions, but without turning pages into pictures first.
+///
+/// That can crash Flutter 3.50 on OpenGL ES when the app has just come back from
+/// the background and has nothing to draw on yet: the engine then sets up its
+/// renderer without a GL context (`DlDeferredImageGPUImpeller::ImageWrapper::
+/// SnapshotDisplayList`).
+final _transitions = PageTransitionsTheme(
+  builders: {
+    ...const PageTransitionsTheme().builders,
+    TargetPlatform.android:
+        const PredictiveBackPageTransitionsBuilder(allowSnapshotting: false),
+  },
+);
