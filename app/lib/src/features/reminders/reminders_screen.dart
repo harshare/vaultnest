@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/decoy/decoy_screen.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
+import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/reminders/reminder_service.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
@@ -33,6 +35,12 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     List<int>? daysBefore,
     ExpiryWidget? widget,
   }) async {
+    // What is on can be changed and turned off without Pro.
+    final isNew = (remind ?? false) ||
+        (now.widget == ExpiryWidget.off &&
+            (widget ?? ExpiryWidget.off) != ExpiryWidget.off);
+    if (isNew && !await requirePro(context, ProFeature.reminders)) return;
+    if (!mounted) return;
     final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);

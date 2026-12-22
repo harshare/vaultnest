@@ -9,7 +9,8 @@ import 'package:vault/src/features/camera/vault_camera.dart';
 import 'package:vault/src/features/documents/document_form.dart';
 import 'package:vault/src/features/documents/document_providers.dart';
 import 'package:vault/src/features/documents/document_type.dart';
-import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/demo_store.dart';
+import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/rust/api/documents.dart';
@@ -51,7 +52,7 @@ void main() {
   Future<void> openDocuments(
     WidgetTester tester, {
     void Function()? prepare,
-    Entitlements? entitlements,
+    bool isPro = true,
   }) async {
     tester.view
       ..physicalSize = const Size(1200, 2700)
@@ -68,8 +69,9 @@ void main() {
         vaultRepositoryProvider.overrideWithValue(repo),
         vaultCameraProvider.overrideWithValue(camera),
         mediaTransferProvider.overrideWithValue(transfer),
-        if (entitlements != null)
-          entitlementsProvider.overrideWithValue(entitlements),
+        proStoreProvider.overrideWithValue(
+          isPro ? DemoStore.pro() : DemoStore(),
+        ),
         biometricUnlockProvider.overrideWithValue(
           FakeBiometrics(availabilityValue: BiometricAvailability.unavailable),
         ),
@@ -432,6 +434,7 @@ void main() {
   ) async {
     await openDocuments(
       tester,
+      isPro: false,
       prepare: () {
         for (var i = 0; i < 5; i++) {
           repo.addDocument('document $i');
@@ -442,7 +445,8 @@ void main() {
     for (final how in ['Scan', 'Choose photos', 'Choose a PDF']) {
       await add(tester, how);
       expect(find.text('You have 5 documents'), findsOneWidget);
-      await tapText(tester, 'OK');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
     }
     expect(camera.opened, isNull);
     expect(transfer.suspendedWhileAway, isEmpty, reason: 'no picker opened');
@@ -457,7 +461,7 @@ void main() {
   });
 
   testWidgets('the limit is checked again when saving', (tester) async {
-    await openDocuments(tester);
+    await openDocuments(tester, isPro: false);
     await add(tester, 'Scan');
     await tapTip(tester, 'Scan page');
     await tapText(tester, 'Done (1)');
@@ -466,14 +470,14 @@ void main() {
     }
     await tapText(tester, 'Save');
     expect(find.text('You have 5 documents'), findsOneWidget);
-    await tapText(tester, 'OK');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(repo.scanPages(), hasLength(1));
   });
 
   testWidgets('without a limit there can be more', (tester) async {
     await openDocuments(
       tester,
-      entitlements: const _Unlimited(),
       prepare: () {
         for (var i = 0; i < 9; i++) {
           repo.addDocument('document $i');
@@ -663,6 +667,7 @@ void main() {
   ) async {
     await openDocuments(
       tester,
+      isPro: false,
       prepare: () {
         repo.decoyPassphrase = 'decoy secret';
         for (var i = 0; i < 5; i++) {
@@ -680,11 +685,4 @@ void main() {
     await add(tester, 'Scan');
     expect(find.byTooltip('Scan page'), findsOneWidget);
   });
-}
-
-class _Unlimited implements Entitlements {
-  const _Unlimited();
-
-  @override
-  int? get documentLimit => null;
 }

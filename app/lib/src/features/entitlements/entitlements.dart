@@ -1,22 +1,36 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vault/src/features/entitlements/pro_controller.dart';
 
-/// What this install may use. Checked on the phone, like everything else.
+/// What this install may do. Checked on the phone, like everything else, and
+/// the same in every vault.
 ///
-/// Limits only stop new things from being added. What is in the vault can
-/// always be opened, changed, exported and backed up.
-abstract interface class Entitlements {
-  /// Most documents one vault can have, or null for no limit.
-  int? get documentLimit;
-}
+/// Limits only stop new things: what is in the vault can always be opened,
+/// changed, exported and backed up, and unlocking and restoring are free.
+class Entitlements {
+  const Entitlements({required this.isPro});
 
-/// The free version. Until the paid one exists, everyone has it.
-class FreeEntitlements implements Entitlements {
-  const FreeEntitlements();
+  /// Whether the paid features are on; see [ProFeature].
+  final bool isPro;
 
-  @override
-  int? get documentLimit => 5;
+  /// Most photos, videos and files one vault can get, or null for no limit.
+  int? get mediaLimit => isPro ? null : 500;
+
+  /// Most documents one vault can get, or null for no limit.
+  int? get documentLimit => isPro ? null : 5;
 }
 
 final entitlementsProvider = Provider<Entitlements>(
-  (ref) => const FreeEntitlements(),
+  (ref) => Entitlements(isPro: ref.watch(proProvider).isActive),
 );
+
+/// What needs Pro. The paywall says why it was opened.
+enum ProFeature {
+  media,
+  documents,
+  camera,
+  decoy,
+  disguise,
+  textSearch,
+  reminders,
+  safeCopy,
+}

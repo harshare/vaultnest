@@ -8,6 +8,8 @@ import 'package:vault/src/app.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
 import 'package:vault/src/features/disguise/calculator_screen.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
+import 'package:vault/src/features/entitlements/demo_store.dart';
+import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/features/security/secret_text_field.dart';
@@ -67,6 +69,7 @@ void appFlowChecks() {
       ProviderScope(
         overrides: [
           vaultRepositoryProvider.overrideWithValue(repository),
+          proStoreProvider.overrideWithValue(DemoStore.pro()),
           mediaTransferProvider.overrideWithValue(transfer),
           backupServiceProvider.overrideWithValue(backup),
         ],
@@ -269,6 +272,7 @@ void appFlowChecks() {
       ProviderScope(
         overrides: [
           vaultRepositoryProvider.overrideWithValue(repository),
+          proStoreProvider.overrideWithValue(DemoStore.pro()),
           backupServiceProvider.overrideWithValue(FakeBackupService()),
           disguisedProvider.overrideWithValue(true),
         ],
