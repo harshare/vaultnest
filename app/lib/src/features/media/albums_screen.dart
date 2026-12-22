@@ -42,7 +42,9 @@ class AlbumsScreen extends ConsumerWidget {
           ? const Center(child: Text("Couldn't load your albums."))
           : ListView(
               // Room for the button below the last album.
-              padding: const EdgeInsets.only(bottom: 88),
+              padding: EdgeInsets.only(
+                bottom: 88 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 ListTile(
                   leading: const _Cover(icon: Icons.folder_outlined),

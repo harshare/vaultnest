@@ -415,15 +415,17 @@ internal class MediaTransfer(
     private fun publish(target: Uri): Boolean {
         val file = resolver.openFileDescriptor(target, "rw") ?: return false
         return file.use {
+            // Android picked a free name, so nothing is there yet.
+            val renamed = runCatching { publishedFile(target) }.getOrNull()
+                ?.takeUnless(File::exists)
             val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             val published = runCatching { resolver.update(target, done, null, null) == 1 }
                 .getOrDefault(false)
             if (!published) {
-                val renamed = runCatching { publishedFile(target) }.getOrNull()
-                val before = renamed?.length() ?: 0
                 Os.ftruncate(it.fileDescriptor, 0)
-                // Only our own file can have become empty just now.
-                if (renamed != null && before > 0 && renamed.length() == 0L) renamed.delete()
+                // Its size can't confirm it's ours: shared storage may still
+                // report the old one. It appeared during the update, though.
+                if (renamed?.exists() == true) renamed.delete()
             }
             published
         }
