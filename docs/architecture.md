@@ -6,8 +6,9 @@ Status: draft v0.1.
 
 ```
 /core        Rust crate `vault_core`: all crypto and encrypted storage. No UI, no platform code.
+/scan        Rust crate `vault_scan`: finds pages in photos, reads their text, writes PDFs. In memory only: no files, no network, no crypto.
 /app         Flutter app (Android first, iOS later)
-  /rust      Rust crate `vault_bridge`: flutter_rust_bridge glue over vault_core. No crypto logic.
+  /rust      Rust crate `vault_bridge`: flutter_rust_bridge glue over vault_core and vault_scan. No crypto logic.
   /lib       Dart code (riverpod for state, go_router for navigation)
 /docs        This file and threat-model.md
 ```
@@ -38,7 +39,7 @@ UI ──> riverpod providers ──> VaultRepository ──> generated bindings
 ```
 
 - **`VaultApi`** (`app/rust/src/api/vault.rs`) is an opaque handle around `RwLock<VaultStore>`. Reads take the read lock and can run in parallel. Imports encrypt under the read lock too, and take the write lock only to add the finished item. Delete, unlock and lock take the write lock. A lock request stops running transfers instead of waiting (see "Moving media in and out").
-- **Off the UI isolate:** every bridge function except `isUnlocked`, `coreVersion` and `maskNumber` is async. The bridge runs them on its Rust thread pool, so Argon2id, encryption, thumbnails and decryption never block the Dart UI isolate. Dart only awaits results.
+- **Off the UI isolate:** every bridge function that does real work is async. The bridge runs them on its Rust thread pool, so Argon2id, encryption, thumbnails and decryption never block the Dart UI isolate. Dart only awaits results.
 - **`VaultRepository`** is an interface with two implementations:
   - `BridgeVaultRepository`, the real one.
   - A fake in `test/`, for unit and widget tests.
@@ -112,6 +113,38 @@ video:  CameraX Recorder ──encoded frames──> VaultMuxer ──JNI──>
 | Queue to the import (Rust) | Up to 4 writes, about 1 MiB; 1 to 2 seconds of 1080p video | Until encrypted; zeroed |
 | Encryption (Rust) | Two 64 KiB chunks | Until encrypted; zeroed |
 | Location, if turned on (Kotlin) | The last position | While the camera is open. Freed, not wiped |
+
+### Documents (`/scan`, `documents.rs`, `features/documents/`)
+
+```
+camera, photo picker ──JPEG in memory──> JNI ──> page found ──> scan in Rust memory ──user checks it──> PDF + page pictures ──> encrypted blobs
+PDF from the phone ──> Android's PdfRenderer ──page pictures──> JNI ──────────────────────────────────> the PDF itself + page pictures ──> encrypted blobs
+page picture ──decrypted──> text models in Rust ──> text in the item's sealed record
+```
+
+- **Our own scanner and text recognition, not ML Kit.** The plan named Google's ML Kit. Its [data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) says that it collects usage and diagnostic data, and describes no way to turn that off. The document scanner also runs in Google Play services, which downloads it, and hands its results over as files. That breaks R1 and R10. Nothing here needs Google Play services.
+- **Nothing in this flow uses the network.** Two tests fail if that changes: `scan/tests/no_network.rs` checks every crate that ends up in the app against a list of networking crates, and `app/test/no_network_test.dart` checks the Dart and Kotlin sources (only the backup files may connect) and the dependencies.
+- **Finding the page** (`scan/src/detect.rs`): outlines in a small version of the photo are reduced to four sides, and the largest clean one wins. If none is good enough, the page is the whole photo. The user can drag the corners. `page.rs` straightens it, at most 3000 px long, about 250 dots per inch for A4.
+- **Reading text** (`scan/src/text.rs`): two PaddleOCR models, about 22 MB, are compiled into the app and run on the CPU by `rten`, a runtime written in Rust. `scan/models/README.md` says where they come from and how to check them. Latin script only: the characters of other scripts were cut out of the second model.
+- **A saved scan** is one item: its content is a PDF made of the page pictures, and each page picture is a blob of its own, so that a page can be shown and read without opening the PDF. An imported PDF is kept byte for byte, and its page pictures are drawn by Android's `PdfRenderer`, straight from the content URI. At most 30 pages for a scan and 100 for a PDF. A longer PDF, or one with a password, can still go into Files.
+- **Text is read after saving**, one page at a time, while the vault is open (`DocumentTextReader`). A page that hasn't been read has no text in its record, so reading goes on where it stopped the next time the documents are opened. The page is decrypted first and the vault released, so **locking never waits for it**: the models stop at the next line, and the result is dropped.
+- **Work can't cross a lock** (`app/rust/src/documents.rs`). Each piece of work belongs to a session that ends with the next lock. Otherwise a photo taken in one vault could be added to another one opened a moment later, such as the decoy.
+- **The number** is in full only on the document's own screen and in its sealed record. Lists get the masked one, and search doesn't cover it. It can still be found if it was printed on a page and read as text.
+- **Limit:** the free version adds up to 5 documents to each vault (`features/entitlements/`, a stub until there is a paid version). It is checked before adding and before saving. Documents over the limit, for example after a restore, can still be opened, changed and exported.
+- iOS has no scanner or PDF import yet. `/scan` works there too, but needs the camera and `PDFKit`.
+
+#### Where scanned plaintext is in memory
+
+Besides what the camera table above lists:
+
+| Where | What | How long |
+|---|---|---|
+| Decoded photo or PDF page (Kotlin) | One picture | Until Rust has it. The JPEG is zeroed; the bitmap is freed, not wiped |
+| Unsaved scan (Rust) | Up to 30 photos as JPEG | Until saved, discarded or locked; zeroed |
+| Pictures of a PDF being imported (Rust) | Up to 100 pages as JPEG | Until imported, stopped or locked; zeroed |
+| Pixels while finding, straightening or reading a page (Rust) | One page | A few seconds; zeroed |
+| Inside the text models (Rust) | What they compute from a page, such as its letters | Until the page is done. Freed, not wiped: `rten` has no way to do that |
+| Page pictures on screen (Dart) | Decoded pages | In Flutter's image cache; emptied on lock and when a scan is discarded or a document deleted |
 
 ### Auto-lock and screen protection (R5)
 
@@ -304,7 +337,7 @@ What each protection relies on:
   - Records: trailing spaces, which JSON allows, with the same steps and at least 1 KiB. Settings records all have the same size, with or without a decoy.
   - The backup manifest is padded like a blob.
   - No format changed: the padding is part of the plaintext, and the real size is in the item's sealed record. Items imported before padding stay as they are and can still be read.
-- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed, whether the camera keeps the location, whether the passphrase opens the backup and the id of the vault's decoy (the last three missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id and size, document fields (type, expiry date, masked number) and OCR text.
+- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed, whether the camera keeps the location, whether the passphrase opens the backup and the id of the vault's decoy (the last three missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id and size, document fields (type, holder, number, issue and expiry date, masked number) and, for each page of a document, a blob id, size and text.
 - Writes are atomic (temp file, fsync, rename).
 - **Crash cleanup at unlock:** leftover `.tmp` files are deleted. Blobs no record refers to are deleted too, but only if every record decrypted, so a corrupted record never causes data loss.
 - **Records that fail to decrypt** are skipped and counted (`skipped_records()`), not deleted.
@@ -373,8 +406,8 @@ If a decoy that has its own decoy is deleted, that third vault stays and can onl
 
 ### Search
 
-- The first search after an unlock builds an in-memory inverted index of names, OCR text and document types from the decrypted records. Not the unlock itself: with a lot of OCR text the index takes far longer than loading, which would tell a full vault from a nearly empty decoy.
-- Tokens are runs of letters or digits, lower-cased. A query matches when every query word is a prefix of some token.
+- The first search after an unlock builds an in-memory inverted index of names, text on pages, and document types and holders from the decrypted records. Not the unlock itself: with a lot of OCR text the index takes far longer than loading, which would tell a full vault from a nearly empty decoy.
+- Tokens are runs of letters or digits, lower-cased and without accents, so "muller" finds "Müller". A query matches when every query word is a prefix of some token.
 - No file content is decrypted to search, and the index is never written to disk.
 - **No searchable encryption on disk:** we deliberately avoid on-disk schemes such as blind indexes, which leak query and access patterns.
 
@@ -394,7 +427,7 @@ If a decoy that has its own decoy is deleted, that third vault stays and can onl
 
 ### Delete
 
-- The record is deleted first, then the content and thumbnail blobs.
+- The record is deleted first, then the content, thumbnail and page blobs.
 - Each file is renamed to `.tmp`, overwritten with random bytes, fsynced, then removed. The rename comes first so that a running backup never takes a half-overwritten blob for a good one.
 - On flash storage with wear levelling, old blocks may survive. They are still ciphertext under keys that need the vault secret.
 
@@ -425,7 +458,7 @@ All decisions are in `core/src/backup/`, which has no network code. It drives a 
 
 | Remote name | Content |
 |---|---|
-| `<vault id>-b-<blob id>` | A content or thumbnail blob, byte for byte as on disk |
+| `<vault id>-b-<blob id>` | A content, thumbnail or page blob, byte for byte as on disk |
 | `<vault id>-h-<generation>-<tag>` | The head: key slots and the sealed manifest |
 
 - **The provider sees** random ids, sizes, the number of blobs, and when they were uploaded. It can also tell how many vaults are backed up in one account, a decoy included.
@@ -528,3 +561,4 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-21 | In-vault camera. No change to algorithms, keys or file formats: photos and videos go through the existing import. The sealed `settings` record gains `camera_keeps_location` (defaults to no). `VaultStore::set_thumbnail` replaces a thumbnail blob. A recording is imported while it is made, and must end with an explicit marker, so a cut-off one is never stored as complete | `core/src/store/tests.rs`: setting is sealed, survives a restart, locked errors, old records still load; thumbnail replaced without leftovers, bad image, locked. `core/src/media/`: location removed in both byte orders, unparseable Exif and XMP blanked; every MP4 sample found through the index. `app/rust/src/recording.rs`: read back in full, dropped, empty and locked recordings leave nothing |
 | 2026-12-22 | Encrypted backup and restore. New backup head format v1: a copy of the vault header and a manifest in encrypted file format v1 under MK, bound to vault id, generation and key slots. `VaultHeader::for_backup` leaves out the platform slot and, unless the user allows it, replaces the salt and passphrase slot with random bytes. The sealed `settings` record gains `backup_passphrase` (defaults to no). `secure_delete` renames before overwriting. No change to algorithms, keys, KDF parameters or existing formats | `core/tests/backup_restore.rs`: back up, wipe, restore, every file byte for byte. `core/src/backup/tests.rs`: head round trip, wrong key, tampering, truncation, head under another name, exchanged key slots; PIN refused by default; incremental, interrupted and stale runs; other phone, rollback, damaged vault; damaged, missing and swapped blobs on restore; no plaintext or names in the storage |
 | 2026-12-22 | Decoy vault and size padding. No change to algorithms, keys, KDF parameters or formats. Content, thumbnails and the backup manifest are padded with zeros or spaces before encryption, records with spaces. The sealed item record gains `thumbnail_size` and the sealed `settings` record gains `decoy`. `create_decoy` needs `verify_passphrase`, counts for the change delays and removes the platform slot; `enroll_platform_key` is refused in a vault that has a decoy. `remove_decoy` overwrites the key slots first. With several vaults, loading after unlock takes at least 0.5 s | `core/src/store/decoy_tests.rs`: neither vault sees the other's items, albums or search results, even by id; nothing in the decoy differs from a vault without one; delays; biometrics; removal with and without a backup; load time; same file sizes in both vaults; content of every size around the steps reads back exactly; unpadded items still read, too short ones fail. `core/src/store/padding.rs` unit tests. Existing tampering, truncation and wrong-key tests cover padded files |
+| 2026-12-22 | Documents. No change to algorithms, keys, KDF parameters or formats. Each page of a document is another encrypted blob, padded and bound to its vault and blob id like the others. The sealed item record gains `pages` (blob, size, text) and the document fields `holder`, `number` and `issue_date`. Backup, restore, delete and the clean-up at unlock cover page blobs | `core/src/store/document_tests.rs`: pages, text and fields read back after a restart, nothing of them on disk in plaintext; tampered, truncated and swapped page blobs fail, as does another vault; older records still load; delete and failed imports leave no page behind; locked errors. `core/src/store/decoy_tests.rs`: documents stay in their vault. `core/src/backup/tests.rs`, `core/tests/backup_restore.rs`: documents back up and restore byte for byte, a damaged page counts. `app/rust/src/documents.rs`: locking wipes an unsaved scan and stops reading |

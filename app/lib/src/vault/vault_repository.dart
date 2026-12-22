@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:vault/src/rust/api/documents.dart';
+import 'package:vault/src/rust/api/documents.dart' as rust;
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/rust/api/vault.dart' as rust;
 
@@ -135,6 +137,49 @@ abstract interface class VaultRepository {
   Future<void> deleteAlbum(String id);
   Future<List<VaultAlbum>> listAlbums();
   Future<void> setItemAlbum(String id, String? albumId);
+
+  /// The pages of the scan that is being made, in order. Android adds them
+  /// (`VaultCamera.scanPage`, `MediaTransfer.scan`). They are only in memory,
+  /// and [lock] wipes them.
+  List<ScannedPage> scanPages();
+
+  /// Most pages a scan can have.
+  int get maxScanPages;
+
+  /// The photo that a page of the scan is cut from (JPEG).
+  Future<Uint8List> scanPhoto(int page);
+
+  /// A page of the scan, cut out and straightened (JPEG), at most [maxSide]
+  /// pixels long.
+  Future<Uint8List> scanPreview(int page, {required int maxSide});
+
+  /// Changes how a page is cut out; see [ScannedPage]. Throws
+  /// [VaultError.invalidInput] if the corners don't form a page.
+  void adjustScanPage(int page, List<double> corners, int quarterTurns);
+
+  /// Takes a page out of the scan.
+  void removeScanPage(int page);
+
+  /// Drops the scan.
+  void clearScan();
+
+  /// Saves the scan as a document: a PDF, and a picture of each page. The
+  /// scan stays if that fails.
+  Future<VaultItem> saveScan(String name, DocumentDetails details);
+
+  /// A document's fields, with its full number.
+  Future<DocumentDetails> documentDetails(String id);
+
+  /// Changes a document's name and fields.
+  Future<void> updateDocument(String id, String name, DocumentDetails details);
+
+  /// The picture (JPEG) of a document's page, counted from 0.
+  Future<Uint8List> readPage(String id, int page);
+
+  /// Reads the text of one page that hasn't been read yet, which takes
+  /// seconds, and makes it searchable. Returns its document's id, or null if
+  /// every page is done. [lock] stops it.
+  Future<String?> readNextText();
 
   /// Turns encrypted backup on for the open vault, or changes whether it
   /// waits for Wi-Fi. `BackupService` does the uploading.
@@ -393,6 +438,66 @@ class BridgeVaultRepository implements VaultRepository {
   @override
   Future<void> setItemAlbum(String id, String? albumId) =>
       _guard(_api.setItemAlbum(id: id, albumId: albumId));
+
+  @override
+  List<ScannedPage> scanPages() => _api.scanPages();
+
+  @override
+  int get maxScanPages => rust.maxScanPages();
+
+  @override
+  Future<Uint8List> scanPhoto(int page) => _guard(_api.scanPhoto(id: page));
+
+  @override
+  Future<Uint8List> scanPreview(int page, {required int maxSide}) =>
+      _guard(_api.scanPreview(id: page, maxSide: maxSide));
+
+  @override
+  void adjustScanPage(int page, List<double> corners, int quarterTurns) {
+    try {
+      _api.adjustScanPage(
+        id: page,
+        corners: corners,
+        quarterTurns: quarterTurns,
+      );
+    } on VaultError catch (error) {
+      throw VaultException(error);
+    }
+  }
+
+  @override
+  void removeScanPage(int page) => _api.removeScanPage(id: page);
+
+  @override
+  void clearScan() => _api.clearScan();
+
+  @override
+  Future<VaultItem> saveScan(String name, DocumentDetails details) => _guard(
+        _api.saveScan(
+          name: name,
+          createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          details: details,
+        ),
+      );
+
+  @override
+  Future<DocumentDetails> documentDetails(String id) =>
+      _guard(_api.documentDetails(id: id));
+
+  @override
+  Future<void> updateDocument(
+    String id,
+    String name,
+    DocumentDetails details,
+  ) =>
+      _guard(_api.updateDocument(id: id, name: name, details: details));
+
+  @override
+  Future<Uint8List> readPage(String id, int page) =>
+      _guard(_api.readPage(id: id, page: page));
+
+  @override
+  Future<String?> readNextText() => _guard(_api.readNextText());
 
   @override
   Future<void> enableBackup({required bool wifiOnly}) =>

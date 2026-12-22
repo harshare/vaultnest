@@ -11,6 +11,8 @@ import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/rust/frb_generated.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
+import 'plaintext_files.dart';
+
 /// The in-vault camera through the real Kotlin, CameraX and Rust code: what
 /// it captures is in the vault, and nowhere else.
 ///
@@ -64,14 +66,14 @@ void main() {
       expect(jpeg.sublist(0, 2), [0xFF, 0xD8]);
       expect(await repository.readThumbnail(photo), isNotNull);
       expect(await camera.sharedMediaCount(), shared);
-      expect(_plaintextFiles(sandbox), isEmpty);
+      expect(plaintextFiles(sandbox), isEmpty);
 
       await open(video: true);
       await Future<void>.delayed(const Duration(seconds: 1));
       final recording = camera.record(onStarted: () {});
       await Future<void>.delayed(const Duration(seconds: 2));
       // Also while it is being made.
-      expect(_plaintextFiles(sandbox), isEmpty);
+      expect(plaintextFiles(sandbox), isEmpty);
       await Future<void>.delayed(const Duration(seconds: 1));
       await camera.stopRecording();
       final video = await recording;
@@ -79,7 +81,7 @@ void main() {
       expect(String.fromCharCodes(mp4.sublist(4, 8)), 'ftyp');
       expect(await repository.readThumbnail(video), isNotNull);
       expect(await camera.sharedMediaCount(), shared);
-      expect(_plaintextFiles(sandbox), isEmpty);
+      expect(plaintextFiles(sandbox), isEmpty);
 
       // Android's own player accepts it, and knows how long it is.
       final item = (await repository.list(kind: ItemKind.video)).single;
@@ -98,38 +100,11 @@ void main() {
         ),
       );
       expect(await camera.sharedMediaCount(), shared);
-      expect(_plaintextFiles(sandbox), isEmpty);
+      expect(plaintextFiles(sandbox), isEmpty);
       await camera.close();
       binding.framePolicy =
           LiveTestWidgetsFlutterBindingFramePolicy.fadePointers;
     },
     skip: !Platform.isAndroid,
   );
-}
-
-/// Files under [dir] that start like a JPEG or an MP4, or are the file that
-/// CameraX's recorder is told about but must never get.
-List<String> _plaintextFiles(Directory dir) {
-  final found = <String>[];
-  for (final file in dir.listSync(recursive: true, followLinks: false)) {
-    if (file is! File) continue;
-    if (file.path.endsWith('/unused')) found.add('recorder output');
-    final RandomAccessFile open;
-    try {
-      open = file.openSync();
-    } on FileSystemException {
-      continue; // gone again
-    }
-    final start = open.readSync(12);
-    open.closeSync();
-    final jpeg = start.length > 2 &&
-        start[0] == 0xFF &&
-        start[1] == 0xD8 &&
-        start[2] == 0xFF;
-    final mp4 =
-        start.length > 8 && String.fromCharCodes(start.sublist(4, 8)) == 'ftyp';
-    if (jpeg) found.add('JPEG');
-    if (mp4) found.add('MP4');
-  }
-  return found;
 }
