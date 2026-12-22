@@ -4,12 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/features/security/secret_text_field.dart';
-import 'package:vault/src/features/vault/photo_picker.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
 import 'fake_biometrics.dart';
-import 'fake_photo_picker.dart';
 import 'fake_vault_repository.dart';
 
 void main() {
@@ -21,7 +19,6 @@ void main() {
     container = ProviderContainer(
       overrides: [
         vaultRepositoryProvider.overrideWithValue(repo),
-        photoPickerProvider.overrideWithValue(FakePhotoPicker()),
         biometricUnlockProvider.overrideWithValue(biometrics),
       ],
     );

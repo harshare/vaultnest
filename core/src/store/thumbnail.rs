@@ -9,7 +9,7 @@
 use std::io::Cursor;
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
 use zeroize::{Zeroize, Zeroizing};
 
 /// Longest side of a thumbnail in pixels.
@@ -30,16 +30,25 @@ pub(crate) fn make_thumbnail(source: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     limits.max_image_height = Some(MAX_SOURCE_SIDE);
     limits.max_alloc = Some(MAX_DECODE_BYTES);
     reader.limits(limits);
-    let full = reader.decode().ok()?;
+    let mut decoder = reader.into_decoder().ok()?;
+    // Phones store portrait photos sideways and note the rotation in EXIF,
+    // which the thumbnail won't have.
+    let orientation = decoder.orientation().ok();
+    let full = DynamicImage::from_decoder(decoder).ok()?;
 
     // `thumbnail` also scales up, so only call it for images larger than the box.
-    let small = if full.width() > THUMBNAIL_MAX_SIDE || full.height() > THUMBNAIL_MAX_SIDE {
+    let mut small = if full.width() > THUMBNAIL_MAX_SIDE || full.height() > THUMBNAIL_MAX_SIDE {
         full.thumbnail(THUMBNAIL_MAX_SIDE, THUMBNAIL_MAX_SIDE)
             .into_rgb8()
     } else {
         full.to_rgb8()
     };
     full.into_bytes().zeroize();
+    if let Some(orientation) = orientation {
+        let mut turned = DynamicImage::ImageRgb8(small);
+        turned.apply_orientation(orientation);
+        small = turned.into_rgb8();
+    }
 
     let mut out = Zeroizing::new(Vec::new());
     let encoded = JpegEncoder::new_with_quality(&mut *out, JPEG_QUALITY).encode_image(&small);
@@ -77,6 +86,20 @@ pub(crate) mod tests {
         let decoded =
             image::load_from_memory(&make_thumbnail(&png(40, 30)).expect("thumb")).expect("decode");
         assert_eq!((decoded.width(), decoded.height()), (40, 30));
+    }
+
+    #[test]
+    fn exif_rotation_is_applied() {
+        let mut jpeg = Vec::new();
+        JpegEncoder::new(&mut jpeg)
+            .encode_image(&RgbImage::new(400, 200))
+            .expect("jpeg");
+        // An APP1 segment right after SOI: big-endian TIFF, one entry,
+        // orientation (0x0112, SHORT) = 6: rotate 90 degrees clockwise.
+        let exif = b"\xFF\xE1\x00\x22Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+        jpeg.splice(2..2, exif.iter().copied());
+        let thumb = image::load_from_memory(&make_thumbnail(&jpeg).expect("thumb")).expect("dec");
+        assert_eq!((thumb.width(), thumb.height()), (128, 256));
     }
 
     #[test]

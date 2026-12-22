@@ -22,6 +22,11 @@ class HomeScreen extends StatelessWidget {
             title: const Text('Photos & videos'),
             onTap: () => context.push('/photos'),
           ),
+          ListTile(
+            leading: const Icon(Icons.photo_album_outlined),
+            title: const Text('Albums & files'),
+            onTap: () => context.push('/albums'),
+          ),
           const ListTile(
             leading: Icon(Icons.description_outlined),
             title: Text('Documents'),

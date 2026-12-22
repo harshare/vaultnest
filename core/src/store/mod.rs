@@ -27,13 +27,14 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use zeroize::Zeroizing;
 
 use crate::aead;
 use crate::error::{CoreError, Result};
-use crate::file::{decrypt_bytes, decrypt_file, encrypt_file};
+use crate::file::{decrypt_bytes, decrypt_file, encrypt_file, ChunkReader};
 use crate::kdf::KdfParams;
 use crate::keys::{MasterKey, PlatformKey};
 use crate::recovery::RecoveryPhrase;
@@ -44,32 +45,6 @@ pub use model::{
     ListFilter, VaultId,
 };
 pub use thumbnail::THUMBNAIL_MAX_SIDE;
-
-/// Overwrites a file with random bytes, syncs and deletes it (best effort
-/// on flash storage). For plaintext the app had to put on disk, such as a
-/// video handed to a platform player. A missing file is not an error.
-pub fn wipe_file(path: &Path) -> Result<()> {
-    fsutil::secure_delete(path)
-}
-
-/// Wipes every regular file directly inside `dir` with [`wipe_file`] and
-/// returns how many were removed. A missing directory counts as empty.
-pub fn wipe_dir(dir: &Path) -> Result<usize> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
-        Err(e) => return Err(e.into()),
-    };
-    let mut removed = 0;
-    for entry in entries {
-        let entry = entry?;
-        if entry.file_type()?.is_file() {
-            fsutil::secure_delete(&entry.path())?;
-            removed += 1;
-        }
-    }
-    Ok(removed)
-}
 
 use attempts::Attempts;
 use model::{Record, RecordFile, VaultSettings, RECORD_VERSION};
@@ -101,6 +76,8 @@ pub struct VaultStore {
     session: Option<Session>,
     attempts: Attempts,
     failed_before_unlock: u32,
+    /// Number of sessions opened so far.
+    sessions: u64,
 }
 
 impl core::fmt::Debug for VaultStore {
@@ -129,6 +106,39 @@ struct Session {
     /// Passphrase changes since unlock, and when the last one was.
     changes: u32,
     last_change: i64,
+    /// Tells this session apart from any other, including a later one of the
+    /// same vault.
+    serial: u64,
+    /// The item being played (see [`VaultStore::read_at`]).
+    reader: Mutex<Option<(BlobId, ChunkReader<File>)>>,
+}
+
+/// An item encrypted by [`VaultStore::prepare_import`] but not yet in the
+/// vault. Dropping it uncommitted deletes its files.
+#[derive(Debug)]
+pub struct PreparedImport {
+    session: u64,
+    meta: ItemMeta,
+    blobs: PendingBlobs,
+}
+
+/// Blob files that no record refers to yet. Deleted on drop unless kept.
+#[derive(Debug, Default)]
+struct PendingBlobs(Vec<PathBuf>);
+
+impl PendingBlobs {
+    fn keep(mut self) {
+        self.0.clear();
+    }
+}
+
+impl Drop for PendingBlobs {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            // Best effort: what is left is removed at the next unlock.
+            let _ = fsutil::secure_delete(path);
+        }
+    }
 }
 
 impl VaultStore {
@@ -143,6 +153,7 @@ impl VaultStore {
             session: None,
             attempts,
             failed_before_unlock: 0,
+            sessions: 0,
         })
     }
 
@@ -375,7 +386,42 @@ impl VaultStore {
     /// Encrypts `input` into the vault as a new item and returns its id.
     /// Makes an encrypted thumbnail when possible (see [`ImportRequest`]).
     pub fn import<R: Read>(&mut self, input: R, mut request: ImportRequest) -> Result<ItemId> {
-        self.session_mut()?.import(input, &mut request)
+        let prepared = self.session()?.prepare_import(input, &mut request)?;
+        self.commit_import(prepared)
+    }
+
+    /// First half of [`VaultStore::import`], and the slow one: encrypts
+    /// `input` and its thumbnail to disk. Needs only shared access, so the
+    /// vault can be read meanwhile. Finish with
+    /// [`VaultStore::commit_import`].
+    pub fn prepare_import<R: Read>(
+        &self,
+        input: R,
+        mut request: ImportRequest,
+    ) -> Result<PreparedImport> {
+        self.session()?.prepare_import(input, &mut request)
+    }
+
+    /// Adds a prepared item to the vault and returns its id. Fails with
+    /// [`CoreError::Locked`] if the vault was locked since it was prepared,
+    /// even if it is open again.
+    pub fn commit_import(&mut self, prepared: PreparedImport) -> Result<ItemId> {
+        let PreparedImport {
+            session,
+            meta,
+            blobs,
+        } = prepared;
+        let s = self.session_mut()?;
+        if s.serial != session {
+            return Err(CoreError::Locked);
+        }
+        if meta.album.is_some_and(|a| !s.albums.contains_key(&a)) {
+            return Err(CoreError::NotFound);
+        }
+        let id = meta.id;
+        s.save_item(meta)?;
+        blobs.keep();
+        Ok(id)
     }
 
     /// Streams an item's plaintext to `output`. On error, discard what was
@@ -392,44 +438,37 @@ impl VaultStore {
         )
     }
 
-    /// Decrypts an item to a new plaintext file inside `dir`, for platform
-    /// players that only accept a file path (video). **This writes
-    /// plaintext to disk**: use an app-private, non-backed-up directory and
-    /// wipe it with [`wipe_dir`] on lock, on background and at launch.
+    /// Reads part of an item's plaintext, starting at `offset`, for video
+    /// players that seek. Returns the number of bytes copied; fewer than
+    /// `buf.len()` only at the end. On error, discard what is in `buf`.
     ///
-    /// The file gets a random name plus the original extension (AVPlayer
-    /// needs it), permissions 0600, and is wiped again if decryption fails.
-    pub fn export_for_playback(&self, id: ItemId, dir: &Path) -> Result<PathBuf> {
+    /// The item last read stays open until another is read, it is deleted or
+    /// the vault locks.
+    pub fn read_at(&self, id: ItemId, offset: u64, buf: &mut [u8]) -> Result<usize> {
         let s = self.session()?;
-        let meta = s.items.get(&id).ok_or(CoreError::NotFound)?;
-        let extension = Path::new(&meta.name)
-            .extension()
-            .and_then(|e| e.to_str())
-            .filter(|e| e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()))
-            .map(|e| format!(".{}", e.to_ascii_lowercase()))
-            .unwrap_or_default();
-        fs::create_dir_all(dir)?;
-        let path = dir.join(format!("{}{extension}", BlobId::random().to_hex()));
-
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut writer = BufWriter::new(options.open(&path)?);
-        let result = self
-            .read_stream(id, &mut writer)
-            .and_then(|_| writer.flush().map_err(CoreError::from));
-        drop(writer);
-        match result {
-            Ok(_) => Ok(path),
-            Err(e) => {
-                let _ = fsutil::secure_delete(&path);
-                Err(e)
+        let blob = s.items.get(&id).ok_or(CoreError::NotFound)?.content_blob;
+        let mut open = s.reader.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((current, reader)) = open.as_mut() {
+            if *current == blob {
+                return reader.read_at(offset, buf);
             }
         }
+        *open = None;
+        let file = File::open(s.blob_path(blob))?;
+        let reader = ChunkReader::open(&s.master_key, &s.blob_file_id(blob), file)?;
+        open.insert((blob, reader)).1.read_at(offset, buf)
+    }
+
+    /// Checks that an item can be read back in full: every byte decrypts and
+    /// the size is what was imported. Call before the user deletes the
+    /// original. The plaintext goes to `output`, normally
+    /// [`std::io::sink`]; one that fails stops the check early.
+    pub fn verify<W: Write>(&self, id: ItemId, output: W) -> Result<()> {
+        let size = self.get(id)?.size;
+        if self.read_stream(id, output)? != size {
+            return Err(CoreError::Decrypt);
+        }
+        Ok(())
     }
 
     /// The decrypted thumbnail (JPEG), if the item has one.
@@ -483,6 +522,7 @@ impl VaultStore {
         fsutil::secure_delete(&s.record_path(id.as_bytes()))?;
         s.items.remove(&id);
         s.index.remove(&meta);
+        *s.reader.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
         fsutil::secure_delete(&s.blob_path(meta.content_blob))?;
         if let Some(thumb) = meta.thumbnail_blob {
             fsutil::secure_delete(&s.blob_path(thumb))?;
@@ -612,7 +652,9 @@ impl VaultStore {
             }
         }
         let (vault_id, header, master_key) = found.ok_or(CoreError::Decrypt)?;
-        let session = Session::load(vault_id, self.vault_dir(vault_id), header, master_key)?;
+        let mut session = Session::load(vault_id, self.vault_dir(vault_id), header, master_key)?;
+        self.sessions += 1;
+        session.serial = self.sessions;
         self.session = Some(session);
         self.failed_before_unlock = self.attempts.failures();
         self.attempts.clear();
@@ -644,6 +686,8 @@ impl Session {
             change_allowed: false,
             changes: 0,
             last_change: 0,
+            serial: 0,
+            reader: Mutex::new(None),
         }
     }
 
@@ -690,7 +734,11 @@ impl Session {
         Ok(session)
     }
 
-    fn import<R: Read>(&mut self, mut input: R, request: &mut ImportRequest) -> Result<ItemId> {
+    fn prepare_import<R: Read>(
+        &self,
+        mut input: R,
+        request: &mut ImportRequest,
+    ) -> Result<PreparedImport> {
         let name = valid_name(&request.name)?;
         if let Some(album) = request.album {
             if !self.albums.contains_key(&album) {
@@ -698,11 +746,16 @@ impl Session {
             }
         }
 
+        let mut blobs = PendingBlobs::default();
         let content_blob = BlobId::random();
-        let app_thumbnail = request.thumbnail.take().map(Zeroizing::new);
-        let mut thumbnail = None;
+        blobs.0.push(self.blob_path(content_blob));
+        let mut thumbnail = request
+            .thumbnail
+            .take()
+            .map(Zeroizing::new)
+            .and_then(|source| thumbnail::make_thumbnail(&source));
 
-        let size = if request.item_type == ItemType::Photo && app_thumbnail.is_none() {
+        let size = if request.item_type == ItemType::Photo && thumbnail.is_none() {
             let mut buffer = Zeroizing::new(Vec::new());
             input
                 .by_ref()
@@ -715,45 +768,35 @@ impl Session {
                 self.write_blob(content_blob, Cursor::new(&buffer[..]).chain(input))?
             }
         } else {
-            if let Some(source) = &app_thumbnail {
-                thumbnail = thumbnail::make_thumbnail(source);
-            }
             self.write_blob(content_blob, input)?
         };
 
         let thumbnail_blob = match thumbnail {
             Some(thumb) => {
                 let blob = BlobId::random();
-                if let Err(e) = self.write_blob(blob, &thumb[..]) {
-                    let _ = fsutil::secure_delete(&self.blob_path(content_blob));
-                    return Err(e);
-                }
+                blobs.0.push(self.blob_path(blob));
+                self.write_blob(blob, &thumb[..])?;
                 Some(blob)
             }
             None => None,
         };
 
-        let meta = ItemMeta {
-            id: ItemId::random(),
-            item_type: request.item_type,
-            name,
-            album: request.album,
-            created_at: request.created_at,
-            size,
-            content_blob,
-            thumbnail_blob,
-            document: request.document.take(),
-            ocr_text: request.ocr_text.take(),
-        };
-        let id = meta.id;
-        if let Err(e) = self.save_item(meta) {
-            let _ = fsutil::secure_delete(&self.blob_path(content_blob));
-            if let Some(t) = thumbnail_blob {
-                let _ = fsutil::secure_delete(&self.blob_path(t));
-            }
-            return Err(e);
-        }
-        Ok(id)
+        Ok(PreparedImport {
+            session: self.serial,
+            meta: ItemMeta {
+                id: ItemId::random(),
+                item_type: request.item_type,
+                name,
+                album: request.album,
+                created_at: request.created_at,
+                size,
+                content_blob,
+                thumbnail_blob,
+                document: request.document.take(),
+                ocr_text: request.ocr_text.take(),
+            },
+            blobs,
+        })
     }
 
     /// Encrypts `input` into a new blob file. Returns plaintext size.

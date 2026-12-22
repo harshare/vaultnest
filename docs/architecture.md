@@ -37,7 +37,7 @@ Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_
 UI ──> riverpod providers ──> VaultRepository ──> generated bindings ──> vault_bridge (VaultApi) ──> vault_core::VaultStore
 ```
 
-- **`VaultApi`** (`app/rust/src/api/vault.rs`) is an opaque handle around `RwLock<VaultStore>`. Reads take the read lock and can run in parallel. Import, delete, unlock and lock take the write lock, so a lock request waits for a running import.
+- **`VaultApi`** (`app/rust/src/api/vault.rs`) is an opaque handle around `RwLock<VaultStore>`. Reads take the read lock and can run in parallel. Imports encrypt under the read lock too, and take the write lock only to add the finished item. Delete, unlock and lock take the write lock. A lock request stops running transfers instead of waiting (see "Moving media in and out").
 - **Off the UI isolate:** every bridge function except `isUnlocked`, `coreVersion` and `maskNumber` is async. The bridge runs them on its Rust thread pool, so Argon2id, encryption, thumbnails and decryption never block the Dart UI isolate. Dart only awaits results.
 - **`VaultRepository`** is an interface with two implementations:
   - `BridgeVaultRepository`, the real one.
@@ -45,8 +45,8 @@ UI ──> riverpod providers ──> VaultRepository ──> generated bindings
 
   It turns the bridge's error enum into `VaultException(code)`. Codes are deliberately coarse: `wrongSecretOrCorrupted` never says which secret was wrong.
 - **State:** `vaultControllerProvider` holds a `VaultState`: `VaultLocked(error?)`, `VaultUnlocking` or `VaultUnlocked(vaultId)`.
-  - The item, thumbnail and image-bytes providers watch that state, so locking drops decrypted data held in Dart.
-  - The thumbnail and image-bytes providers are auto-dispose, so decrypted data is held only while something displays it.
+  - The item and album providers watch that state, so locking drops the metadata held in Dart.
+  - Photos and thumbnails are loaded by `VaultImage`, an `ImageProvider`. It zeroes the decrypted bytes once Flutter has them, and the decoded pixels stay only in Flutter's image cache, which is limited in size and emptied on lock and delete.
 - **Secrets passed to Rust:** passphrases and imported bytes go over as `Uint8List` and are zeroed in Rust and in Dart after the call.
   - **Not covered:** a passphrase typed into a `TextField` is a Dart `String`, which is immutable and can't be cleared. The bridge's internal serialization buffers aren't zeroed either.
 
@@ -57,21 +57,35 @@ UI ──> riverpod providers ──> VaultRepository ──> generated bindings
   - The Dart side throws if it sees an error or the stream stops without that event.
   - Errors are deliberately not returned as Rust `Err`: flutter_rust_bridge delivers a stream function's `Err` *outside* the stream, so a failed or truncated read would look like a complete, shorter file. The integration tests caught this.
 - **`readBytes`** collects the stream in memory, for `Image.memory`. Images never touch disk.
-- **Video, the one exception to R1:** Flutter's `video_player` (ExoPlayer, AVPlayer) only accepts a file path or URL. So `openForPlayback` decrypts the video to `<app cache>/playback/<random>.<ext>`:
-  - Permissions are `0600`, and the cache directory is excluded from backups.
-  - The extension is kept because AVPlayer needs it to detect the format.
-  - The directory is wiped (overwrite, fsync, delete) on lock, whenever the app is hidden or paused (`VaultLifecycleGuard`), and at every launch in `main()`. The launch wipe covers a previous run that was killed before it could clean up.
-  - **To remove the temp file:** a native data source (Android `DataSource`, iOS `AVAssetResourceLoaderDelegate`) or a token-protected loopback server that serves decrypted chunk ranges. The chunked file format already allows random access by chunk.
+- **Video** is played by Android's own `MediaPlayer`, fed by a `MediaDataSource` (`VaultPlayer.kt`). The player asks for byte ranges, `VaultStore::read_at` decrypts just the 64 KiB chunks they touch, and the bytes go over JNI into the player. **No decrypted file is written.** The picture reaches Flutter as a texture.
+  - Every chunk is authenticated before the player sees it. When the vault locks, the next range fails and playback stops.
+  - The core keeps the open item's file key and one decrypted chunk in memory, zeroized on lock, on delete or when another item is opened. The player's own buffers live in Android's media process and are not ours to wipe.
+  - iOS has no player yet. It will need an `AVAssetResourceLoaderDelegate` on the same `read_at`.
+
+### Moving media in and out (`MediaTransfer.kt`)
+
+```
+content URI ──InputStream──> JNI (android.rs) ──> VaultStore::prepare_import ──> encrypted blob     import
+encrypted blob ──> VaultStore::read_stream ──> JNI ──OutputStream──> MediaStore                      export
+```
+
+- **Content never enters Dart**, and no copy goes to a cache or temp file. That is why we don't use `image_picker` or `file_picker`: both copy the picked file into the app's cache directory. Bytes move 64 KiB at a time, so a video of any length can be imported. The transfer buffers on both sides are zeroed afterwards. Dart knows picked items only by their position.
+- **Previews:** Android's decoders make a 512 px preview from the content URI (photos including HEIC and WebP on Android 9+, and a video frame). The core re-encodes it to the thumbnail. If there is none, the core decodes JPEG and PNG itself, honouring EXIF rotation.
+- **Location:** Android's photo picker removes GPS data from the photos it hands over. The vault's copy has no location, so deleting the original loses it.
+- **Locking doesn't wait for a transfer** (R5). Imports, exports and reads hold the store's read lock and check a flag at every chunk (`app/rust/src/shared.rs`); a lock request sets it, so they fail and clean up first. `prepare_import` writes the blobs and `commit_import` adds the record. An item prepared before a lock can't be committed after it.
+- **Deleting originals** always needs three yeses: the vault's copy must read back in full (`VaultStore::verify`), the user must agree in the app, and again on Android's own screen (`MediaStore.createDeleteRequest`, Android 11+). Offered only for items in the phone's own gallery.
+  - The photo picker doesn't return gallery URIs. For its local provider, the last part of the picker URI is the gallery id. This isn't documented by Android, so it is used only for the exact URI shape we know, and Android shows the user the photos before deleting.
+- **Export** writes to `Pictures/Vaultnest`, `Movies/Vaultnest` or `Download/Vaultnest` after a warning that copies aren't encrypted. The file is hidden from other apps (`IS_PENDING`) until complete, and deleted if anything fails. If Android fails while publishing it, the file is emptied first, because it may already have been renamed out of reach of the delete. Before Android 10 the user picks a folder instead.
 
 ### Auto-lock and screen protection (R5)
 
 - `VaultLifecycleGuard` locks the vault when the app is hidden or paused. `inactive` alone does not lock, because the notification shade and the biometric prompt cause it.
 - It also locks after **60 s without touches or key presses** (`IdleLock`, `app/lib/src/features/security/idle_lock.dart`).
+- `VaultController.whileBusy(action)` and `holdIdleLock()` pause only the idle lock, during an import, export or playing video. Going to the background still locks at once, which stops an import. The screen is kept on meanwhile.
 - `VaultController.whileAway(action)` suspends the background lock while the app deliberately leaves the foreground, such as for a system picker or the camera. The idle timer keeps counting, but if it fires while away it starts over instead of locking.
 - Lock calls `VaultStore::lock`, which zeroizes keys and metadata.
 - `MainActivity` sets `FLAG_SECURE` before the first frame: no screenshots, screen recording or app-switcher previews. On iOS, `IdleLock` paints an opaque cover whenever the app is not in the foreground.
 - `SecretTextField` is used for every secret. It is obscured, has no suggestions, autocorrect, IME personalised learning or autofill, and allows no selection or context menu, so nothing reaches the clipboard.
-- **Known gap:** a video playing with no touches locks after 60 s. The player should suspend the idle timer while playing.
 
 ### Biometric unlock (Android, R4)
 
@@ -112,8 +126,15 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 - **Lock during unlock:** if the app goes to the background while a key is being derived, the vault is locked again as soon as that finishes.
 - **Recovery phrase exception.** The phrase is key material, but it must be shown once, and Flutter can only draw Dart strings, so it is the one secret that crosses into Dart. It is held in `setupProvider` only until the user has typed 3 of its words back, and is dropped on lock. There is no copy button.
 - **Lock** also clears Flutter's decoded-image cache; the memory is freed, not overwritten.
-- **Photo import** (`photos/`, `vault/photo_picker.dart`): the Android system photo picker is called from `MainActivity` over the `vaultnest/photo_picker` method channel inside `whileAway`. The photo is read from its content URI straight into memory (at most 64 MiB) and passed to `importBytes`. No copy goes to a cache or temp file, which is why we don't use `image_picker` or `file_picker`: both copy the picked file into the app's cache directory. The Kotlin buffers are zero-filled after the hand-off. The channel delivers the bytes to Dart as a read-only view, so the picker copies them into a writable buffer that `importBytes` zeroes; the read-only original can only be freed, not wiped. iOS has no picker yet.
-- **Deleting photos** (`photos/delete_photos.dart`): from the viewer, or several at once by selecting them in the grid. Always confirmed first, because there is no trash or undo. It calls `VaultRepository.delete` for each photo (see [Delete](#delete)) and then clears Flutter's image cache, so decoded copies of deleted photos don't stay there until lock.
+- **Media** (`media/`): `ItemsScreen` shows all photos and videos, one album, or the Files album. Files is not a stored album: it lists every item of type file, so it can't be renamed or deleted. An item is in at most one album.
+- **Import** (`import_items.dart`): pick up to 100 items, a progress sheet that can be stopped, then the offer to delete the originals. One bad item doesn't stop the rest. iOS has no import, export or player yet.
+- **Viewer** (`viewer_screen.dart`): swipe between items, pinch or double-tap to zoom, and videos play when tapped. Photos are decoded at up to 4096 px a side, so a very large one can't exhaust memory.
+- **Deleting items** (`delete_items.dart`): from the viewer, or several at once by selecting them. Always confirmed first, because there is no trash or undo. It calls `VaultRepository.delete` for each item (see [Delete](#delete)) and then clears Flutter's image cache, so decoded copies don't stay there until lock.
+
+### Large vaults
+
+- The grid builds only visible tiles, and `VaultImage` lets Flutter hold back decryption during a fast fling. `test/features/media/large_vault_test.dart` checks both with 5,000 photos.
+- Measured with 5,000 photos on a 4-core x86 cloud machine, not a phone: unlock 0.2 s including key derivation, listing in Rust 2 ms, one thumbnail 0.1 ms. Passing the list to Dart takes about 15–45 ms on the UI isolate in debug mode, once after each change. If that shows as a hitch on phones, load the list in pages.
 
 ## Key hierarchy (implemented in `vault_core`)
 
@@ -325,5 +346,6 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-21 | Platform key handling: an Android Keystore AES-256-GCM key (StrongBox when available, per-use strong biometric, invalidated on new enrolment) wraps a random 32-byte platform key. The key goes Kotlin → Rust over JNI, never through Dart; `VaultApi::unlock_with_platform_key`/`enroll_platform_key` removed. Added `VaultStore::has_platform_key` | `core/src/store/tests.rs`: has/enrol/remove platform key, locked errors. `app/rust/src/platform.rs`: enrol while locked fails, enrol, wrong platform key, unlock with platform key reaches Dart's store, remove, no store after the handle is dropped. Kotlin: needs an on-device check |
 | 2026-12-20 | Bridge: `VaultApi` exposes `VaultStore` to Dart. `export_for_playback` writes **plaintext video** to an app-private cache dir (0600, random name), wiped by `wipe_dir` on lock, background and launch (documented R1 exception). `read_stream` reports failures in-stream with an explicit end event | `core/src/store/tests.rs`: export and wipe. `app/integration_test/vault_test.dart` on device: create, import, lock, unlock, read back; streaming; truncation fails instead of returning partial data; playback file wiped on lock; decoy isolation |
 | 2026-12-21 | Key slots can be replaced on an open vault: `VaultStore::change_passphrase` (new salt) and `renew_recovery_phrase` (new 256-bit phrase; the old one stops working). No format change. New sealed `settings` record. Escalating delays after wrong passphrases (`attempts`, unencrypted). PIN and passphrase strength check (`zxcvbn`). `write_atomic` replaces a stale temp file instead of failing forever | `core/src/vault.rs`: renew keeps other slots, old phrase and wrong master key fail, tampered slot fails. `core/src/store/tests.rs`: change after recovery, passphrase in use, locked errors, unconfirmed phrase survives a restart, delays survive a restart and apply to the right passphrase too. `attempts.rs`, `strength.rs`, `fsutil.rs` unit tests |
+| 2026-12-21 | `ChunkReader`: random access to file format v1 for video, using the same STREAM construction, keys, nonces and AAD through RustCrypto's `StreamPrimitive` (no format change). The last chunk is authenticated on open, so the length is known to be genuine. `VaultStore::read_at`, `verify`, and import split into `prepare_import` and `commit_import`. **Removed** `export_for_playback`, `wipe_dir` and `wipe_file`: no plaintext video file any more | `core/src/file/tests.rs`: matches plaintext at every boundary, wrong key and file id, truncation at every length, appended data, tampered and reordered chunks. `core/src/store/tests.rs`: seeking, lock, delete, damaged copy fails `verify`, failed import leaves no files, commit after a lock is refused. `app/rust/src/shared.rs`: a lock stops a running import |
 | 2026-12-21 | Unlock pattern: passed to the existing passphrase slot as `pattern:<dots>`. No change to algorithms, parameters or file formats | `core/src/strength.rs`: length, drawable, common shapes in every direction, number of patterns. `core/src/store/tests.rs`: opens only with the same dots in the same order; the same digits as a PIN fail |
 | 2026-12-21 | `VaultStore::change_passphrase` now needs `verify_passphrase` (current passphrase) or an unlock with the recovery phrase first, once per change. Wrong current passphrases use the wrong-attempt counter; repeated changes are delayed as well. No change to algorithms, parameters or file formats | `core/src/store/tests.rs`: refused when only unlocked (passphrase or platform key), after a wrong, empty or other vault's passphrase, after a re-lock and for a second change; other slots keep working; delays for wrong ones and for repeated changes; locked error |

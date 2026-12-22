@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' show VoidCallback;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 import 'package:vault/src/vault/vault_state.dart';
@@ -36,26 +36,9 @@ final FutureProvider<List<VaultItem>> vaultItemsProvider =
   return await ref.watch(vaultRepositoryProvider).list();
 });
 
-/// Decrypted thumbnail for an item, held only while something displays it
-/// and dropped on lock.
-final FutureProviderFamily<Uint8List?, String> vaultThumbnailProvider =
-    FutureProvider.autoDispose.family<Uint8List?, String>((ref, id) async {
-  final state = ref.watch(vaultControllerProvider);
-  if (state is! VaultUnlocked) return null;
-  return await ref.watch(vaultRepositoryProvider).readThumbnail(id);
-});
-
-/// Decrypted content for an image item, held only while displayed and
-/// dropped on lock. In memory only; never written to disk.
-final FutureProviderFamily<Uint8List?, String> vaultImageBytesProvider =
-    FutureProvider.autoDispose.family<Uint8List?, String>((ref, id) async {
-  final state = ref.watch(vaultControllerProvider);
-  if (state is! VaultUnlocked) return null;
-  return await ref.watch(vaultRepositoryProvider).readBytes(id);
-});
-
 class VaultController extends Notifier<VaultState> {
   int _autoLockSuspensions = 0;
+  int _idleLockHolds = 0;
 
   /// Bumped by every [lock], so an unlock that was running when the vault
   /// was told to lock (app sent to the background) doesn't stay open.
@@ -103,7 +86,7 @@ class VaultController extends Notifier<VaultState> {
         usedRecoveryPhrase: true,
       );
 
-  /// Locks the vault and wipes plaintext playback files.
+  /// Locks the vault. Running imports, exports and playback stop.
   Future<void> lock() async {
     _locks++;
     await _repository.lock();
@@ -129,6 +112,31 @@ class VaultController extends Notifier<VaultState> {
       return await action();
     } finally {
       _autoLockSuspensions--;
+    }
+  }
+
+  /// Whether the idle lock should wait: while away, and while something runs
+  /// that the user watches without touching the screen.
+  bool get idleLockSuspended => autoLockSuspended || _idleLockHolds > 0;
+
+  /// Makes the idle lock wait until the returned function is called. Going
+  /// to the background still locks.
+  VoidCallback holdIdleLock() {
+    _idleLockHolds++;
+    var held = true;
+    return () {
+      if (held) _idleLockHolds--;
+      held = false;
+    };
+  }
+
+  /// Runs [action] (e.g. a long import) without the idle lock.
+  Future<T> whileBusy<T>(Future<T> Function() action) async {
+    final release = holdIdleLock();
+    try {
+      return await action();
+    } finally {
+      release();
     }
   }
 

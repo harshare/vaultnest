@@ -44,14 +44,11 @@ void main() {
 
   late Directory temp;
   late BridgeVaultRepository repository;
-  late Directory playbackDir;
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('vault_it');
-    playbackDir = Directory('${temp.path}/playback');
     repository = await BridgeVaultRepository.open(
       root: Directory('${temp.path}/vaults'),
-      playbackDir: playbackDir,
     );
   });
 
@@ -122,7 +119,7 @@ void main() {
     );
   });
 
-  testWidgets('streamed reads arrive in chunks without touching disk', (
+  testWidgets('streamed reads arrive in chunks', (
     _,
   ) async {
     const passphrase = 'stream test';
@@ -138,7 +135,6 @@ void main() {
     expect(chunks.length, greaterThan(1));
     expect(chunks.every((c) => c.length <= 64 * 1024), isTrue);
     expect(chunks.expand((c) => c).toList(), data);
-    expect(playbackDir.existsSync(), isFalse, reason: 'no plaintext files');
   });
 
   testWidgets('a truncated file fails instead of returning partial data', (
@@ -180,26 +176,6 @@ void main() {
       repository.readBytes(item.id),
       VaultError.wrongSecretOrCorrupted,
     );
-  });
-
-  testWidgets('video playback file is wiped on lock', (_) async {
-    const passphrase = 'playback test';
-    await repository.createVault(utf8Bytes(passphrase));
-    await repository.unlock(utf8Bytes(passphrase));
-    final data = Uint8List.fromList(List.generate(100000, (i) => i % 7));
-    final item = await repository.importBytes(
-      Uint8List.fromList(data),
-      const ImportOptions(name: 'clip.mp4', kind: ItemKind.video, createdAt: 0),
-    );
-
-    final file = await repository.openForPlayback(item.id);
-    expect(file.path.endsWith('.mp4'), isTrue);
-    expect(file.path.contains('clip'), isFalse);
-    expect(await file.readAsBytes(), data);
-
-    await repository.lock();
-    expect(file.existsSync(), isFalse);
-    expect(playbackDir.listSync(), isEmpty);
   });
 
   testWidgets('a decoy vault opens with its own passphrase only', (_) async {

@@ -63,7 +63,7 @@ void main() {
     expect((state() as VaultLocked).error, VaultError.invalidRecoveryPhrase);
   });
 
-  test('lock wipes playback files and clears item lists', () async {
+  test('lock clears item lists', () async {
     await controller().unlock('correct horse');
     await repository.importBytes(
       Uint8List.fromList([1, 2, 3]),
@@ -74,28 +74,7 @@ void main() {
     await controller().lock();
     expect(state(), isA<VaultLocked>());
     expect(repository.lockCalls, 1);
-    expect(repository.wipeCalls, 1);
     expect(await container.read(vaultItemsProvider.future), isEmpty);
-  });
-
-  test('image bytes are only available while unlocked', () async {
-    await controller().unlock('correct horse');
-    final item = await repository.importBytes(
-      Uint8List.fromList([9, 8, 7]),
-      const ImportOptions(name: 'b.png', kind: ItemKind.photo, createdAt: 0),
-    );
-    final sub =
-        container.listen(vaultImageBytesProvider(item.id), (previous, next) {});
-    expect(
-      await container.read(vaultImageBytesProvider(item.id).future),
-      [9, 8, 7],
-    );
-    await controller().lock();
-    expect(
-      await container.read(vaultImageBytesProvider(item.id).future),
-      isNull,
-    );
-    sub.close();
   });
 
   test('whileAway suspends auto-lock only during the action', () async {
@@ -104,5 +83,16 @@ void main() {
       expect(controller().autoLockSuspended, isTrue);
     });
     expect(controller().autoLockSuspended, isFalse);
+  });
+
+  test('the idle lock waits while busy, auto-lock does not', () async {
+    await controller().whileBusy(() async {
+      final release = controller().holdIdleLock();
+      release();
+      release(); // twice is harmless
+      expect(controller().idleLockSuspended, isTrue);
+      expect(controller().autoLockSuspended, isFalse);
+    });
+    expect(controller().idleLockSuspended, isFalse);
   });
 }

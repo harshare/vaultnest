@@ -28,8 +28,8 @@ class IdleLock extends StatefulWidget {
   /// Locks the vault. Called at most once per unlock.
   final VoidCallback onLock;
 
-  /// Checked when the timer fires. While true (a system picker or camera is
-  /// open, so no touches reach the app) the timer starts over instead.
+  /// Checked when the timer fires. While true (a system picker is open, or a
+  /// video plays, so no touches are expected) the timer starts over instead.
   final bool Function()? isSuspended;
 
   final Duration idleTimeout;

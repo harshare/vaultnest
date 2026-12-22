@@ -28,10 +28,12 @@
 //!
 //! An empty file is one empty last chunk (16 bytes).
 
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 use chacha20poly1305::aead::generic_array::GenericArray;
-use chacha20poly1305::aead::stream::{DecryptorBE32, EncryptorBE32};
+use chacha20poly1305::aead::stream::{
+    DecryptorBE32, EncryptorBE32, NewStream, StreamBE32, StreamPrimitive,
+};
 use chacha20poly1305::aead::Payload;
 use chacha20poly1305::XChaCha20Poly1305;
 use zeroize::Zeroizing;
@@ -79,32 +81,15 @@ pub fn decrypt_file<R: Read, W: Write>(
     mut input: R,
     mut output: W,
 ) -> Result<u64> {
-    let mut header = [0u8; FILE_HEADER_LEN];
-    if read_full(&mut input, &mut header)? != FILE_HEADER_LEN {
-        return Err(CoreError::Malformed);
-    }
-    if &header[..4] != MAGIC {
-        return Err(CoreError::Malformed);
-    }
-    if header[4] != FILE_FORMAT_VERSION {
-        return Err(CoreError::UnsupportedVersion(header[4]));
-    }
-    let chunk_size = u32::from_be_bytes([header[5], header[6], header[7], header[8]]);
-    if chunk_size == 0 || chunk_size > MAX_CHUNK_SIZE {
-        return Err(CoreError::Malformed);
-    }
-    let nonce_prefix = &header[9..9 + NONCE_PREFIX_LEN];
-    let wrapped = &header[9 + NONCE_PREFIX_LEN..];
-
-    let file_key = FileKey::from_secret(unwrap_key(
-        master_key.secret(),
-        wrapped,
-        &file_key_aad(file_id),
-    )?);
-    let aad = chunk_aad(&header, file_id);
+    let Header {
+        chunk_size,
+        nonce_prefix,
+        file_key,
+        aad,
+    } = Header::read(master_key, file_id, &mut input)?;
     let mut decryptor: DecryptorBE32<XChaCha20Poly1305> = DecryptorBE32::from_aead(
         file_key.secret().cipher()?,
-        GenericArray::from_slice(nonce_prefix),
+        GenericArray::from_slice(&nonce_prefix),
     );
 
     let sealed_len = chunk_size as usize + TAG_LEN;
@@ -142,6 +127,118 @@ pub fn decrypt_file<R: Read, W: Write>(
         total += plain.len() as u64;
         std::mem::swap(&mut current, &mut next);
         current_len = next_len;
+    }
+}
+
+/// Random access to a file written by [`encrypt_file`], for video players
+/// that seek. Same format and keys as [`decrypt_file`]; only the order in
+/// which chunks are opened differs.
+///
+/// [`ChunkReader::open`] authenticates the last chunk under its final-chunk
+/// flag, so the file's length is known to be genuine before anything is
+/// read. Every chunk is authenticated before its bytes are returned. A
+/// damaged chunk fails only the reads that touch it.
+///
+/// Holds the file key and one decrypted chunk; both are zeroized on drop.
+pub struct ChunkReader<R> {
+    input: R,
+    stream: StreamBE32<XChaCha20Poly1305>,
+    aad: Vec<u8>,
+    chunk_size: u64,
+    chunks: u32,
+    len: u64,
+    cached: Option<(u32, Zeroizing<Vec<u8>>)>,
+}
+
+impl<R> core::fmt::Debug for ChunkReader<R> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("ChunkReader([REDACTED])")
+    }
+}
+
+impl<R: Read + Seek> ChunkReader<R> {
+    /// Checks the header and the last chunk.
+    pub fn open(master_key: &MasterKey, file_id: &[u8], mut input: R) -> Result<Self> {
+        let header = Header::read(master_key, file_id, &mut input)?;
+        let sealed = input
+            .seek(SeekFrom::End(0))?
+            .checked_sub(FILE_HEADER_LEN as u64)
+            .ok_or(CoreError::Malformed)?;
+        let chunk_size = u64::from(header.chunk_size);
+        let chunks = sealed.div_ceil(chunk_size + TAG_LEN as u64);
+        // Also rejects a last chunk too short to hold its tag.
+        let len = sealed
+            .checked_sub(chunks * TAG_LEN as u64)
+            .ok_or(CoreError::Malformed)?;
+        let mut reader = Self {
+            input,
+            stream: StreamBE32::from_aead(
+                header.file_key.secret().cipher()?,
+                GenericArray::from_slice(&header.nonce_prefix),
+            ),
+            aad: header.aad,
+            chunk_size,
+            chunks: u32::try_from(chunks).map_err(|_| CoreError::Malformed)?,
+            len,
+            cached: None,
+        };
+        let last = reader.chunks.checked_sub(1).ok_or(CoreError::Malformed)?;
+        reader.chunk(last)?;
+        Ok(reader)
+    }
+
+    /// Plaintext length in bytes.
+    pub fn len(&self) -> u64 {
+        self.len
+    }
+
+    /// Whether the file is empty.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Fills `buf` with plaintext starting at `offset`. Returns the number
+    /// of bytes copied: less than `buf.len()` only at the end of the file,
+    /// and 0 past it. On error, discard whatever is in `buf`.
+    pub fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<usize> {
+        let mut copied = 0;
+        while copied < buf.len() {
+            let position = offset.saturating_add(copied as u64);
+            if position >= self.len {
+                break;
+            }
+            let index =
+                u32::try_from(position / self.chunk_size).map_err(|_| CoreError::Malformed)?;
+            let start = (position % self.chunk_size) as usize;
+            let chunk = self.chunk(index)?;
+            let n = (chunk.len() - start).min(buf.len() - copied);
+            buf[copied..copied + n].copy_from_slice(&chunk[start..start + n]);
+            copied += n;
+        }
+        Ok(copied)
+    }
+
+    /// The decrypted chunk at `index`, from the cache if it is there.
+    fn chunk(&mut self, index: u32) -> Result<&[u8]> {
+        if self.cached.as_ref().is_none_or(|(i, _)| *i != index) {
+            self.cached = None;
+            let sealed_size = self.chunk_size + TAG_LEN as u64;
+            self.input.seek(SeekFrom::Start(
+                FILE_HEADER_LEN as u64 + u64::from(index) * sealed_size,
+            ))?;
+            let mut sealed = vec![0u8; sealed_size as usize];
+            let n = read_full(&mut self.input, &mut sealed)?;
+            let last = index + 1 == self.chunks;
+            let plain = self
+                .stream
+                .decrypt(index, last, payload(&sealed[..n], &self.aad))
+                .map_err(|_| CoreError::Decrypt)?;
+            self.cached = Some((index, Zeroizing::new(plain)));
+        }
+        self.cached
+            .as_ref()
+            .map(|(_, plain)| plain.as_slice())
+            .ok_or(CoreError::Decrypt)
     }
 }
 
@@ -223,6 +320,47 @@ pub(crate) fn encrypt_with_chunk_size<R: Read, W: Write>(
         output.write_all(&sealed)?;
         std::mem::swap(&mut current, &mut next);
         current_len = next_len;
+    }
+}
+
+/// A parsed file header with its file key unwrapped.
+struct Header {
+    chunk_size: u32,
+    nonce_prefix: [u8; NONCE_PREFIX_LEN],
+    file_key: FileKey,
+    /// AAD for every chunk: the header bytes and the file id.
+    aad: Vec<u8>,
+}
+
+impl Header {
+    fn read<R: Read>(master_key: &MasterKey, file_id: &[u8], input: &mut R) -> Result<Self> {
+        let mut header = [0u8; FILE_HEADER_LEN];
+        if read_full(input, &mut header)? != FILE_HEADER_LEN {
+            return Err(CoreError::Malformed);
+        }
+        if &header[..4] != MAGIC {
+            return Err(CoreError::Malformed);
+        }
+        if header[4] != FILE_FORMAT_VERSION {
+            return Err(CoreError::UnsupportedVersion(header[4]));
+        }
+        let chunk_size = u32::from_be_bytes([header[5], header[6], header[7], header[8]]);
+        if chunk_size == 0 || chunk_size > MAX_CHUNK_SIZE {
+            return Err(CoreError::Malformed);
+        }
+        let mut nonce_prefix = [0u8; NONCE_PREFIX_LEN];
+        nonce_prefix.copy_from_slice(&header[9..9 + NONCE_PREFIX_LEN]);
+        let file_key = FileKey::from_secret(unwrap_key(
+            master_key.secret(),
+            &header[9 + NONCE_PREFIX_LEN..],
+            &file_key_aad(file_id),
+        )?);
+        Ok(Self {
+            chunk_size,
+            nonce_prefix,
+            file_key,
+            aad: chunk_aad(&header, file_id),
+        })
     }
 }
 
