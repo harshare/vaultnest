@@ -27,6 +27,12 @@ void main() {
         ImportOptions(name: '$i.jpg', kind: ItemKind.photo, createdAt: 0),
       );
     }
+    // A phone with a navigation bar.
+    final bar = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);
+    tester.view
+      ..padding = bar
+      ..viewPadding = bar;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,

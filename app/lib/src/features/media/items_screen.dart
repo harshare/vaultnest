@@ -257,7 +257,12 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
 
   Widget _grid(List<VaultItem> items) => GridView.builder(
         // Room for the button below the last row.
-        padding: const EdgeInsets.fromLTRB(2, 2, 2, 88),
+        padding: EdgeInsets.fromLTRB(
+          2,
+          2,
+          2,
+          88 + MediaQuery.paddingOf(context).bottom,
+        ),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 128,
           mainAxisSpacing: 2,
@@ -279,7 +284,8 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
 
   Widget _list(List<VaultItem> items) => ListView.builder(
         // Room for the button below the last file.
-        padding: const EdgeInsets.only(bottom: 88),
+        padding:
+            EdgeInsets.only(bottom: 88 + MediaQuery.paddingOf(context).bottom),
         itemCount: items.length,
         itemBuilder: (context, i) {
           final item = items[i];
