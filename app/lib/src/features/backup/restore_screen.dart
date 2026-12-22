@@ -94,6 +94,10 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       if (allowed) {
         await _service.fetchBackups();
         step = _Step.secret;
+      } else {
+        error = "Google Drive wasn't allowed, so there is nothing to restore "
+            "from yet. If you didn't cancel, check your connection and try "
+            'again.';
       }
     } on BackupException catch (e) {
       otherAccount = e.reason == BackupFailure.notFound;

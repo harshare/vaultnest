@@ -210,6 +210,7 @@ void main() {
     backup.agrees = false;
     await tapText(tester, 'Turn on backup');
     expect(find.text('Encrypted backup'), findsOneWidget);
+    expect(find.textContaining('Backup is still off'), findsOneWidget);
     await tapText(tester, 'Not now');
     expect(find.text('Photos & videos'), findsOneWidget);
     expect(repo.backup, isNull);

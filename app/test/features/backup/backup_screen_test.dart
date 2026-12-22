@@ -77,6 +77,7 @@ void main() {
     await tapText(tester, 'Turn on backup');
     expect(repo.backup, isNull);
     expect(find.text('Turn on backup'), findsOneWidget);
+    expect(find.textContaining('Backup is still off'), findsOneWidget);
 
     backup.signInFailure = BackupFailure.failed;
     await tapText(tester, 'Turn on backup');
@@ -145,8 +146,14 @@ void main() {
   testWidgets('problems say what to do', (tester) async {
     repo.backup = on(problem: BackupProblem.signIn);
     await open(tester);
+    backup.agrees = false;
     await tapText(tester, 'Sign in');
-    expect(backup.signIns, [false]);
+    expect(find.textContaining('still paused'), findsOneWidget);
+    expect(backup.schedules, isEmpty);
+    backup.agrees = true;
+    await tapText(tester, 'Sign in');
+    expect(find.textContaining('still paused'), findsNothing);
+    expect(backup.signIns, [false, false]);
     expect(backup.schedules, [true]);
 
     Future<void> show(BackupProblem problem) async {
