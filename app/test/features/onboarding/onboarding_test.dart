@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/backup/backup_service.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
+import '../../fake_backup_service.dart';
 import '../../fake_biometrics.dart';
 import '../../fake_vault_repository.dart';
 import '../../pump_vault_app.dart';
@@ -13,15 +15,22 @@ import '../../pump_vault_app.dart';
 void main() {
   late FakeVaultRepository repo;
   late FakeBiometrics biometrics;
+  late FakeBackupService backup;
   late ProviderContainer container;
 
   setUp(() {
     repo = FakeVaultRepository(hasVault: false);
     biometrics = FakeBiometrics()..repository = repo;
+    backup = FakeBackupService();
   });
 
   Future<void> start(WidgetTester tester) async =>
-      container = await pumpVaultApp(tester, repo, biometrics);
+      container = await pumpVaultApp(
+        tester,
+        repo,
+        biometrics,
+        backup: backup,
+      );
 
   Future<void> toCreate(WidgetTester tester) async {
     await start(tester);
@@ -197,8 +206,34 @@ void main() {
     expect(repo.platformKeyEnrolled, isTrue);
     expect(find.text('Encrypted backup'), findsOneWidget);
 
-    // Backup is a stub: it says so and offers no switch.
-    expect(find.textContaining("isn't available yet"), findsOneWidget);
+    // Declining Google's question stays here; "Not now" goes on.
+    backup.agrees = false;
+    await tapText(tester, 'Turn on backup');
+    expect(find.text('Encrypted backup'), findsOneWidget);
+    await tapText(tester, 'Not now');
+    expect(find.text('Photos & videos'), findsOneWidget);
+    expect(repo.backup, isNull);
+  });
+
+  testWidgets('backup can be turned on during setup', (tester) async {
+    await toBiometrics(tester);
+    await tapText(tester, 'Not now');
+    backup.signInFailure = BackupFailure.failed;
+    await tapText(tester, 'Turn on backup');
+    expect(find.textContaining("couldn't be turned on"), findsOneWidget);
+    backup.signInFailure = null;
+    await tapText(tester, 'Turn on backup');
+    expect(find.text('Photos & videos'), findsOneWidget);
+    expect(repo.backup?.wifiOnly, isTrue);
+    expect(repo.backup?.passphraseOpens, isFalse);
+    expect(backup.schedules, [true]);
+  });
+
+  testWidgets('without Google Play services it says so', (tester) async {
+    backup.available = false;
+    await toBiometrics(tester);
+    await tapText(tester, 'Not now');
+    expect(find.textContaining('needs Google Play services'), findsOneWidget);
     expect(find.text('Turn on backup'), findsNothing);
     await tapText(tester, 'Open my vault');
     expect(find.text('Photos & videos'), findsOneWidget);

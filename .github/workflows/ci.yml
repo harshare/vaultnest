@@ -89,3 +89,27 @@ jobs:
         run: flutter analyze --fatal-infos
       - name: flutter test
         run: flutter test
+
+  kotlin:
+    name: Kotlin
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      # Creates the Gradle wrapper, which isn't checked in.
+      - name: Configure Gradle
+        run: flutter build apk --debug --config-only
+      - name: Kotlin unit tests
+        run: ./gradlew :app:testDebugUnitTest
+        working-directory: app/android

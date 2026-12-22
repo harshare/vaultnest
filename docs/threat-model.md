@@ -1,6 +1,6 @@
 # Threat model
 
-Status: v0.2. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
+Status: v0.3. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
 
 The app is a private photo/video vault and document hub (scan, OCR, expiry reminders, redacted sharing) for Android and iOS. No accounts, no ads, no tracking. Content is encrypted on the device before it is stored, backed up or shared.
 
@@ -54,6 +54,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
   - Keys in RAM if the vault was open when the phone was seized.
   - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed. **The hardware binding is not built yet**, so today a 6-digit PIN, or any unlock pattern, can be guessed in days from a copy of the files. There are fewer patterns than 6-digit PINs. The app says a passphrase protects far better. The delays after wrong attempts don't help here.
   - The number of recent wrong unlock attempts and the time of the last one.
+  - Whether backup is on, and when the last one was.
   - The existence of a decoy or hidden vault (see 5).
 - **How:** encrypt before write; random ids on disk; no plaintext temp files or caches; zeroize keys; Argon2id with documented parameters.
 - **Originals:** importing copies. Until the user deletes the original from the gallery, it is still there unencrypted. After deleting, flash storage, a cloud photo library or a backup may still have it. The app offers the deletion but can't guarantee it.
@@ -75,8 +76,12 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **Don't defend:**
   - Deleting backups.
   - Backup size and timing.
-  - Restoring an older backup to roll back the vault; we detect this but cannot prevent it.
-- **How:** backups contain only the encrypted store. The backup key comes from the vault secret or a recovery key the user writes down, and is never stored in the backup. A versioned, authenticated manifest lets the app detect rollback and swapped files.
+  - The number of items, roughly, and how many vaults are backed up in the account. With backup on for both a real and a decoy vault, that shows there are two.
+  - Restoring an older backup to roll back the vault. The phone that made the backup notices and says so. **A new phone can't:** it only shows the backup's date before restoring.
+  - A PIN or pattern, if the user lets it open the backup. Whoever copies the backup can guess it in days, with no waiting time. This is off by default and the app warns first.
+  - Copies made earlier. After turning backup off or changing a secret, the provider or an attacker may still hold an old backup that opens with the old secret.
+- **How:** backups contain only the encrypted store. By default only the 24 recovery words (256 random bits) open them, and the words are never in the backup. An authenticated manifest, bound to a generation number, detects swapped, damaged and missing files. Every file is decrypted once to check it before a restore is accepted.
+- **Google Play services** hands out the permission for Google Drive. It is Google's own app, and learns that this app uses Drive. The app itself doesn't learn who the user is.
 
 ### 7. A malicious server for share links
 
@@ -109,7 +114,7 @@ For these we make a best effort only: short key lifetime and zeroization.
 
 Also in scope, though not listed above:
 - **Other apps on the device:** nothing goes in shared storage unless the user exports it, and secrets never go on the clipboard.
-- **Network observers:** the only traffic is share-link ciphertext.
+- **Network observers:** the only traffic is share-link ciphertext and, if the user turns it on, backup to Google Drive, both over HTTPS. Observers can see when and how much is backed up.
 - **Supply chain:** pinned lockfiles, minimal dependencies and audited crypto.
 
 ## Security requirements
@@ -125,9 +130,9 @@ Every later change must meet these. A change that cannot meet one must say so an
 4. **R4 Biometrics opt-in.** Release keys only through the keystore with user authentication. Invalidate on new enrolment. Never make biometrics the only factor.
 5. **R5 Lock on background and idle.** (Idle is 60 seconds, or 5 minutes while the recovery phrase is being written down. It waits during imports, exports, recording and playback. Going to the background locks at once, except that a photo or video being captured is saved first, for at most 3 seconds.) Zeroize keys on lock. Use `FLAG_SECURE` or snapshot blur, no secrets on the clipboard, and no keyboard learning on secret fields.
 6. **R6 Decoy vaults.** Use separate keys and the same UI. Make no claims of undetectability in the app, store listing or docs.
-7. **R7 Backups are ciphertext only.** The backup key is never in the backup. An authenticated, versioned manifest detects rollback.
+7. **R7 Backups are ciphertext only.** The backup key is never in the backup. An authenticated, versioned manifest detects rollback on the phone that made the backup. A PIN, pattern or passphrase opens a backup only if the user allows it after a warning. The end-to-end restore test must pass before every release.
 8. **R8 Share links.** Encrypt on the client with a per-share key in the URL fragment. The server holds ciphertext only and keeps no user accounts and minimal logs with short retention. Expiry goes inside the payload. Offer an optional link passphrase. Any web viewer is static and pinned with SRI.
 9. **R9 Real redaction.** Redacted exports are re-rendered and stripped of EXIF, hidden layers and OCR text.
-10. **R10 No leaks.** Never log plaintext, keys or file names. No analytics, crash-reporting or ad SDKs. No network access except the share service.
+10. **R10 No leaks.** Never log plaintext, keys or file names. No analytics, crash-reporting or ad SDKs. No network access except the share service and, once the user turns it on or restores, their own backup storage (Google Drive).
 11. **R11 Audited crypto only.** Never write our own primitives. Every crypto change needs unit tests and a change-log entry in `architecture.md`.
 12. **R12 Honest UI.** Lock state is always visible. Show failed unlock attempts. Never imply protections from this out-of-scope list.

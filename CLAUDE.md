@@ -55,6 +55,7 @@ flutter analyze --fatal-infos
 flutter test                           # vault checks against real Rust need: cargo build --release --manifest-path rust/Cargo.toml
 dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features lib/src/vault test integration_test
 flutter_rust_bridge_codegen generate   # after changing app/rust/src/api; commit the output
+(cd android && ./gradlew :app:testDebugUnitTest)  # Kotlin tests; needs one `flutter build apk --config-only` first
 flutter test integration_test          # on a device/emulator: checks Dart -> Rust
 flutter run                            # Android device or emulator
 ```
@@ -71,6 +72,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - Bridge streams report failure in-stream (final event with `end`/`error`), never by returning `Err` from a stream function.
 - Never write plaintext to disk. The only exception is an export the user confirmed. Media goes between Android and Rust through `MediaTransfer.kt`, `VaultPlayer.kt` and `VaultCamera.kt`, never through Dart or a temp file.
 - CameraX is pinned: `VaultMuxer.kt` uses a hook that isn't public API. Check it when raising the version, and run `integration_test/camera_test.dart` on a device.
+- Backup logic lives in `core/src/backup/` behind the `Remote` trait; `DriveRemote.kt` only moves ciphertext. Uploads run while the vault is locked, so they must never need a key. `core/tests/backup_restore.rs` must pass before every release.
 - Show photos and thumbnails with `VaultImage`, not `Image.memory`. Wrap long work in `VaultController.whileBusy`, and system screens in `whileAway`.
 - `flutter_rust_bridge` versions in `app/pubspec.yaml` and `app/rust/Cargo.toml` must match exactly.
 - Secret input (passphrase, PIN, recovery words) always uses `SecretTextField`, and an unlock pattern `PatternPad`. Biometric unlock goes through `BiometricUnlock` and `BiometricUnlockButton`; the platform key never enters Dart, so never add a bridge function that takes it.
