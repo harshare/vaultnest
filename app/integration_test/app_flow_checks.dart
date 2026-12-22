@@ -102,6 +102,8 @@ void appFlowChecks() {
       await _enter(tester, 'word$i', words[number - 1]);
     }
     await _tap(tester, find.text('Continue'));
+    // Saved without a spinner, so a slow disk can outlast `_settle`.
+    await _waitFor(tester, find.text('Not now'));
     // Biometrics come first on a device that has them.
     if (find.text('Encrypted backup').evaluate().isEmpty) {
       await _tap(tester, find.text('Not now'));
@@ -210,6 +212,15 @@ void appFlowChecks() {
     await _tap(tester, find.text('Turn on backup'));
     await _waitFor(tester, find.text('Back up now'));
     await _tap(tester, find.text('Only on Wi-Fi'));
+    await _waitFor(
+      tester,
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SwitchListTile &&
+            !widget.value &&
+            (widget.title! as Text).data == 'Only on Wi-Fi',
+      ),
+    );
     expect(backup.schedules.last, isFalse);
     await tester.runAsync(repository.lock);
     await tester.runAsync(
