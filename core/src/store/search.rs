@@ -5,12 +5,15 @@
 //! index itself never needs to be encrypted, and searching never decrypts
 //! file content.
 //!
-//! Tokens are maximal runs of letters and digits, lower-cased. A query
+//! Tokens are maximal runs of letters and digits, lower-cased and without
+//! accents, because people leave them out and text recognition misses some. A query
 //! matches an item when every query token is a prefix of some token of that
 //! item ("pass 2031" finds "Passport_2031.pdf").
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::UnicodeNormalization;
 use zeroize::Zeroize;
 
 use super::model::{ItemId, ItemMeta};
@@ -21,9 +24,14 @@ pub(crate) struct SearchIndex {
 }
 
 pub(crate) fn tokenize(text: &str) -> impl Iterator<Item = String> + '_ {
-    text.split(|c: char| !c.is_alphanumeric())
+    text.split(|c: char| !c.is_alphanumeric() && !is_combining_mark(c))
+        .map(|t| {
+            t.nfd()
+                .filter(|c| !is_combining_mark(*c))
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        })
         .filter(|t| !t.is_empty())
-        .map(str::to_lowercase)
 }
 
 fn item_tokens(item: &ItemMeta) -> BTreeSet<String> {
@@ -31,8 +39,13 @@ fn item_tokens(item: &ItemMeta) -> BTreeSet<String> {
     if let Some(ocr) = &item.ocr_text {
         out.extend(tokenize(ocr));
     }
+    for page in &item.pages {
+        out.extend(page.text.iter().flat_map(|text| tokenize(text)));
+    }
     if let Some(doc) = &item.document {
         out.extend(tokenize(&doc.doc_type));
+        // Not the number: lists and the index only know it masked.
+        out.extend(doc.holder.iter().flat_map(|holder| tokenize(holder)));
     }
     out
 }
@@ -114,13 +127,14 @@ mod tests {
             thumbnail_size: None,
             document: None,
             ocr_text: ocr.map(Into::into),
+            pages: Vec::new(),
         }
     }
 
     #[test]
-    fn tokenizes_on_non_alphanumerics_and_lowercases() {
+    fn tokens_are_lower_case_without_accents_or_signs() {
         let t: Vec<String> = tokenize("IMG_2041.jpg — Café Ünïcode").collect();
-        assert_eq!(t, ["img", "2041", "jpg", "café", "ünïcode"]);
+        assert_eq!(t, ["img", "2041", "jpg", "cafe", "unicode"]);
     }
 
     #[test]
@@ -138,6 +152,19 @@ mod tests {
         assert_eq!(index.search("jpg"), BTreeSet::from([photo.id]));
         assert!(index.search("").is_empty());
         assert!(index.search("  ..  ").is_empty());
+    }
+
+    #[test]
+    fn finds_words_with_and_without_accents() {
+        let mut index = SearchIndex::default();
+        let letter = item("letter", Some("Jürgen Müßig, 34000 Montpellier"));
+        index.insert(&letter);
+        // Typed as one character or as a letter and an accent.
+        for query in ["Müßig", "mußig", "JURGEN", "Ju\u{308}rgen"] {
+            assert_eq!(index.search(query), BTreeSet::from([letter.id]), "{query}");
+        }
+        index.remove(&letter);
+        assert!(index.tokens.is_empty());
     }
 
     #[test]

@@ -101,18 +101,72 @@ pub enum ItemType {
 /// Extra fields for documents (IDs, cards, certificates).
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct DocumentFields {
-    /// Kind of document, e.g. "passport" or "insurance card".
+    /// Kind of document, e.g. "passport" or "insurance".
     pub doc_type: String,
-    /// Expiry as Unix seconds, if known.
+    /// Whose document it is.
+    #[serde(default)]
+    pub holder: Option<String>,
+    /// The full document number. Lists and the search index only get
+    /// [`DocumentFields::masked_number`].
+    #[serde(default)]
+    pub number: Option<String>,
+    /// Day of issue as Unix seconds (midnight UTC), if known.
+    #[serde(default)]
+    pub issue_date: Option<i64>,
+    /// Day of expiry as Unix seconds (midnight UTC), if known.
     pub expiry_date: Option<i64>,
-    /// Masked number such as "•••• 1234". Store only the masked form; see
+    /// Masked number such as "•••• 1234". Kept in step with `number`; see
     /// [`mask_number`].
     pub masked_number: Option<String>,
+}
+
+impl DocumentFields {
+    /// Trims the texts, drops empty ones and masks the number.
+    pub(crate) fn tidy(&mut self) {
+        fn trim(text: &mut String) {
+            let trimmed = text.trim().to_string();
+            text.zeroize();
+            *text = trimmed;
+        }
+        trim(&mut self.doc_type);
+        for field in [&mut self.holder, &mut self.number] {
+            if let Some(text) = field {
+                trim(text);
+                if text.is_empty() {
+                    *field = None;
+                }
+            }
+        }
+        if let Some(number) = &self.number {
+            self.masked_number = Some(mask_number(number));
+        }
+    }
 }
 
 impl core::fmt::Debug for DocumentFields {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("DocumentFields([REDACTED])")
+    }
+}
+
+/// One page of a document. Stored only inside its item's sealed record.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct PageMeta {
+    /// Blob holding the encrypted picture of the page (JPEG).
+    #[zeroize(skip)]
+    pub blob: BlobId,
+    /// Plaintext size of the picture in bytes.
+    pub size: u64,
+    /// Text recognised on the page, searchable. `None` until it was read;
+    /// empty if there is none.
+    pub text: Option<String>,
+}
+
+impl core::fmt::Debug for PageMeta {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PageMeta")
+            .field("blob", &self.blob)
+            .finish_non_exhaustive()
     }
 }
 
@@ -146,8 +200,23 @@ pub struct ItemMeta {
     pub thumbnail_size: Option<u64>,
     /// Document fields, for documents.
     pub document: Option<DocumentFields>,
-    /// Text recognised in the item (OCR), searchable.
+    /// Text recognised in the item (OCR), searchable. A document's text is in
+    /// its pages instead.
     pub ocr_text: Option<String>,
+    /// Pictures of a document's pages, in order. Missing in records written
+    /// before documents existed.
+    #[serde(default)]
+    pub pages: Vec<PageMeta>,
+}
+
+impl ItemMeta {
+    /// Every blob that belongs to the item.
+    pub(crate) fn blobs(&self) -> impl Iterator<Item = BlobId> + '_ {
+        [Some(self.content_blob), self.thumbnail_blob]
+            .into_iter()
+            .flatten()
+            .chain(self.pages.iter().map(|p| p.blob))
+    }
 }
 
 impl core::fmt::Debug for ItemMeta {
@@ -202,6 +271,9 @@ pub struct ImportRequest {
     /// cannot decode (HEIC, video, PDF). It is re-encoded, which strips EXIF.
     /// If `None` and the item is a JPEG/PNG photo, the core makes one.
     pub thumbnail: Option<Vec<u8>>,
+    /// Pictures of a document's pages (JPEG), in order. Without `thumbnail`,
+    /// the first one is used to make it.
+    pub pages: Vec<Vec<u8>>,
 }
 
 impl ImportRequest {
@@ -215,6 +287,7 @@ impl ImportRequest {
             document: None,
             ocr_text: None,
             thumbnail: None,
+            pages: Vec::new(),
         }
     }
 }
@@ -258,6 +331,8 @@ pub(crate) struct RecordFile {
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+// Nearly all of them are items, so boxing would save nothing.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum Record {
     Item(ItemMeta),
     Album(Album),
