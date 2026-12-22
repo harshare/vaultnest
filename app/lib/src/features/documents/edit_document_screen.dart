@@ -10,7 +10,7 @@ import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
-/// Changes a document's name, type, holder, number and dates.
+/// Changes a document's name, type and other fields.
 class EditDocumentScreen extends ConsumerWidget {
   const EditDocumentScreen({required this.id, super.key});
 
@@ -52,13 +52,79 @@ class _FormState extends ConsumerState<_Form> {
   late final _name = TextEditingController(text: widget.item.name);
   late final _holder = TextEditingController(text: widget.details.holder);
   late final _number = TextEditingController(text: widget.details.number);
-  late DocumentType _type = DocumentType.of(widget.details.docType);
+  late final _nationality =
+      TextEditingController(text: widget.details.nationality);
+  late DocumentType? _type = _typeOf(widget.details);
+  late int? _born = widget.details.birthDate;
   late int? _issued = widget.details.issueDate;
   late int? _expires = widget.details.expiryDate;
   bool _saving = false;
 
+  /// Null if it still has to be recognised.
+  static DocumentType? _typeOf(DocumentDetails details) =>
+      details.docType == DocumentType.unknown
+          ? null
+          : DocumentType.of(details.docType);
+
+  /// The document's text may be read while this is open. What it says goes
+  /// into the fields that the user hasn't changed.
+  @override
+  void didUpdateWidget(_Form old) {
+    super.didUpdateWidget(old);
+    if (widget.item.name != old.item.name && _name.text == old.item.name) {
+      _name.text = widget.item.name;
+    }
+    if (widget.details == old.details) return;
+    final now = _edited(old.details)(widget.details);
+    _type = _typeOf(now);
+    _born = now.birthDate;
+    _issued = now.issueDate;
+    _expires = now.expiryDate;
+    for (final (controller, text) in [
+      (_holder, now.holder),
+      (_number, now.number),
+      (_nationality, now.nationality),
+    ]) {
+      // Setting it would move the cursor.
+      if (controller.text != (text ?? '')) controller.text = text ?? '';
+    }
+  }
+
+  /// What the user has changed since [before], to be applied to other
+  /// details.
+  DocumentDetails Function(DocumentDetails) _edited(DocumentDetails before) {
+    T Function(T) change<T>(T old, T mine) =>
+        (latest) => mine == old ? latest : mine;
+    String? Function(String?) text(String? old, String mine) =>
+        change(old, mine == (old ?? '') ? old : mine);
+
+    // Keeps a type that a newer version of the app stored.
+    final mine = _type == _typeOf(before)
+        ? before.docType
+        : _type?.stored ?? DocumentType.unknown;
+    final type = change(before.docType, mine);
+    final holder = text(before.holder, _holder.text);
+    final number = text(before.number, _number.text);
+    final nationality = text(before.nationality, _nationality.text);
+    final born = change(before.birthDate, _born);
+    final issued = change(before.issueDate, _issued);
+    final expires = change(before.expiryDate, _expires);
+    return (latest) => DocumentDetails(
+          docType: type(latest.docType),
+          holder: holder(latest.holder),
+          number: number(latest.number),
+          nationality: nationality(latest.nationality),
+          birthDate: born(latest.birthDate),
+          issueDate: issued(latest.issueDate),
+          expiryDate: expires(latest.expiryDate),
+          // The vault drops those that have an answer now.
+          dateQuestions: latest.dateQuestions,
+        );
+  }
+
   @override
   void dispose() {
+    _nationality.dispose();
     _name.dispose();
     _holder.dispose();
     _number.dispose();
@@ -80,20 +146,17 @@ class _FormState extends ConsumerState<_Form> {
     setState(() => _saving = true);
     final id = widget.item.id;
     final name = _name.text.trim();
-    // Keeps a type that a newer version of the app stored.
-    final sameType = _type == DocumentType.of(widget.details.docType);
+    final type = _type?.label ?? widget.item.name;
+    final edited = _edited(widget.details);
+    final repository = container.read(vaultRepositoryProvider);
     try {
-      await container.read(vaultRepositoryProvider).updateDocument(
-            id,
-            name.isEmpty ? _type.label : name,
-            DocumentDetails(
-              docType: sameType ? widget.details.docType : _type.stored,
-              holder: _holder.text,
-              number: _number.text,
-              issueDate: _issued,
-              expiryDate: _expires,
-            ),
-          );
+      // Its text may have been read just now.
+      final latest = await repository.documentDetails(id);
+      await repository.updateDocument(
+        id,
+        name.isEmpty ? type : name,
+        edited(latest),
+      );
       container
         ..invalidate(vaultItemsProvider)
         ..invalidate(documentDetailsProvider(id));
@@ -108,17 +171,19 @@ class _FormState extends ConsumerState<_Form> {
 
   @override
   Widget build(BuildContext context) {
+    final isPersonal = _type?.isPersonal ?? false;
     final fields = [
       DocumentTextField(
         key: const Key('document-name'),
         controller: _name,
         label: 'Name',
-        hint: _type.label,
+        hint: _type?.label,
         capitalization: TextCapitalization.sentences,
         enabled: !_saving,
       ),
       DocumentTypeField(
         type: _type,
+        canBeUnknown: _typeOf(widget.details) == null,
         onChanged: _saving ? null : (type) => setState(() => _type = type),
       ),
       DocumentTextField(
@@ -134,6 +199,19 @@ class _FormState extends ConsumerState<_Form> {
         capitalization: TextCapitalization.characters,
         enabled: !_saving,
       ),
+      if (isPersonal || _nationality.text.isNotEmpty)
+        DocumentTextField(
+          key: const Key('document-nationality'),
+          controller: _nationality,
+          label: 'Nationality',
+          enabled: !_saving,
+        ),
+      if (isPersonal || _born != null)
+        _DayField(
+          label: 'Born',
+          day: _born,
+          onChanged: _saving ? null : (day) => setState(() => _born = day),
+        ),
       _DayField(
         label: 'Issued',
         day: _issued,

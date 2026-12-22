@@ -3320,20 +3320,56 @@ impl SseDecode for crate::api::vault::CreatedVault {
     }
 }
 
+impl SseDecode for crate::api::documents::DateField {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::documents::DateField::Birth,
+            1 => crate::api::documents::DateField::Issue,
+            2 => crate::api::documents::DateField::Expiry,
+            _ => unreachable!("Invalid variant for DateField: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::documents::DateQuestion {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field = <crate::api::documents::DateField>::sse_decode(deserializer);
+        let mut var_dayFirst = <i64>::sse_decode(deserializer);
+        let mut var_monthFirst = <i64>::sse_decode(deserializer);
+        return crate::api::documents::DateQuestion {
+            field: var_field,
+            day_first: var_dayFirst,
+            month_first: var_monthFirst,
+        };
+    }
+}
+
 impl SseDecode for crate::api::documents::DocumentDetails {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_docType = <String>::sse_decode(deserializer);
         let mut var_holder = <Option<String>>::sse_decode(deserializer);
         let mut var_number = <Option<String>>::sse_decode(deserializer);
+        let mut var_nationality = <Option<String>>::sse_decode(deserializer);
+        let mut var_birthDate = <Option<i64>>::sse_decode(deserializer);
         let mut var_issueDate = <Option<i64>>::sse_decode(deserializer);
         let mut var_expiryDate = <Option<i64>>::sse_decode(deserializer);
+        let mut var_dateQuestions =
+            <Vec<crate::api::documents::DateQuestion>>::sse_decode(deserializer);
+        let mut var_unchecked = <bool>::sse_decode(deserializer);
         return crate::api::documents::DocumentDetails {
             doc_type: var_docType,
             holder: var_holder,
             number: var_number,
+            nationality: var_nationality,
+            birth_date: var_birthDate,
             issue_date: var_issueDate,
             expiry_date: var_expiryDate,
+            date_questions: var_dateQuestions,
+            unchecked: var_unchecked,
         };
     }
 }
@@ -3347,6 +3383,7 @@ impl SseDecode for crate::api::vault::DocumentInfo {
         let mut var_maskedNumber = <Option<String>>::sse_decode(deserializer);
         let mut var_pageCount = <u32>::sse_decode(deserializer);
         let mut var_unreadPages = <u32>::sse_decode(deserializer);
+        let mut var_unchecked = <bool>::sse_decode(deserializer);
         return crate::api::vault::DocumentInfo {
             doc_type: var_docType,
             holder: var_holder,
@@ -3354,6 +3391,7 @@ impl SseDecode for crate::api::vault::DocumentInfo {
             masked_number: var_maskedNumber,
             page_count: var_pageCount,
             unread_pages: var_unreadPages,
+            unchecked: var_unchecked,
         };
     }
 }
@@ -3410,6 +3448,20 @@ impl SseDecode for crate::api::vault::ItemKind {
             3 => crate::api::vault::ItemKind::File,
             _ => unreachable!("Invalid variant for ItemKind: {}", inner),
         };
+    }
+}
+
+impl SseDecode for Vec<crate::api::documents::DateQuestion> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::documents::DateQuestion>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
     }
 }
 
@@ -4017,14 +4069,62 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault::CreatedVault>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::documents::DateField {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Birth => 0.into_dart(),
+            Self::Issue => 1.into_dart(),
+            Self::Expiry => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::documents::DateField
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::documents::DateField>
+    for crate::api::documents::DateField
+{
+    fn into_into_dart(self) -> crate::api::documents::DateField {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::documents::DateQuestion {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.field.into_into_dart().into_dart(),
+            self.day_first.into_into_dart().into_dart(),
+            self.month_first.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::documents::DateQuestion
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::documents::DateQuestion>
+    for crate::api::documents::DateQuestion
+{
+    fn into_into_dart(self) -> crate::api::documents::DateQuestion {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::documents::DocumentDetails {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.doc_type.into_into_dart().into_dart(),
             self.holder.into_into_dart().into_dart(),
             self.number.into_into_dart().into_dart(),
+            self.nationality.into_into_dart().into_dart(),
+            self.birth_date.into_into_dart().into_dart(),
             self.issue_date.into_into_dart().into_dart(),
             self.expiry_date.into_into_dart().into_dart(),
+            self.date_questions.into_into_dart().into_dart(),
+            self.unchecked.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4050,6 +4150,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault::DocumentInfo {
             self.masked_number.into_into_dart().into_dart(),
             self.page_count.into_into_dart().into_dart(),
             self.unread_pages.into_into_dart().into_dart(),
+            self.unchecked.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4348,14 +4449,44 @@ impl SseEncode for crate::api::vault::CreatedVault {
     }
 }
 
+impl SseEncode for crate::api::documents::DateField {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::documents::DateField::Birth => 0,
+                crate::api::documents::DateField::Issue => 1,
+                crate::api::documents::DateField::Expiry => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::documents::DateQuestion {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::documents::DateField>::sse_encode(self.field, serializer);
+        <i64>::sse_encode(self.day_first, serializer);
+        <i64>::sse_encode(self.month_first, serializer);
+    }
+}
+
 impl SseEncode for crate::api::documents::DocumentDetails {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.doc_type, serializer);
         <Option<String>>::sse_encode(self.holder, serializer);
         <Option<String>>::sse_encode(self.number, serializer);
+        <Option<String>>::sse_encode(self.nationality, serializer);
+        <Option<i64>>::sse_encode(self.birth_date, serializer);
         <Option<i64>>::sse_encode(self.issue_date, serializer);
         <Option<i64>>::sse_encode(self.expiry_date, serializer);
+        <Vec<crate::api::documents::DateQuestion>>::sse_encode(self.date_questions, serializer);
+        <bool>::sse_encode(self.unchecked, serializer);
     }
 }
 
@@ -4368,6 +4499,7 @@ impl SseEncode for crate::api::vault::DocumentInfo {
         <Option<String>>::sse_encode(self.masked_number, serializer);
         <u32>::sse_encode(self.page_count, serializer);
         <u32>::sse_encode(self.unread_pages, serializer);
+        <bool>::sse_encode(self.unchecked, serializer);
     }
 }
 
@@ -4419,6 +4551,16 @@ impl SseEncode for crate::api::vault::ItemKind {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for Vec<crate::api::documents::DateQuestion> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::documents::DateQuestion>::sse_encode(item, serializer);
+        }
     }
 }
 

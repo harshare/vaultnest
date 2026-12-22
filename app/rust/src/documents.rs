@@ -1,4 +1,5 @@
-//! Documents on their way into the open vault, and reading their text.
+//! Documents on their way into the open vault, reading their text and
+//! recognising them by it.
 //!
 //! Scanned photos and pages rendered from a PDF wait here, in memory, until
 //! the user saves them. Locking wipes them. Preparing a photo, saving and
@@ -9,10 +10,17 @@
 use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use vault_core::store::{ImportRequest, ItemId};
+use vault_core::store::{
+    DateField, DateQuestion, DocumentFields, ImportRequest, ItemId, ItemMeta, LineBox, PageMeta,
+    PageText, Recognition,
+};
 use vault_core::CoreError;
-use vault_scan::{joined_text, render_page, write_pdf, Corners, ScanError, Source, TextReader};
+use vault_scan::{
+    joined_text, recognise, render_page, write_pdf, Corners, Day, DocumentKind, Rules, ScanError,
+    Source, TextLine, TextReader,
+};
 use zeroize::Zeroizing;
 
 use crate::api::vault::VaultError;
@@ -251,7 +259,8 @@ impl SharedStore {
     }
 
     /// Reads the text of one page that hasn't been read yet and makes it
-    /// searchable. Returns its document, or `None` if every page is done.
+    /// searchable. After a document's last page, also stores what the pages
+    /// say about it. Returns the document, or `None` if every page is done.
     pub(crate) fn read_next_text(&self) -> Result<Option<ItemId>, VaultError> {
         let session = self.session()?;
         let mut slot = self
@@ -276,30 +285,38 @@ impl SharedStore {
             return Ok(None);
         };
         let picture = self.read()?.read_page(id, page);
-        let text = match picture {
+        let lines = match picture {
             Ok(picture) => {
                 let reader = match slot {
                     Some(reader) => reader,
                     None => slot.insert(TextReader::new()?),
                 };
                 match reader.read(&picture, &|| !self.documents.is_current(session)) {
-                    Ok(lines) => joined_text(&lines),
+                    Ok(lines) => lines,
                     // Trying again wouldn't help.
-                    Err(ScanError::Image) => String::new(),
+                    Err(ScanError::Image) => Vec::new(),
                     Err(e) => return Err(e.into()),
                 }
             }
             // A damaged page must not keep the others from being read.
-            Err(CoreError::Decrypt | CoreError::Malformed) => String::new(),
+            Err(CoreError::Decrypt | CoreError::Malformed) => Vec::new(),
             Err(e) => return Err(e.into()),
         };
+        let item = match self.read()?.get(id) {
+            Ok(item) => item,
+            // Deleted meanwhile.
+            Err(CoreError::NotFound) => return Ok(Some(id)),
+            Err(e) => return Err(e.into()),
+        };
+        let text = to_page_text(&lines);
+        let found = recognise_item(&item, page, lines);
         let mut store = self.write()?;
         // The lock that ends a session needs the store first, so this can't
         // change any more.
         if !self.documents.is_current(session) || !store.is_unlocked() {
             return Err(VaultError::Locked);
         }
-        match store.set_page_text(id, page, text) {
+        match store.set_page_text(id, page, text, found.as_ref()) {
             // Deleted meanwhile.
             Ok(()) | Err(CoreError::NotFound) => Ok(Some(id)),
             Err(e) => Err(e.into()),
@@ -307,9 +324,103 @@ impl SharedStore {
     }
 }
 
+/// Lines as they are stored with their page. [`to_lines`] is the opposite.
+fn to_page_text(lines: &[TextLine]) -> PageText {
+    let coordinate = |value: f32| (value.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16;
+    // It zeroizes itself, so it can't be made from parts.
+    let mut out = PageText::default();
+    out.text = joined_text(lines);
+    out.boxes = lines
+        .iter()
+        .map(|line| {
+            let [a, b, c, d] = line.corners;
+            let corners = [a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1];
+            LineBox(line.text.len() as u32, corners.map(coordinate))
+        })
+        .collect();
+    out
+}
+
+/// The lines of a page that was read before.
+fn to_lines(text: &str, boxes: &[LineBox]) -> Vec<TextLine> {
+    let (mut at, mut row) = (0, 0);
+    let mut lines = Vec::with_capacity(boxes.len());
+    for LineBox(length, corners) in boxes {
+        let end = at + *length as usize;
+        let Some(line) = text.get(at..end) else {
+            break;
+        };
+        let [ax, ay, bx, by, cx, cy, dx, dy] =
+            corners.map(|value| f32::from(value) / f32::from(u16::MAX));
+        lines.push(TextLine {
+            text: line.into(),
+            corners: [(ax, ay), (bx, by), (cx, cy), (dx, dy)],
+            row,
+        });
+        // One character divides them.
+        if text.as_bytes().get(end) == Some(&b'\n') {
+            row += 1;
+        }
+        at = end + 1;
+    }
+    lines
+}
+
+/// What the pages of a document say about it, if `page`, whose text is
+/// `lines`, was the last one to be read.
+fn recognise_item(item: &ItemMeta, page: usize, lines: Vec<TextLine>) -> Option<Recognition> {
+    let mut others = item.pages.iter().enumerate().filter(|(i, _)| *i != page);
+    if others.any(|(_, other)| other.is_unread()) {
+        return None;
+    }
+    let known = |page: &PageMeta| {
+        let boxes = page.boxes.as_deref().unwrap_or_default();
+        to_lines(page.text.as_deref().unwrap_or_default(), boxes)
+    };
+    let mut pages: Vec<_> = item.pages.iter().map(known).collect();
+    *pages.get_mut(page)? = lines;
+    let chosen = item
+        .document
+        .as_ref()
+        .and_then(|fields| DocumentKind::from_stored(&fields.doc_type));
+    let found = recognise(&pages, chosen, &Rules, today());
+
+    let mut fields = DocumentFields::default();
+    fields.doc_type = found.kind.stored().into();
+    fields.holder = found.holder.clone();
+    fields.number = found.number.clone();
+    fields.nationality = found.nationality.clone();
+    fields.birth_date = found.birth.map(Day::to_unix_seconds);
+    fields.issue_date = found.issue.map(Day::to_unix_seconds);
+    fields.expiry_date = found.expiry.map(Day::to_unix_seconds);
+    fields.date_questions = found
+        .questions
+        .iter()
+        .map(|question| DateQuestion {
+            field: match question.field {
+                vault_scan::DateField::Birth => DateField::Birth,
+                vault_scan::DateField::Issue => DateField::Issue,
+                vault_scan::DateField::Expiry => DateField::Expiry,
+            },
+            day_first: question.day_first.to_unix_seconds(),
+            month_first: question.month_first.to_unix_seconds(),
+        })
+        .collect();
+    let mut out = Recognition::default();
+    out.name = (found.kind != DocumentKind::Other).then(|| found.kind.label().into());
+    out.fields = fields;
+    Some(out)
+}
+
+fn today() -> Day {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let seconds = now.map_or(0, |now| now.as_secs());
+    Day::from_unix_seconds(i64::try_from(seconds).unwrap_or(i64::MAX))
+}
+
 #[cfg(test)]
 mod tests {
-    use vault_core::store::{DocumentFields, ItemType};
+    use vault_core::store::{ItemType, UNNAMED_DOCUMENT};
     use vault_core::{KdfParams, VaultStore};
 
     use super::*;
@@ -366,6 +477,60 @@ mod tests {
         assert!(shared.documents.reader.lock().expect("reader").is_none());
         let item = shared.read().expect("read").get(id).expect("item");
         assert!(item.pages[0].text.as_ref().is_some_and(|t| !t.is_empty()));
+    }
+
+    #[test]
+    fn a_document_is_recognised_once_all_its_pages_are_read() {
+        let (_dir, shared) = unlocked();
+        let session = shared.session().expect("session");
+        shared.add_pdf_page(session, PHOTO).expect("add");
+        shared.add_pdf_page(session, b"broken").expect("add");
+        let mut request = request();
+        request.name = UNNAMED_DOCUMENT.into();
+        let id = shared
+            .import_pdf(session, &b"%PDF-"[..], request)
+            .expect("import");
+        let get = || shared.read().expect("read").get(id).expect("item");
+        assert_eq!(shared.read_next_text(), Ok(Some(id)));
+        assert_eq!(get().name, UNNAMED_DOCUMENT);
+        assert_eq!(shared.read_next_text(), Ok(Some(id)));
+
+        let item = get();
+        assert_eq!(item.name, "Passport");
+        let fields = item.document.clone().expect("fields");
+        assert_eq!(fields.doc_type, "passport");
+        assert_eq!(fields.holder.as_deref(), Some("Zoë François Müller-Łukasz"));
+        assert_eq!(fields.number.as_deref(), Some("X4471882"));
+        let expiry = Day::new(2032, 4, 15).map(Day::to_unix_seconds);
+        assert_eq!(fields.expiry_date, expiry);
+        assert!(fields.unchecked && fields.date_questions.is_empty());
+        let found = |query| shared.read().expect("read").search(query).expect("search");
+        assert!(found("X4471882").is_empty());
+        assert_eq!(found("1882 utopia").len(), 1);
+    }
+
+    #[test]
+    fn stored_lines_come_back_as_they_were() {
+        let line = |text: &str, row, x: f32| TextLine {
+            text: text.into(),
+            corners: [(x, 0.0), (1.0, 0.25), (1.0, 1.0), (x, 0.5)],
+            row,
+        };
+        let lines = vec![line("Zoë a", 0, 0.0), line("b", 0, 0.5), line("c", 1, 1.0)];
+        let stored = to_page_text(&lines);
+        assert_eq!(stored.text, "Zoë a b\nc");
+        let back = to_lines(&stored.text, &stored.boxes);
+        assert_eq!(back.len(), 3);
+        for (a, b) in lines.iter().zip(&back) {
+            assert_eq!((&a.text, a.row), (&b.text, b.row));
+            for (a, b) in a.corners.iter().zip(&b.corners) {
+                assert!((a.0 - b.0).abs() < 1e-4 && (a.1 - b.1).abs() < 1e-4);
+            }
+        }
+        // Boxes that don't fit the text are ignored.
+        let wrong = [LineBox(3, [0; 8]), LineBox(99, [0; 8])];
+        assert!(to_lines(&stored.text, &wrong).is_empty());
+        assert!(to_lines(&stored.text, &wrong[1..]).is_empty());
     }
 
     #[test]

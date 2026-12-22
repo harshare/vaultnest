@@ -2,22 +2,80 @@
 //! their text. Photos and PDFs get here from Kotlin (`crate::platform`).
 
 use flutter_rust_bridge::frb;
-use vault_core::store::{DocumentFields, ImportRequest, ItemType};
+use vault_core::store::{self, DocumentFields, ImportRequest, ItemType, UNNAMED_DOCUMENT};
 use vault_scan::Corners;
 
 use crate::api::vault::{parse_item, to_item, VaultApi, VaultError, VaultItem};
 use crate::documents::{ScanPage, MAX_SCAN_PAGES};
 
+/// What a date on a document is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DateField {
+    Birth,
+    Issue,
+    Expiry,
+}
+
+/// A date such as 03/04/2032, which is in April or in March. The user has to
+/// say which. Days are Unix seconds at midnight UTC.
+#[derive(Clone, PartialEq, Eq)]
+pub struct DateQuestion {
+    pub field: DateField,
+    /// The date if the day comes first.
+    pub day_first: i64,
+    /// The date if the month comes first.
+    pub month_first: i64,
+}
+
+impl From<&store::DateQuestion> for DateQuestion {
+    fn from(q: &store::DateQuestion) -> Self {
+        Self {
+            field: match q.field {
+                store::DateField::Birth => DateField::Birth,
+                store::DateField::Issue => DateField::Issue,
+                store::DateField::Expiry => DateField::Expiry,
+            },
+            day_first: q.day_first,
+            month_first: q.month_first,
+        }
+    }
+}
+
+impl From<DateQuestion> for store::DateQuestion {
+    fn from(q: DateQuestion) -> Self {
+        Self {
+            field: match q.field {
+                DateField::Birth => store::DateField::Birth,
+                DateField::Issue => store::DateField::Issue,
+                DateField::Expiry => store::DateField::Expiry,
+            },
+            day_first: q.day_first,
+            month_first: q.month_first,
+        }
+    }
+}
+
 /// A document's fields as the user edits them. Days are Unix seconds at
 /// midnight UTC.
+#[frb]
 #[derive(Clone, PartialEq, Eq)]
 pub struct DocumentDetails {
+    /// Empty until it is known: then text recognition fills it in.
     pub doc_type: String,
     pub holder: Option<String>,
     /// In full. Lists only get the masked one.
     pub number: Option<String>,
+    pub nationality: Option<String>,
+    pub birth_date: Option<i64>,
     pub issue_date: Option<i64>,
     pub expiry_date: Option<i64>,
+    /// Dates that could be read in two ways. Those fields are empty.
+    #[frb(default = "const []")]
+    pub date_questions: Vec<DateQuestion>,
+    /// Whether some of this was read from the pages and the user hasn't
+    /// looked at it yet.
+    #[frb(default = false)]
+    pub unchecked: bool,
 }
 
 impl From<DocumentDetails> for DocumentFields {
@@ -27,8 +85,12 @@ impl From<DocumentDetails> for DocumentFields {
         fields.doc_type = d.doc_type;
         fields.holder = d.holder;
         fields.number = d.number;
+        fields.nationality = d.nationality;
+        fields.birth_date = d.birth_date;
         fields.issue_date = d.issue_date;
         fields.expiry_date = d.expiry_date;
+        fields.date_questions = d.date_questions.into_iter().map(Into::into).collect();
+        fields.unchecked = d.unchecked;
         fields
     }
 }
@@ -117,13 +179,19 @@ impl VaultApi {
     }
 
     /// Saves the scan as a document: an encrypted PDF and pictures of its
-    /// pages. The scan stays if that fails.
+    /// pages. The scan stays if that fails. Without a name, it gets one when
+    /// it is recognised.
     pub fn save_scan(
         &self,
         name: String,
         created_at: i64,
         details: DocumentDetails,
     ) -> Result<VaultItem, VaultError> {
+        let name = if name.trim().is_empty() {
+            UNNAMED_DOCUMENT.to_string()
+        } else {
+            name
+        };
         let mut request = ImportRequest::new(name, ItemType::Document, created_at);
         request.document = Some(details.into());
         let id = self.store.save_scan(request)?;
@@ -138,8 +206,12 @@ impl VaultApi {
             doc_type: fields.doc_type.clone(),
             holder: fields.holder.clone(),
             number: fields.number.clone(),
+            nationality: fields.nationality.clone(),
+            birth_date: fields.birth_date,
             issue_date: fields.issue_date,
             expiry_date: fields.expiry_date,
+            date_questions: fields.date_questions.iter().map(Into::into).collect(),
+            unchecked: fields.unchecked,
         })
     }
 
@@ -165,8 +237,9 @@ impl VaultApi {
     }
 
     /// Reads the text of one page that hasn't been read yet, which takes
-    /// seconds, and makes it searchable. Returns its document's id, or `None`
-    /// if every page is done. Locking stops it.
+    /// seconds, and makes it searchable. After a document's last page, its
+    /// empty fields are filled in with what the pages say. Returns the
+    /// document's id, or `None` if every page is done. Locking stops it.
     pub fn read_next_text(&self) -> Result<Option<String>, VaultError> {
         Ok(self.store.read_next_text()?.map(|id| id.to_hex()))
     }

@@ -9,7 +9,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
 | Asset | Includes | Why it matters |
 |---|---|---|
 | Media | Photos, videos, thumbnails, previews | The core private content |
-| Documents | Scans, PDFs, OCR text, expiry dates | IDs, medical, financial and legal data |
+| Documents | Scans, PDFs, OCR text, and what is recognised in it: names, numbers, nationality, dates | IDs, medical, financial and legal data |
 | Metadata | Names, albums, tags, dates, sizes, item count, reminders | Can reveal as much as the content |
 | Keys | Vault secret, master key, item keys, backup key, share-link keys | Unlock everything above |
 

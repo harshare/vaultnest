@@ -6,7 +6,7 @@ Status: draft v0.1.
 
 ```
 /core        Rust crate `vault_core`: all crypto and encrypted storage. No UI, no platform code.
-/scan        Rust crate `vault_scan`: finds pages in photos, reads their text, writes PDFs. In memory only: no files, no network, no crypto.
+/scan        Rust crate `vault_scan`: finds pages in photos, reads their text, recognises documents, writes PDFs. In memory only: no files, no network, no crypto.
 /app         Flutter app (Android first, iOS later)
   /rust      Rust crate `vault_bridge`: flutter_rust_bridge glue over vault_core and vault_scan. No crypto logic.
   /lib       Dart code (riverpod for state, go_router for navigation)
@@ -119,7 +119,7 @@ video:  CameraX Recorder ──encoded frames──> VaultMuxer ──JNI──>
 ```
 camera, photo picker ──JPEG in memory──> JNI ──> page found ──> scan in Rust memory ──user checks it──> PDF + page pictures ──> encrypted blobs
 PDF from the phone ──> Android's PdfRenderer ──page pictures──> JNI ──────────────────────────────────> the PDF itself + page pictures ──> encrypted blobs
-page picture ──decrypted──> text models in Rust ──> text in the item's sealed record
+page picture ──decrypted──> text models in Rust ──> text and where it is ──> kind and fields, once every page is read ──> the item's sealed record
 ```
 
 - **Our own scanner and text recognition, not ML Kit.** The plan named Google's ML Kit. Its [data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) says that it collects usage and diagnostic data, and describes no way to turn that off. The document scanner also runs in Google Play services, which downloads it, and hands its results over as files. That breaks R1 and R10. Nothing here needs Google Play services.
@@ -129,9 +129,21 @@ page picture ──decrypted──> text models in Rust ──> text in the item
 - **A saved scan** is one item: its content is a PDF made of the page pictures, and each page picture is a blob of its own, so that a page can be shown and read without opening the PDF. An imported PDF is kept byte for byte, and its page pictures are drawn by Android's `PdfRenderer`, straight from the content URI. At most 30 pages for a scan and 100 for a PDF. A longer PDF, or one with a password, can still go into Files.
 - **Text is read after saving**, one page at a time, while the vault is open (`DocumentTextReader`). A page that hasn't been read has no text in its record, so reading goes on where it stopped the next time the documents are opened. The page is decrypted first and the vault released, so **locking never waits for it**: the models stop at the next line, and the result is dropped.
 - **Work can't cross a lock** (`app/rust/src/documents.rs`). Each piece of work belongs to a session that ends with the next lock. Otherwise a photo taken in one vault could be added to another one opened a moment later, such as the decoy.
-- **The number** is in full only on the document's own screen and in its sealed record. Lists get the masked one, and search doesn't cover it. It can still be found if it was printed on a page and read as text.
+- **The number** is in full only on the document's own screen and in its sealed record, which also has the pages' text. Lists and search only know its last 4 characters; see [Search](#search).
 - **Limit:** the free version adds up to 5 documents to each vault (`features/entitlements/`, a stub until there is a paid version). It is checked before adding and before saving. Documents over the limit, for example after a restore, can still be opened, changed and exported.
 - iOS has no scanner or PDF import yet. `/scan` works there too, but needs the camera and `PDFKit`.
+
+#### Recognising documents (`scan/src/recognise/`)
+
+Runs once, when the last page of a document has been read. It takes lines of text and where they are, so it doesn't depend on what read them.
+
+- **What kind it is** (`kind.rs`): a machine-readable zone decides. Otherwise words that are typical for a kind are counted, double if they are printed large, and so are the numbered fields of European driving licences. If that isn't clear, it is "Other". This is behind the `Classifier` trait, so that a model on the phone can take its place.
+- **Machine-readable zones** (`mrz.rs`, ICAO Doc 9303): passports (TD3) and ID cards (TD1), also older cards (TD2) and visas (MRV-A, MRV-B). A number or date only counts if its own check digit confirms it. Letters and digits that look alike are exchanged where the format says which it must be. In document numbers that isn't known, so little is exchanged there: one wrong number in ten has the right check digit by chance. If it stays unconfirmed, the number printed on the page is used.
+- **Everything else** (`fields.rs`, `layout.rs`, `dates.rs`) is found by its label, in seven languages: after it, to the right of it, or below it.
+- **Dates such as 03/04/2032** are never guessed. Another date on the page, a printed "DD/MM/YYYY", the machine-readable zone or an order that would be impossible can settle it. Otherwise the app asks.
+- **What the user entered or chose stays.** Only empty fields are filled in, also while the document is being edited. The app asks the user to check what was filled in, until they do (`unchecked`).
+- Pages keep where each line is (`boxes`). Pages read before that was stored are read again.
+- Tests use made-up documents and the specimens of ICAO Doc 9303 only. Never add a real one.
 
 #### Where scanned plaintext is in memory
 
@@ -337,7 +349,7 @@ What each protection relies on:
   - Records: trailing spaces, which JSON allows, with the same steps and at least 1 KiB. Settings records all have the same size, with or without a decoy.
   - The backup manifest is padded like a blob.
   - No format changed: the padding is part of the plaintext, and the real size is in the item's sealed record. Items imported before padding stay as they are and can still be read.
-- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed, whether the camera keeps the location, whether the passphrase opens the backup and the id of the vault's decoy (the last three missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id and size, document fields (type, holder, number, issue and expiry date, masked number) and, for each page of a document, a blob id, size and text.
+- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed, whether the camera keeps the location, whether the passphrase opens the backup and the id of the vault's decoy (the last three missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id and size, document fields (type, holder, number, masked number, nationality, birth, issue and expiry date, dates that the user has to decide on, and whether what was recognised is still unchecked) and, for each page of a document, a blob id, size, text and where each line of it is.
 - Writes are atomic (temp file, fsync, rename).
 - **Crash cleanup at unlock:** leftover `.tmp` files are deleted. Blobs no record refers to are deleted too, but only if every record decrypted, so a corrupted record never causes data loss.
 - **Records that fail to decrypt** are skipped and counted (`skipped_records()`), not deleted.
@@ -406,8 +418,9 @@ If a decoy that has its own decoy is deleted, that third vault stays and can onl
 
 ### Search
 
-- The first search after an unlock builds an in-memory inverted index of names, text on pages, and document types and holders from the decrypted records. Not the unlock itself: with a lot of OCR text the index takes far longer than loading, which would tell a full vault from a nearly empty decoy.
+- The first search after an unlock builds an in-memory inverted index of names, text on pages, and document types, holders, nationalities and the last 4 characters of numbers from the decrypted records. Not the unlock itself: with a lot of OCR text the index takes far longer than loading, which would tell a full vault from a nearly empty decoy.
 - Tokens are runs of letters or digits, lower-cased and without accents, so "muller" finds "Müller". A query matches when every query word is a prefix of some token.
+- **Document numbers:** a document's number is taken out of the text of its pages before that is indexed, however it is spaced and even if some letters and digits that look alike were mixed up. Machine-readable lines are left out completely. This can only hide a number that is in the document's "Number" field. Other numbers on a page, and a number in the document's name, can be found.
 - No file content is decrypted to search, and the index is never written to disk.
 - **No searchable encryption on disk:** we deliberately avoid on-disk schemes such as blind indexes, which leak query and access patterns.
 
@@ -562,3 +575,4 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-22 | Encrypted backup and restore. New backup head format v1: a copy of the vault header and a manifest in encrypted file format v1 under MK, bound to vault id, generation and key slots. `VaultHeader::for_backup` leaves out the platform slot and, unless the user allows it, replaces the salt and passphrase slot with random bytes. The sealed `settings` record gains `backup_passphrase` (defaults to no). `secure_delete` renames before overwriting. No change to algorithms, keys, KDF parameters or existing formats | `core/tests/backup_restore.rs`: back up, wipe, restore, every file byte for byte. `core/src/backup/tests.rs`: head round trip, wrong key, tampering, truncation, head under another name, exchanged key slots; PIN refused by default; incremental, interrupted and stale runs; other phone, rollback, damaged vault; damaged, missing and swapped blobs on restore; no plaintext or names in the storage |
 | 2026-12-22 | Decoy vault and size padding. No change to algorithms, keys, KDF parameters or formats. Content, thumbnails and the backup manifest are padded with zeros or spaces before encryption, records with spaces. The sealed item record gains `thumbnail_size` and the sealed `settings` record gains `decoy`. `create_decoy` needs `verify_passphrase`, counts for the change delays and removes the platform slot; `enroll_platform_key` is refused in a vault that has a decoy. `remove_decoy` overwrites the key slots first. With several vaults, loading after unlock takes at least 0.5 s | `core/src/store/decoy_tests.rs`: neither vault sees the other's items, albums or search results, even by id; nothing in the decoy differs from a vault without one; delays; biometrics; removal with and without a backup; load time; same file sizes in both vaults; content of every size around the steps reads back exactly; unpadded items still read, too short ones fail. `core/src/store/padding.rs` unit tests. Existing tampering, truncation and wrong-key tests cover padded files |
 | 2026-12-22 | Documents. No change to algorithms, keys, KDF parameters or formats. Each page of a document is another encrypted blob, padded and bound to its vault and blob id like the others. The sealed item record gains `pages` (blob, size, text) and the document fields `holder`, `number` and `issue_date`. Backup, restore, delete and the clean-up at unlock cover page blobs | `core/src/store/document_tests.rs`: pages, text and fields read back after a restart, nothing of them on disk in plaintext; tampered, truncated and swapped page blobs fail, as does another vault; older records still load; delete and failed imports leave no page behind; locked errors. `core/src/store/decoy_tests.rs`: documents stay in their vault. `core/src/backup/tests.rs`, `core/tests/backup_restore.rs`: documents back up and restore byte for byte, a damaged page counts. `app/rust/src/documents.rs`: locking wipes an unsaved scan and stops reading |
+| 2026-12-22 | Recognised documents. No change to algorithms, keys, KDF parameters or formats. The document fields in the sealed item record gain `nationality`, `birth_date`, `date_questions` and `unchecked`, and each page gains `boxes`. All are missing in older records, which means empty; pages without `boxes` are read again. The search index no longer has a document's full number or machine-readable lines | `core/src/store/document_tests.rs`: the new fields and boxes read back after a restart, older records still load, what the user entered stays, a printed number is only found by its last 4 characters. `core/src/store/search.rs`: numbers with other spacing, misread or short. `core/tests/backup_restore.rs`: backed up and restored with the rest. Existing tampering, truncation and wrong-key tests cover the record, whose encryption is the same |

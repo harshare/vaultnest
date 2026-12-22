@@ -164,7 +164,8 @@ abstract interface class VaultRepository {
   void clearScan();
 
   /// Saves the scan as a document: a PDF, and a picture of each page. The
-  /// scan stays if that fails.
+  /// scan stays if that fails. With an empty [name], it is named once it is
+  /// recognised.
   Future<VaultItem> saveScan(String name, DocumentDetails details);
 
   /// A document's fields, with its full number.
@@ -177,8 +178,9 @@ abstract interface class VaultRepository {
   Future<Uint8List> readPage(String id, int page);
 
   /// Reads the text of one page that hasn't been read yet, which takes
-  /// seconds, and makes it searchable. Returns its document's id, or null if
-  /// every page is done. [lock] stops it.
+  /// seconds, and makes it searchable. After a document's last page, its empty
+  /// fields are filled in with what the pages say. Returns the document's id,
+  /// or null if every page is done. [lock] stops it.
   Future<String?> readNextText();
 
   /// Turns encrypted backup on for the open vault, or changes whether it

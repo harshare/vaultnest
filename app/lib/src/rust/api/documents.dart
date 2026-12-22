@@ -6,28 +6,80 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// Most pages a scan can have.
 int maxScanPages() => RustLib.instance.api.crateApiDocumentsMaxScanPages();
 
+/// What a date on a document is about.
+enum DateField {
+  birth,
+  issue,
+  expiry,
+  ;
+}
+
+/// A date such as 03/04/2032, which is in April or in March. The user has to
+/// say which. Days are Unix seconds at midnight UTC.
+class DateQuestion {
+  final DateField field;
+
+  /// The date if the day comes first.
+  final PlatformInt64 dayFirst;
+
+  /// The date if the month comes first.
+  final PlatformInt64 monthFirst;
+
+  const DateQuestion({
+    required this.field,
+    required this.dayFirst,
+    required this.monthFirst,
+  });
+
+  @override
+  int get hashCode => field.hashCode ^ dayFirst.hashCode ^ monthFirst.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DateQuestion &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          dayFirst == other.dayFirst &&
+          monthFirst == other.monthFirst;
+}
+
 /// A document's fields as the user edits them. Days are Unix seconds at
 /// midnight UTC.
 class DocumentDetails {
+  /// Empty until it is known: then text recognition fills it in.
   final String docType;
   final String? holder;
 
   /// In full. Lists only get the masked one.
   final String? number;
+  final String? nationality;
+  final PlatformInt64? birthDate;
   final PlatformInt64? issueDate;
   final PlatformInt64? expiryDate;
+
+  /// Dates that could be read in two ways. Those fields are empty.
+  final List<DateQuestion> dateQuestions;
+
+  /// Whether some of this was read from the pages and the user hasn't
+  /// looked at it yet.
+  final bool unchecked;
 
   const DocumentDetails({
     required this.docType,
     this.holder,
     this.number,
+    this.nationality,
+    this.birthDate,
     this.issueDate,
     this.expiryDate,
+    this.dateQuestions = const [],
+    this.unchecked = false,
   });
 
   @override
@@ -35,8 +87,12 @@ class DocumentDetails {
       docType.hashCode ^
       holder.hashCode ^
       number.hashCode ^
+      nationality.hashCode ^
+      birthDate.hashCode ^
       issueDate.hashCode ^
-      expiryDate.hashCode;
+      expiryDate.hashCode ^
+      dateQuestions.hashCode ^
+      unchecked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -46,8 +102,12 @@ class DocumentDetails {
           docType == other.docType &&
           holder == other.holder &&
           number == other.number &&
+          nationality == other.nationality &&
+          birthDate == other.birthDate &&
           issueDate == other.issueDate &&
-          expiryDate == other.expiryDate;
+          expiryDate == other.expiryDate &&
+          dateQuestions == other.dateQuestions &&
+          unchecked == other.unchecked;
 }
 
 /// A page of the scan that is being made.

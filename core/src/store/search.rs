@@ -14,9 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
-use super::model::{ItemId, ItemMeta};
+use super::model::{ItemId, ItemMeta, MASKED_TAIL};
 
 #[derive(Default)]
 pub(crate) struct SearchIndex {
@@ -36,18 +36,90 @@ pub(crate) fn tokenize(text: &str) -> impl Iterator<Item = String> + '_ {
 
 fn item_tokens(item: &ItemMeta) -> BTreeSet<String> {
     let mut out: BTreeSet<String> = tokenize(&item.name).collect();
-    if let Some(ocr) = &item.ocr_text {
-        out.extend(tokenize(ocr));
+    let document = item.document.as_ref();
+    let number = document.and_then(|d| d.number.as_deref());
+    let pages = item.pages.iter().filter_map(|page| page.text.as_ref());
+    for text in item.ocr_text.iter().chain(pages) {
+        let text = without_number(text, number);
+        out.extend(tokenize(&text));
     }
-    for page in &item.pages {
-        out.extend(page.text.iter().flat_map(|text| tokenize(text)));
-    }
-    if let Some(doc) = &item.document {
+    if let Some(doc) = document {
         out.extend(tokenize(&doc.doc_type));
-        // Not the number: lists and the index only know it masked.
-        out.extend(doc.holder.iter().flat_map(|holder| tokenize(holder)));
+        let texts = [&doc.holder, &doc.nationality, &doc.masked_number];
+        out.extend(texts.into_iter().flatten().flat_map(|text| tokenize(text)));
     }
     out
+}
+
+/// The text of a page without the document's number, of which the index only
+/// knows the last 4 characters.
+///
+/// It is found with any signs in between, and with letters and digits mixed up
+/// that look alike. Machine-readable lines are left out completely: they hold
+/// the number too, and nothing that anyone would search for.
+fn without_number(text: &str, number: Option<&str>) -> Zeroizing<String> {
+    let mut out = Zeroizing::new(String::with_capacity(text.len()));
+    let is_machine_readable = |word: &str| word.contains(['<', '«']);
+    for word in text.split_inclusive(char::is_whitespace) {
+        if is_machine_readable(word) {
+            out.push(' ');
+        } else {
+            out.push_str(word);
+        }
+    }
+    let number: Zeroizing<Vec<char>> = Zeroizing::new(
+        number
+            .unwrap_or_default()
+            .chars()
+            .filter_map(look)
+            .collect(),
+    );
+    if number.is_empty() {
+        return out;
+    }
+    let mut chars: Zeroizing<Vec<char>> = Zeroizing::new(out.chars().collect());
+    let looks: Vec<(usize, char)> = chars
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| Some((i, look(*c)?)))
+        .collect();
+    let looks = Zeroizing::new(looks);
+    let is_edge = |i: Option<usize>| {
+        let c = i.and_then(|i| chars.get(i));
+        c.is_none_or(|c| !c.is_alphanumeric())
+    };
+    let mut hidden = Vec::new();
+    for window in looks.windows(number.len()) {
+        if !window.iter().map(|(_, c)| c).eq(number.iter()) {
+            continue;
+        }
+        let (first, last) = (window[0].0, window[window.len() - 1].0);
+        // Something as short as "12" is only the number if it stands alone.
+        let is_long = number.len() > MASKED_TAIL;
+        if is_long || is_edge(first.checked_sub(1)) && is_edge(Some(last + 1)) {
+            hidden.push(first..=last);
+        }
+    }
+    for i in hidden.into_iter().flatten() {
+        chars[i] = ' ';
+    }
+    out.zeroize();
+    out.extend(chars.iter());
+    out
+}
+
+/// What a letter or digit looks like to text recognition. `None` for signs.
+fn look(c: char) -> Option<char> {
+    let c = c.nfd().next()?.to_lowercase().next()?;
+    c.is_alphanumeric().then_some(match c {
+        'o' | 'q' => '0',
+        'i' | 'l' => '1',
+        'z' => '2',
+        's' => '5',
+        'g' => '6',
+        'b' => '8',
+        c => c,
+    })
 }
 
 impl SearchIndex {
@@ -165,6 +237,26 @@ mod tests {
         }
         index.remove(&letter);
         assert!(index.tokens.is_empty());
+    }
+
+    #[test]
+    fn numbers_are_taken_out_however_they_are_written() {
+        let hidden = |text: &str, number: &str| {
+            let text = without_number(text, Some(number));
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(hidden("No. AB 12-34.56 C!", "ab123456c"), "No. !");
+        assert_eq!(hidden("No. AB123456C", "AB 12 34 56 C"), "No.");
+        // Misread, or corrected by the user.
+        assert_eq!(hidden("A8I2345GC end", "AB123456C"), "end");
+        assert_eq!(hidden("É1234567", "E1234567"), "");
+        // Twice, and with something stuck to it.
+        assert_eq!(hidden("X4471882 x4471882UTO", "X4471882"), "UTO");
+        assert_eq!(hidden("X4471883", "X4471882"), "X4471883");
+        // Short ones only if they stand alone.
+        assert_eq!(hidden("12 of 2012, 12", "12"), "of 2012,");
+        assert_eq!(hidden("a b", " - "), "a b");
+        assert_eq!(hidden("a<b «c d", ""), "d");
     }
 
     #[test]

@@ -134,12 +134,16 @@ fn back_up_wipe_restore_and_compare_every_byte() {
         issue_date: Some(1_600_000_000),
         expiry_date: Some(1_900_000_000),
         masked_number: None,
+        nationality: Some("Utopian".into()),
+        birth_date: Some(-86_400),
+        date_questions: Vec::new(),
+        unchecked: false,
     });
     request.pages = vec![content(50, 300_000), content(51, 10)];
     let mut data = content(52, 310_000);
     let id = store.import(&data[..], request.clone()).expect("import");
     store
-        .set_page_text(id, 1, "Given names Zo\u{EB}".into())
+        .set_page_text(id, 1, "Given names Zo\u{EB}".into(), None)
         .expect("text");
     request.pages.iter().for_each(|p| data.extend_from_slice(p));
     originals.insert(id, data);

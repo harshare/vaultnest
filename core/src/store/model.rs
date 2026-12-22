@@ -118,6 +118,50 @@ pub struct DocumentFields {
     /// Masked number such as "•••• 1234". Kept in step with `number`; see
     /// [`mask_number`].
     pub masked_number: Option<String>,
+    /// The holder's nationality.
+    #[serde(default)]
+    pub nationality: Option<String>,
+    /// The holder's date of birth as Unix seconds (midnight UTC), if known.
+    #[serde(default)]
+    pub birth_date: Option<i64>,
+    /// Dates that could be read in two ways. Those fields are empty until the
+    /// user decides.
+    #[serde(default)]
+    pub date_questions: Vec<DateQuestion>,
+    /// Whether some of this was filled in by text recognition and the user
+    /// hasn't looked at it yet.
+    #[serde(default)]
+    pub unchecked: bool,
+}
+
+/// What a date on a document is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+#[serde(rename_all = "snake_case")]
+pub enum DateField {
+    /// When its holder was born.
+    Birth,
+    /// When it was issued.
+    Issue,
+    /// When it expires.
+    Expiry,
+}
+
+/// A date such as 03/04/2032, which is in April or in March. Both days are
+/// Unix seconds (midnight UTC).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+pub struct DateQuestion {
+    /// Which field it belongs in.
+    pub field: DateField,
+    /// The date if the day comes first.
+    pub day_first: i64,
+    /// The date if the month comes first.
+    pub month_first: i64,
+}
+
+impl core::fmt::Debug for DateQuestion {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("DateQuestion([REDACTED])")
+    }
 }
 
 impl DocumentFields {
@@ -129,7 +173,7 @@ impl DocumentFields {
             *text = trimmed;
         }
         trim(&mut self.doc_type);
-        for field in [&mut self.holder, &mut self.number] {
+        for field in [&mut self.holder, &mut self.number, &mut self.nationality] {
             if let Some(text) = field {
                 trim(text);
                 if text.is_empty() {
@@ -140,12 +184,104 @@ impl DocumentFields {
         if let Some(number) = &self.number {
             self.masked_number = Some(mask_number(number));
         }
+        let (birth, issue, expiry) = (self.birth_date, self.issue_date, self.expiry_date);
+        self.date_questions.retain(|question| {
+            let answer = match question.field {
+                DateField::Birth => birth,
+                DateField::Issue => issue,
+                DateField::Expiry => expiry,
+            };
+            answer.is_none()
+        });
+    }
+
+    /// Fills in what is still empty with what was recognised. Nothing that
+    /// the user entered changes.
+    fn fill(&mut self, found: &Self) {
+        fn fill<T: Clone>(field: &mut Option<T>, found: &Option<T>) -> bool {
+            let is_new = field.is_none() && found.is_some();
+            if is_new {
+                field.clone_from(found);
+            }
+            is_new
+        }
+        if self.doc_type.is_empty() {
+            self.doc_type.clone_from(&found.doc_type);
+        }
+        self.date_questions.clone_from(&found.date_questions);
+        let filled = [
+            fill(&mut self.holder, &found.holder),
+            fill(&mut self.number, &found.number),
+            fill(&mut self.nationality, &found.nationality),
+            fill(&mut self.birth_date, &found.birth_date),
+            fill(&mut self.issue_date, &found.issue_date),
+            fill(&mut self.expiry_date, &found.expiry_date),
+        ];
+        self.tidy();
+        self.unchecked |= filled.contains(&true) || !self.date_questions.is_empty();
     }
 }
 
 impl core::fmt::Debug for DocumentFields {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("DocumentFields([REDACTED])")
+    }
+}
+
+/// Name of a document that the user hasn't named. It gets a better one once it
+/// is recognised.
+pub const UNNAMED_DOCUMENT: &str = "Document";
+
+/// What text recognition found out about a document. Zeroized on drop.
+#[derive(Clone, Default, Zeroize, ZeroizeOnDrop)]
+pub struct Recognition {
+    /// A name for it, if the user hasn't given it one.
+    pub name: Option<String>,
+    /// Its fields.
+    pub fields: DocumentFields,
+}
+
+impl core::fmt::Debug for Recognition {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Recognition([REDACTED])")
+    }
+}
+
+/// Text recognised on a page. Zeroized on drop.
+#[derive(Clone, Default, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
+pub struct PageText {
+    /// All of it: lines, with a space between those side by side and a line
+    /// break between others.
+    pub text: String,
+    /// Where each line is.
+    pub boxes: Vec<LineBox>,
+}
+
+impl From<&str> for PageText {
+    /// Text that could be anywhere on the page.
+    fn from(text: &str) -> Self {
+        Self {
+            text: text.into(),
+            boxes: Vec::new(),
+        }
+    }
+}
+
+impl core::fmt::Debug for PageText {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("PageText([REDACTED])")
+    }
+}
+
+/// Where a line of text is on its page: how many bytes of the text it takes,
+/// and x and y of its corners, clockwise from where the text starts, from 0
+/// to 65535 of the page's width and height.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+pub struct LineBox(pub u32, pub [u16; 8]);
+
+impl core::fmt::Debug for LineBox {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("LineBox([REDACTED])")
     }
 }
 
@@ -160,6 +296,17 @@ pub struct PageMeta {
     /// Text recognised on the page, searchable. `None` until it was read;
     /// empty if there is none.
     pub text: Option<String>,
+    /// Where each line of the text is. Missing in records written before
+    /// documents were recognised; those pages are read again.
+    #[serde(default)]
+    pub boxes: Option<Vec<LineBox>>,
+}
+
+impl PageMeta {
+    /// Whether its text still has to be read.
+    pub fn is_unread(&self) -> bool {
+        self.text.is_none() || self.boxes.is_none()
+    }
 }
 
 impl core::fmt::Debug for PageMeta {
@@ -216,6 +363,16 @@ impl ItemMeta {
             .into_iter()
             .flatten()
             .chain(self.pages.iter().map(|p| p.blob))
+    }
+
+    /// Takes over what was recognised.
+    pub(crate) fn recognise(&mut self, found: &Recognition) {
+        if let (Some(name), true) = (&found.name, self.name == UNNAMED_DOCUMENT) {
+            self.name.clone_from(name);
+        }
+        self.document
+            .get_or_insert_with(DocumentFields::default)
+            .fill(&found.fields);
     }
 }
 
@@ -309,15 +466,18 @@ pub struct ListFilter {
     pub item_type: Option<ItemType>,
 }
 
+/// How many characters of a document's number are shown and searchable.
+pub(crate) const MASKED_TAIL: usize = 4;
+
 /// Masks a document number, keeping only the last 4 letters or digits:
 /// `"AB 1234 5678"` becomes `"•••• 5678"`. Numbers of 4 characters or fewer
 /// are fully masked.
 pub fn mask_number(number: &str) -> String {
     let chars: Vec<char> = number.chars().filter(|c| c.is_alphanumeric()).collect();
-    if chars.len() <= 4 {
+    if chars.len() <= MASKED_TAIL {
         return "••••".to_string();
     }
-    let tail: String = chars[chars.len() - 4..].iter().collect();
+    let tail: String = chars[chars.len() - MASKED_TAIL..].iter().collect();
     format!("•••• {tail}")
 }
 

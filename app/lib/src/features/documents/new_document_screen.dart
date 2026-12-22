@@ -27,7 +27,9 @@ class _NewDocumentScreenState extends ConsumerState<NewDocumentScreen> {
   late final VaultRepository _repository = ref.read(vaultRepositoryProvider);
   late List<ScannedPage> _pages = _repository.scanPages();
   final _name = TextEditingController();
-  DocumentType _type = DocumentType.other;
+
+  /// Null until the user chooses one: then it is recognised by its text.
+  DocumentType? _type;
   bool _saving = false;
 
   @override
@@ -79,12 +81,16 @@ class _NewDocumentScreenState extends ConsumerState<NewDocumentScreen> {
     setState(() => _saving = true);
     try {
       final pages = {for (final page in _pages) page.id};
+      final type = _type;
+      // Without a name or a type, it is named once it has been recognised.
       final name = _name.text.trim();
       final item =
           await container.read(vaultControllerProvider.notifier).whileBusy(
                 () => _repository.saveScan(
-                  name.isEmpty ? _type.label : name,
-                  DocumentDetails(docType: _type.stored),
+                  name.isEmpty ? type?.label ?? '' : name,
+                  DocumentDetails(
+                    docType: type?.stored ?? DocumentType.unknown,
+                  ),
                 ),
               );
       container.invalidate(vaultItemsProvider);
@@ -168,6 +174,7 @@ class _NewDocumentScreenState extends ConsumerState<NewDocumentScreen> {
                 children: [
                   DocumentTypeField(
                     type: _type,
+                    canBeUnknown: true,
                     onChanged:
                         _saving ? null : (type) => setState(() => _type = type),
                   ),
@@ -176,7 +183,7 @@ class _NewDocumentScreenState extends ConsumerState<NewDocumentScreen> {
                     key: const Key('document-name'),
                     controller: _name,
                     label: 'Name (optional)',
-                    hint: _type.label,
+                    hint: _type?.label,
                     capitalization: TextCapitalization.sentences,
                     enabled: !_saving,
                   ),

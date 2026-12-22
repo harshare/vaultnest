@@ -2181,17 +2181,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DateField dco_decode_date_field(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return DateField.values[raw as int];
+  }
+
+  @protected
+  DateQuestion dco_decode_date_question(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return DateQuestion(
+      field: dco_decode_date_field(arr[0]),
+      dayFirst: dco_decode_i_64(arr[1]),
+      monthFirst: dco_decode_i_64(arr[2]),
+    );
+  }
+
+  @protected
   DocumentDetails dco_decode_document_details(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return DocumentDetails(
       docType: dco_decode_String(arr[0]),
       holder: dco_decode_opt_String(arr[1]),
       number: dco_decode_opt_String(arr[2]),
-      issueDate: dco_decode_opt_box_autoadd_i_64(arr[3]),
-      expiryDate: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      nationality: dco_decode_opt_String(arr[3]),
+      birthDate: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      issueDate: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      expiryDate: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      dateQuestions: dco_decode_list_date_question(arr[7]),
+      unchecked: dco_decode_bool(arr[8]),
     );
   }
 
@@ -2199,8 +2222,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   DocumentInfo dco_decode_document_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return DocumentInfo(
       docType: dco_decode_String(arr[0]),
       holder: dco_decode_opt_String(arr[1]),
@@ -2208,6 +2231,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       maskedNumber: dco_decode_opt_String(arr[3]),
       pageCount: dco_decode_u_32(arr[4]),
       unreadPages: dco_decode_u_32(arr[5]),
+      unchecked: dco_decode_bool(arr[6]),
     );
   }
 
@@ -2249,6 +2273,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ItemKind dco_decode_item_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ItemKind.values[raw as int];
+  }
+
+  @protected
+  List<DateQuestion> dco_decode_list_date_question(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_date_question).toList();
   }
 
   @protected
@@ -2590,19 +2620,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DateField sse_decode_date_field(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return DateField.values[inner];
+  }
+
+  @protected
+  DateQuestion sse_decode_date_question(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field = sse_decode_date_field(deserializer);
+    var var_dayFirst = sse_decode_i_64(deserializer);
+    var var_monthFirst = sse_decode_i_64(deserializer);
+    return DateQuestion(
+        field: var_field, dayFirst: var_dayFirst, monthFirst: var_monthFirst);
+  }
+
+  @protected
   DocumentDetails sse_decode_document_details(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_docType = sse_decode_String(deserializer);
     var var_holder = sse_decode_opt_String(deserializer);
     var var_number = sse_decode_opt_String(deserializer);
+    var var_nationality = sse_decode_opt_String(deserializer);
+    var var_birthDate = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_issueDate = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_expiryDate = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_dateQuestions = sse_decode_list_date_question(deserializer);
+    var var_unchecked = sse_decode_bool(deserializer);
     return DocumentDetails(
         docType: var_docType,
         holder: var_holder,
         number: var_number,
+        nationality: var_nationality,
+        birthDate: var_birthDate,
         issueDate: var_issueDate,
-        expiryDate: var_expiryDate);
+        expiryDate: var_expiryDate,
+        dateQuestions: var_dateQuestions,
+        unchecked: var_unchecked);
   }
 
   @protected
@@ -2614,13 +2669,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_maskedNumber = sse_decode_opt_String(deserializer);
     var var_pageCount = sse_decode_u_32(deserializer);
     var var_unreadPages = sse_decode_u_32(deserializer);
+    var var_unchecked = sse_decode_bool(deserializer);
     return DocumentInfo(
         docType: var_docType,
         holder: var_holder,
         expiryDate: var_expiryDate,
         maskedNumber: var_maskedNumber,
         pageCount: var_pageCount,
-        unreadPages: var_unreadPages);
+        unreadPages: var_unreadPages,
+        unchecked: var_unchecked);
   }
 
   @protected
@@ -2664,6 +2721,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return ItemKind.values[inner];
+  }
+
+  @protected
+  List<DateQuestion> sse_decode_list_date_question(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DateQuestion>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_date_question(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -3066,14 +3136,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_date_field(DateField self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_date_question(DateQuestion self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_date_field(self.field, serializer);
+    sse_encode_i_64(self.dayFirst, serializer);
+    sse_encode_i_64(self.monthFirst, serializer);
+  }
+
+  @protected
   void sse_encode_document_details(
       DocumentDetails self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.docType, serializer);
     sse_encode_opt_String(self.holder, serializer);
     sse_encode_opt_String(self.number, serializer);
+    sse_encode_opt_String(self.nationality, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.birthDate, serializer);
     sse_encode_opt_box_autoadd_i_64(self.issueDate, serializer);
     sse_encode_opt_box_autoadd_i_64(self.expiryDate, serializer);
+    sse_encode_list_date_question(self.dateQuestions, serializer);
+    sse_encode_bool(self.unchecked, serializer);
   }
 
   @protected
@@ -3085,6 +3173,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.maskedNumber, serializer);
     sse_encode_u_32(self.pageCount, serializer);
     sse_encode_u_32(self.unreadPages, serializer);
+    sse_encode_bool(self.unchecked, serializer);
   }
 
   @protected
@@ -3120,6 +3209,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_item_kind(ItemKind self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_list_date_question(
+      List<DateQuestion> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_date_question(item, serializer);
+    }
   }
 
   @protected
@@ -3553,8 +3652,9 @@ class VaultApiImpl extends RustOpaque implements VaultApi {
       );
 
   /// Reads the text of one page that hasn't been read yet, which takes
-  /// seconds, and makes it searchable. Returns its document's id, or `None`
-  /// if every page is done. Locking stops it.
+  /// seconds, and makes it searchable. After a document's last page, its
+  /// empty fields are filled in with what the pages say. Returns the
+  /// document's id, or `None` if every page is done. Locking stops it.
   Future<String?> readNextText() =>
       RustLib.instance.api.crateApiVaultVaultApiReadNextText(
         that: this,
@@ -3619,7 +3719,8 @@ class VaultApiImpl extends RustOpaque implements VaultApi {
       );
 
   /// Saves the scan as a document: an encrypted PDF and pictures of its
-  /// pages. The scan stays if that fails.
+  /// pages. The scan stays if that fails. Without a name, it gets one when
+  /// it is recognised.
   Future<VaultItem> saveScan(
           {required String name,
           required PlatformInt64 createdAt,

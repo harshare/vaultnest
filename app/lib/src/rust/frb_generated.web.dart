@@ -88,6 +88,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CreatedVault dco_decode_created_vault(dynamic raw);
 
   @protected
+  DateField dco_decode_date_field(dynamic raw);
+
+  @protected
+  DateQuestion dco_decode_date_question(dynamic raw);
+
+  @protected
   DocumentDetails dco_decode_document_details(dynamic raw);
 
   @protected
@@ -107,6 +113,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ItemKind dco_decode_item_kind(dynamic raw);
+
+  @protected
+  List<DateQuestion> dco_decode_list_date_question(dynamic raw);
 
   @protected
   List<double> dco_decode_list_prim_f_64_loose(dynamic raw);
@@ -253,6 +262,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CreatedVault sse_decode_created_vault(SseDeserializer deserializer);
 
   @protected
+  DateField sse_decode_date_field(SseDeserializer deserializer);
+
+  @protected
+  DateQuestion sse_decode_date_question(SseDeserializer deserializer);
+
+  @protected
   DocumentDetails sse_decode_document_details(SseDeserializer deserializer);
 
   @protected
@@ -272,6 +287,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ItemKind sse_decode_item_kind(SseDeserializer deserializer);
+
+  @protected
+  List<DateQuestion> sse_decode_list_date_question(
+      SseDeserializer deserializer);
 
   @protected
   List<double> sse_decode_list_prim_f_64_loose(SseDeserializer deserializer);
@@ -426,6 +445,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_created_vault(CreatedVault self, SseSerializer serializer);
 
   @protected
+  void sse_encode_date_field(DateField self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_date_question(DateQuestion self, SseSerializer serializer);
+
+  @protected
   void sse_encode_document_details(
       DocumentDetails self, SseSerializer serializer);
 
@@ -446,6 +471,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_item_kind(ItemKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_date_question(
+      List<DateQuestion> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_f_64_loose(

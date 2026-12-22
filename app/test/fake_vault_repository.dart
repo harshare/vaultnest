@@ -415,6 +415,11 @@ class FakeVaultRepository implements VaultRepository {
   /// What [readNextText] finds on every page.
   String textOnPages = '';
 
+  /// What the pages of the next documents say, once all of them are read, and
+  /// the name for a document without one.
+  DocumentDetails? recognised;
+  String recognisedName = 'Document';
+
   /// Completes the next [readNextText]; lets tests see it running.
   Completer<void>? readGate;
 
@@ -474,7 +479,11 @@ class FakeVaultRepository implements VaultRepository {
   @override
   Future<VaultItem> saveScan(String name, DocumentDetails details) async {
     _write();
-    final item = addDocument(name, pages: _scan.length, details: details);
+    final item = addDocument(
+      name.isEmpty ? 'Document' : name,
+      pages: _scan.length,
+      details: details,
+    );
     _scan.clear();
     return item;
   }
@@ -514,6 +523,7 @@ class FakeVaultRepository implements VaultRepository {
             : '•••• ${number.substring(number.length - 4)}',
         pageCount: pages,
         unreadPages: unread,
+        unchecked: details.unchecked,
       ),
     );
     _items[id] = (item, Uint8List(0));
@@ -538,8 +548,21 @@ class FakeVaultRepository implements VaultRepository {
       docType: details.docType,
       holder: tidy(details.holder),
       number: tidy(details.number),
+      nationality: tidy(details.nationality),
+      birthDate: details.birthDate,
       issueDate: details.issueDate,
       expiryDate: details.expiryDate,
+      dateQuestions: [
+        for (final question in details.dateQuestions)
+          if (switch (question.field) {
+                DateField.birth => details.birthDate,
+                DateField.issue => details.issueDate,
+                DateField.expiry => details.expiryDate,
+              } ==
+              null)
+            question,
+      ],
+      unchecked: details.unchecked,
     );
     final old = _items[id]!.$1.document!;
     _putDocument(id, name, old.pageCount, unread: old.unreadPages);
@@ -564,15 +587,35 @@ class FakeVaultRepository implements VaultRepository {
         throw const VaultException(VaultError.locked);
       }
       _texts[item.id] = '${_texts[item.id] ?? ''} $textOnPages';
+      final isLast = document.unreadPages == 1;
+      if (isLast) _recognise(item.id);
       _putDocument(
         item.id,
-        item.name,
+        isLast && item.name == 'Document' ? recognisedName : item.name,
         document.pageCount,
         unread: document.unreadPages - 1,
       );
       return item.id;
     }
     return null;
+  }
+
+  /// Fills in what is empty. What counts as empty and what needs checking is
+  /// tested in vault_core.
+  void _recognise(String id) {
+    final now = _details[id]!;
+    final found = recognised;
+    _details[id] = DocumentDetails(
+      docType: now.docType.isEmpty ? found?.docType ?? 'other' : now.docType,
+      holder: now.holder ?? found?.holder,
+      number: now.number ?? found?.number,
+      nationality: now.nationality ?? found?.nationality,
+      birthDate: now.birthDate ?? found?.birthDate,
+      issueDate: now.issueDate ?? found?.issueDate,
+      expiryDate: now.expiryDate ?? found?.expiryDate,
+      dateQuestions: found?.dateQuestions ?? const [],
+      unchecked: found != null,
+    );
   }
 
   /// The open vault's backup. Tests change it directly.

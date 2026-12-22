@@ -36,21 +36,27 @@ class DocumentTextField extends StatelessWidget {
       );
 }
 
-/// Lets the user choose what kind of document it is.
+/// Lets the user choose what kind of document it is, or leave that to text
+/// recognition.
 class DocumentTypeField extends StatelessWidget {
   const DocumentTypeField({
     required this.type,
+    required this.canBeUnknown,
     required this.onChanged,
     super.key,
   });
 
-  final DocumentType type;
+  /// Null if the document's text decides.
+  final DocumentType? type;
+
+  /// Whether null can be chosen: only until the text has been read.
+  final bool canBeUnknown;
 
   /// Null while it can't be changed.
-  final ValueChanged<DocumentType>? onChanged;
+  final ValueChanged<DocumentType?>? onChanged;
 
   @override
-  Widget build(BuildContext context) => DropdownButtonFormField<DocumentType>(
+  Widget build(BuildContext context) => DropdownButtonFormField<DocumentType?>(
         key: const Key('document-type'),
         initialValue: type,
         isExpanded: true,
@@ -59,10 +65,12 @@ class DocumentTypeField extends StatelessWidget {
           border: OutlineInputBorder(),
         ),
         items: [
+          if (canBeUnknown)
+            const DropdownMenuItem(child: Text('Recognise automatically')),
           for (final type in DocumentType.values)
             DropdownMenuItem(value: type, child: Text(type.label)),
         ],
-        onChanged: onChanged == null ? null : (type) => onChanged!(type!),
+        onChanged: onChanged,
       );
 }
 

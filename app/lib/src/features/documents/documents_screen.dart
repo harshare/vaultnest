@@ -197,7 +197,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
             title: Text(
-              'Reading new pages on this phone, so that you can search them',
+              'Reading new pages on this phone, to recognise and search them',
             ),
           ),
         if (shown.isEmpty)
@@ -242,6 +242,7 @@ class _DocumentTile extends ConsumerWidget {
       if (document?.maskedNumber case final number?) number,
       if (document?.expiryDate case final day?)
         'Expires ${formatDay(context, day)}',
+      if (document?.unchecked ?? false) 'Check the details',
     ].join(' · ');
     return ListTile(
       key: Key('tile-${item.id}'),

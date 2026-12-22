@@ -153,8 +153,9 @@ abstract class VaultApi implements RustOpaqueInterface {
   Future<void> prepareBackup();
 
   /// Reads the text of one page that hasn't been read yet, which takes
-  /// seconds, and makes it searchable. Returns its document's id, or `None`
-  /// if every page is done. Locking stops it.
+  /// seconds, and makes it searchable. After a document's last page, its
+  /// empty fields are filled in with what the pages say. Returns the
+  /// document's id, or `None` if every page is done. Locking stops it.
   Future<String?> readNextText();
 
   /// The picture (JPEG) of a document's page, counted from 0.
@@ -197,7 +198,8 @@ abstract class VaultApi implements RustOpaqueInterface {
   Future<String> renewRecoveryPhrase();
 
   /// Saves the scan as a document: an encrypted PDF and pictures of its
-  /// pages. The scan stays if that fails.
+  /// pages. The scan stays if that fails. Without a name, it gets one when
+  /// it is recognised.
   Future<VaultItem> saveScan(
       {required String name,
       required PlatformInt64 createdAt,
@@ -403,6 +405,9 @@ class DocumentInfo {
   /// Pages whose text can't be searched yet.
   final int unreadPages;
 
+  /// Whether the user should look at what was read from the pages.
+  final bool unchecked;
+
   const DocumentInfo({
     required this.docType,
     this.holder,
@@ -410,6 +415,7 @@ class DocumentInfo {
     this.maskedNumber,
     required this.pageCount,
     required this.unreadPages,
+    required this.unchecked,
   });
 
   @override
@@ -419,7 +425,8 @@ class DocumentInfo {
       expiryDate.hashCode ^
       maskedNumber.hashCode ^
       pageCount.hashCode ^
-      unreadPages.hashCode;
+      unreadPages.hashCode ^
+      unchecked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -431,7 +438,8 @@ class DocumentInfo {
           expiryDate == other.expiryDate &&
           maskedNumber == other.maskedNumber &&
           pageCount == other.pageCount &&
-          unreadPages == other.unreadPages;
+          unreadPages == other.unreadPages &&
+          unchecked == other.unchecked;
 }
 
 /// What to import.
