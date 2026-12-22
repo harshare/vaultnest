@@ -69,7 +69,8 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - All vault access from Dart goes through `VaultRepository` (`app/lib/src/vault/`); widgets never call the generated bindings directly. Lock state comes from `vaultControllerProvider`.
 - Steps the user must finish before reaching an open vault (recovery phrase, new PIN after recovery) are `SetupStep`s in `lib/src/features/onboarding/setup.dart`; the router keeps them on `/setup`.
 - Bridge streams report failure in-stream (final event with `end`/`error`), never by returning `Err` from a stream function.
-- Never write plaintext to disk. The only exception is an export the user confirmed. Media goes between Android and Rust through `MediaTransfer.kt` and `VaultPlayer.kt`, never through Dart or a temp file.
+- Never write plaintext to disk. The only exception is an export the user confirmed. Media goes between Android and Rust through `MediaTransfer.kt`, `VaultPlayer.kt` and `VaultCamera.kt`, never through Dart or a temp file.
+- CameraX is pinned: `VaultMuxer.kt` uses a hook that isn't public API. Check it when raising the version, and run `integration_test/camera_test.dart` on a device.
 - Show photos and thumbnails with `VaultImage`, not `Image.memory`. Wrap long work in `VaultController.whileBusy`, and system screens in `whileAway`.
 - `flutter_rust_bridge` versions in `app/pubspec.yaml` and `app/rust/Cargo.toml` must match exactly.
 - Secret input (passphrase, PIN, recovery words) always uses `SecretTextField`, and an unlock pattern `PatternPad`. Biometric unlock goes through `BiometricUnlock` and `BiometricUnlockButton`; the platform key never enters Dart, so never add a bridge function that takes it.

@@ -3,9 +3,10 @@
 //! The Android Keystore releases the 32-byte platform key to Kotlin after a
 //! biometric prompt. Kotlin passes it here directly, so it never enters Dart.
 //!
-//! Imports, exports and video playback also skip Dart: Rust pulls from a
-//! Java `InputStream` or pushes to an `OutputStream` 64 KiB at a time, and
-//! the player asks for ranges. A Java exception is cleared and becomes a
+//! Imports, exports, video playback and the camera also skip Dart: Rust
+//! pulls from a Java `InputStream` or pushes to an `OutputStream` 64 KiB at
+//! a time, the player asks for ranges, and the video encoder hands over one
+//! frame at a time. A Java exception is cleared and becomes a
 //! status; it is never described or logged, since it could name a file.
 //!
 //! Status codes must match `VaultNative.kt`.
@@ -17,8 +18,9 @@
 use std::io::{self, Read, Write};
 
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
-use jni::sys::{jint, jlong};
+use jni::sys::{jboolean, jint, jlong};
 use jni::{jni_sig, jni_str, Env, EnvUnowned};
+use vault_core::media::mp4::{AudioTrack, Mp4Info, TrackKind, VideoTrack};
 use vault_core::store::{ImportRequest, ItemType};
 use vault_core::PlatformKey;
 use zeroize::Zeroizing;
@@ -130,6 +132,37 @@ fn to_unsigned(bytes: &[i8], out: &mut [u8]) {
     }
 }
 
+/// The first `len` bytes of a Java array.
+fn copy_array(
+    env: &Env,
+    array: &JByteArray,
+    len: usize,
+) -> jni::errors::Result<Zeroizing<Vec<u8>>> {
+    let mut signed = Zeroizing::new(vec![0i8; len]);
+    array.get_region(env, 0, &mut signed)?;
+    let mut bytes = Zeroizing::new(vec![0u8; len]);
+    to_unsigned(&signed, &mut bytes);
+    Ok(bytes)
+}
+
+/// `Err` if the album id makes no sense.
+fn import_request(
+    env: &Env,
+    name: &JString,
+    kind: ItemType,
+    created_at: jlong,
+    album_id: &JString,
+) -> jni::errors::Result<Result<ImportRequest, VaultError>> {
+    let mut request = ImportRequest::new(name.try_to_string(env)?, kind, created_at);
+    if !album_id.is_null() {
+        match parse_album(&album_id.try_to_string(env)?) {
+            Ok(album) => request.album = Some(album),
+            Err(e) => return Ok(Err(e)),
+        }
+    }
+    Ok(Ok(request))
+}
+
 /// `java.io.InputStream` as a [`Read`].
 struct JavaInput<'a, 'local> {
     env: &'a mut Env<'local>,
@@ -201,10 +234,11 @@ impl Write for JavaOutput<'_, '_> {
 }
 
 /// `static native String importStream(InputStream input, String name,
-/// int kind, long createdAt, String albumId, byte[] thumbnail)`
+/// int kind, long createdAt, String albumId, byte[] thumbnail,
+/// boolean stripLocation)`
 ///
 /// `kind` is 0 photo, 1 video, 2 file. `albumId` and `thumbnail` may be
-/// null. Returns the new item's id, or a status code as a decimal string.
+/// null. `stripLocation` is for JPEG only. Returns the new item's id, or a status code as a decimal string.
 #[allow(unsafe_code, clippy::too_many_arguments)]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_vault_VaultNative_importStream<'caller>(
@@ -216,6 +250,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_importStream<'caller>(
     created_at: jlong,
     album_id: JString<'caller>,
     thumbnail: JByteArray<'caller>,
+    strip_location: jboolean,
 ) -> JString<'caller> {
     env.with_env(|env| -> jni::errors::Result<JString<'caller>> {
         let kind = match kind {
@@ -223,29 +258,25 @@ pub extern "system" fn Java_com_example_vault_VaultNative_importStream<'caller>(
             1 => ItemType::Video,
             _ => ItemType::File,
         };
-        let mut request = ImportRequest::new(name.try_to_string(env)?, kind, created_at);
-        if !album_id.is_null() {
-            match parse_album(&album_id.try_to_string(env)?) {
-                Ok(album) => request.album = Some(album),
-                Err(_) => return env.new_string(STATUS_ERROR.to_string()),
-            }
-        }
+        let Ok(mut request) = import_request(env, &name, kind, created_at, &album_id)? else {
+            return env.new_string(STATUS_ERROR.to_string());
+        };
         if !thumbnail.is_null() {
-            let mut signed = Zeroizing::new(vec![0i8; thumbnail.len(env)?]);
-            thumbnail.get_region(env, 0, &mut signed)?;
-            let mut bytes = vec![0u8; signed.len()];
-            to_unsigned(&signed, &mut bytes);
-            request.thumbnail = Some(bytes);
+            let len = thumbnail.len(env)?;
+            // The request zeroizes it.
+            request.thumbnail = Some(std::mem::take(&mut *copy_array(env, &thumbnail, len)?));
         }
         let mut buffer = Buffer::new(env)?;
-        let result = platform::import(
-            JavaInput {
-                env,
-                stream: &input,
-                buffer: &mut buffer,
-            },
-            request,
-        );
+        let input = JavaInput {
+            env,
+            stream: &input,
+            buffer: &mut buffer,
+        };
+        let result = if strip_location {
+            platform::import_without_location(input, request)
+        } else {
+            platform::import(input, request)
+        };
         buffer.wipe(env);
         match result {
             Ok(id) => env.new_string(id),
@@ -314,6 +345,169 @@ pub extern "system" fn Java_com_example_vault_VaultNative_readAt<'caller>(
         to_signed(&bytes, &mut signed);
         buffer.set_region(env, offset, &signed)?;
         Ok(n as jint)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native int startRecording(String name, long createdAt,
+/// String albumId, int rotation, String location, int width, int height,
+/// byte[] sps, byte[] pps, int sampleRate, int channels, byte[] audioConfig)`
+///
+/// `albumId`, `location` (ISO 6709) and `audioConfig` (no sound) may be null.
+/// Returns a status code.
+#[allow(unsafe_code, clippy::too_many_arguments)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_startRecording<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    name: JString<'caller>,
+    created_at: jlong,
+    album_id: JString<'caller>,
+    rotation: jint,
+    location: JString<'caller>,
+    width: jint,
+    height: jint,
+    sps: JByteArray<'caller>,
+    pps: JByteArray<'caller>,
+    sample_rate: jint,
+    channels: jint,
+    audio_config: JByteArray<'caller>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let request = import_request(env, &name, ItemType::Video, created_at, &album_id)?;
+        let array = |array: &JByteArray| -> jni::errors::Result<Vec<u8>> {
+            Ok(copy_array(env, array, array.len(env)?)?.to_vec())
+        };
+        let (Ok(request), Ok(rotation), Ok(width), Ok(height), Ok(sample_rate), Ok(channels)) = (
+            request,
+            rotation.try_into(),
+            width.try_into(),
+            height.try_into(),
+            sample_rate.try_into(),
+            channels.try_into(),
+        ) else {
+            return Ok(STATUS_ERROR);
+        };
+        let info = Mp4Info {
+            created_at,
+            rotation,
+            location: if location.is_null() {
+                None
+            } else {
+                Some(Zeroizing::new(location.try_to_string(env)?))
+            },
+            video: VideoTrack {
+                width,
+                height,
+                sps: array(&sps)?,
+                pps: array(&pps)?,
+            },
+            audio: if audio_config.is_null() {
+                None
+            } else {
+                Some(AudioTrack {
+                    sample_rate,
+                    channels,
+                    config: array(&audio_config)?,
+                })
+            },
+        };
+        Ok(status(platform::start_recording(request, info)))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native int recordSample(boolean audio, byte[] data, int size,
+/// long timeUs, boolean keyframe)`
+///
+/// Returns a status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_recordSample<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    audio: jboolean,
+    data: JByteArray<'caller>,
+    size: jint,
+    time_us: jlong,
+    keyframe: jboolean,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let track = if audio {
+            TrackKind::Audio
+        } else {
+            TrackKind::Video
+        };
+        let bytes = copy_array(env, &data, usize::try_from(size).unwrap_or(0))?;
+        Ok(status(platform::record_sample(
+            track, &bytes, time_us, keyframe,
+        )))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native String finishRecording()`
+///
+/// Returns the new item's id, or a status code as a decimal string.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_finishRecording<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> JString<'caller> {
+    env.with_env(|env| -> jni::errors::Result<JString<'caller>> {
+        match platform::finish_recording() {
+            Ok(id) => env.new_string(id),
+            Err(e) => env.new_string(status(Err(e)).to_string()),
+        }
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native void cancelRecording()`
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_cancelRecording<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) {
+    platform::cancel_recording();
+}
+
+/// `static native int setThumbnail(String id, byte[] jpeg)`
+///
+/// Returns a status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_setThumbnail<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    id: JString<'caller>,
+    jpeg: JByteArray<'caller>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let bytes = copy_array(env, &jpeg, jpeg.len(env)?)?;
+        let id = id.try_to_string(env)?;
+        Ok(status(platform::set_thumbnail(&id, &bytes)))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native long itemSize(String id)`
+///
+/// Returns the plaintext size, or a negated status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_itemSize<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    id: JString<'caller>,
+) -> jlong {
+    env.with_env(|env| -> jni::errors::Result<jlong> {
+        Ok(match platform::item_size(&id.try_to_string(env)?) {
+            Ok(size) => jlong::try_from(size).unwrap_or(jlong::MAX),
+            Err(e) => -jlong::from(status(Err(e))),
+        })
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }

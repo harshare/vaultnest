@@ -336,6 +336,17 @@ impl VaultApi {
         Ok(self.write()?.confirm_recovery_phrase()?)
     }
 
+    /// Whether the in-vault camera notes where photos and videos were taken.
+    /// Off unless the user turned it on.
+    pub fn camera_keeps_location(&self) -> Result<bool, VaultError> {
+        Ok(self.read()?.camera_keeps_location()?)
+    }
+
+    /// Changes that, for the open vault.
+    pub fn set_camera_keeps_location(&self, keep: bool) -> Result<(), VaultError> {
+        Ok(self.write()?.set_camera_keeps_location(keep)?)
+    }
+
     // There is deliberately no unlock_with_platform_key or
     // enroll_platform_key here: the key goes Kotlin -> Rust over JNI
     // (`crate::android`), never through Dart.

@@ -55,7 +55,7 @@ class _VaultLifecycleGuardState extends ConsumerState<VaultLifecycleGuard> {
     if (controller.autoLockSuspended) return;
     // Also while unlocking, so the vault doesn't open in the background.
     if (ref.read(vaultControllerProvider) is! VaultLocked) {
-      await controller.lock();
+      await controller.lockInBackground();
     }
   }
 

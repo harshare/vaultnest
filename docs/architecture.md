@@ -27,7 +27,7 @@ Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_
 
 - `app/rust/src/api/` is the API that Dart sees. After changing it, run `flutter_rust_bridge_codegen generate` in `app/` and commit the regenerated `app/lib/src/rust/` and `app/rust/src/frb_generated.rs`. Never edit them by hand.
 - `app/rust_builder/` is the cargokit FFI plugin (package `rust_lib_vault`), taken from `flutter_rust_bridge_codegen integrate` and trimmed to Android and iOS. It compiles `vault_bridge` during `flutter build`/`flutter run`, and its library name is `vault_bridge`.
-- `vault_core` forbids `unsafe`. `vault_bridge` denies it. Two places may opt in: the generated `frb_generated` module (FFI glue), and the two JNI exports in `android.rs`, which need `#[unsafe(no_mangle)]` and contain no `unsafe` blocks.
+- `vault_core` forbids `unsafe`. `vault_bridge` denies it. Two places may opt in: the generated `frb_generated` module (FFI glue), and the JNI exports in `android.rs`, which need `#[unsafe(no_mangle)]` and contain no `unsafe` blocks.
 - `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/vault_test.dart` checks the repository against the real Rust vault, and `app_flow_test.dart` drives the whole app with it, on a device or emulator. `app/test/bridge_host_test.dart` runs the app-flow checks on the host against `rust/target/release/libvault_bridge.*` (skipped if it isn't built; CI builds it).
 - Android application id is the placeholder `com.example.vault`; change it before any release.
 
@@ -77,12 +77,48 @@ encrypted blob ──> VaultStore::read_stream ──> JNI ──OutputStream─
   - The photo picker doesn't return gallery URIs. For its local provider, the last part of the picker URI is the gallery id. This isn't documented by Android, so it is used only for the exact URI shape we know, and Android shows the user the photos before deleting.
 - **Export** writes to `Pictures/Vaultnest`, `Movies/Vaultnest` or `Download/Vaultnest` after a warning that copies aren't encrypted. The file is hidden from other apps (`IS_PENDING`) until complete, and deleted if anything fails. If Android fails while publishing it, the file is emptied first, because it may already have been renamed out of reach of the delete. Before Android 10 the user picks a folder instead.
 
+### In-vault camera (`VaultCamera.kt`, Android)
+
+```
+photo:  CameraX ImageCapture ──JPEG in memory──> JNI ──> location removed ──> VaultStore::prepare_import ──> encrypted blob
+video:  CameraX Recorder ──encoded frames──> VaultMuxer ──JNI──> MP4 writer ──queue──> the same import, while recording
+```
+
+- **Nothing is written unencrypted:** no MediaStore entry, no gallery file, no temp file. Dart gets only the new item's id. `app/integration_test/camera_test.dart` checks this on a device: after a photo and a video, Android lists no new media from the app, and no file in the app's directory starts like a JPEG or MP4.
+- **Why CameraX over a channel, not the `camera` plugin:** the plugin saves every photo and video to the app's cache directory first.
+- **Video needs a hook that isn't public API.** CameraX's recorder only writes to a file. `Recorder.Builder.setMuxerFactory`, meant for CameraX's own libraries, lets `VaultMuxer.kt` take the encoded frames instead. So the CameraX version is pinned with `strictly`; check `VaultMuxer.kt` when raising it.
+  - The recorder still wants a path. It gets `files/unused`, which is never created and only tells it which disk to check for free space.
+- **MP4 writer** (`core/src/media/mp4.rs`): blobs are encrypted front to back, but MP4 writers usually go back to fill in a size. This one writes many small `mdat` boxes with known sizes, then the index. Players can seek in the result. A fragmented MP4 would also avoid going back, but Android's `MediaPlayer` can't seek in one without an index at the front. H.264 and AAC only.
+- **Recording** (`app/rust/src/recording.rs`): the import runs on its own thread and holds the store's read lock, like any import. A queue of 4 writes connects the two. A recording that is cut off without its end marker fails the import and leaves nothing.
+- **Thumbnail:** for a video it is made after the import, from the encrypted item (`VaultStore::set_thumbnail`).
+- **Location:** left out unless the user turns it on in the camera screen. The choice is in the vault's sealed settings record.
+  - *Off:* the app doesn't ask Android for the location. `core/src/media/location.rs` also removes the Exif GPS block from the JPEG on its way in, and blanks XMP, IPTC and any Exif it can't parse.
+  - *On:* the camera hardware writes the location into the JPEG (`JPEG_GPS_LOCATION`). A video gets the place where it started. Android's location is used only while the camera is open.
+- **Going to the background** ends a recording and saves it before the vault locks, for at most 3 seconds (`VaultController.lockInBackground`). It exists nowhere else, so locking at once would lose it on every phone call. Same for a photo being saved.
+- iOS has no camera yet.
+
+#### Where captured plaintext is in memory
+
+| Where | What | How long |
+|---|---|---|
+| Android's camera service and the graphics driver | Live picture, raw frames | While the camera is open. Not ours to wipe |
+| CameraX's image buffer | One JPEG | From capture until its import ends, typically under a second. Then returned to Android, not wiped |
+| Preview for the thumbnail (Kotlin) | A photo or video frame, at most 512 px | Until the import or thumbnail is done. The JPEG is zeroed; the bitmap is freed, not wiped |
+| Android's video and sound encoders | Raw frames, encoded frames | A few frames. Not ours to wipe |
+| CameraX before the recording starts | Encoded sound and first video frames | Until both encoders run, well under a second |
+| `VaultMuxer` frame buffer (Kotlin) | One encoded frame | Overwritten by the next; zeroed at the end |
+| JNI transfer buffers | 64 KiB of a photo, or one frame | One call, then zeroed |
+| MP4 writer (Rust) | Up to 256 KiB or one frame, plus the index (times and sizes only) | Until written on; zeroed |
+| Queue to the import (Rust) | Up to 4 writes, about 1 MiB; 1 to 2 seconds of 1080p video | Until encrypted; zeroed |
+| Encryption (Rust) | Two 64 KiB chunks | Until encrypted; zeroed |
+| Location, if turned on (Kotlin) | The last position | While the camera is open. Freed, not wiped |
+
 ### Auto-lock and screen protection (R5)
 
-- `VaultLifecycleGuard` locks the vault when the app is hidden or paused. `inactive` alone does not lock, because the notification shade and the biometric prompt cause it.
+- `VaultLifecycleGuard` locks the vault when the app is hidden or paused. The camera may first finish what it is saving, for at most 3 seconds. `inactive` alone does not lock, because the notification shade and the biometric prompt cause it.
 - It also locks after **60 s without touches or key presses** (`IdleLock`, `app/lib/src/features/security/idle_lock.dart`).
-- `VaultController.whileBusy(action)` and `holdIdleLock()` pause only the idle lock, during an import, export or playing video. Going to the background still locks at once, which stops an import. The screen is kept on meanwhile.
-- `VaultController.whileAway(action)` suspends the background lock while the app deliberately leaves the foreground, such as for a system picker or the camera. The idle timer keeps counting, but if it fires while away it starts over instead of locking.
+- `VaultController.whileBusy(action)` and `holdIdleLock()` pause only the idle lock, during an import, export, recording or playing video. Going to the background still locks at once, which stops an import. The screen is kept on meanwhile.
+- `VaultController.whileAway(action)` suspends the background lock while the app deliberately leaves the foreground, such as for a system picker or a permission question. The idle timer keeps counting, but if it fires while away it starts over instead of locking.
 - Lock calls `VaultStore::lock`, which zeroizes keys and metadata.
 - `MainActivity` sets `FLAG_SECURE` before the first frame: no screenshots, screen recording or app-switcher previews. On iOS, `IdleLock` paints an opaque cover whenever the app is not in the foreground.
 - `SecretTextField` is used for every secret. It is obscured, has no suggestions, autocorrect, IME personalised learning or autofill, and allows no selection or context menu, so nothing reaches the clipboard.
@@ -128,6 +164,7 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 - **Lock** also clears Flutter's decoded-image cache; the memory is freed, not overwritten.
 - **Media** (`media/`): `ItemsScreen` shows all photos and videos, one album, or the Files album. Files is not a stored album: it lists every item of type file, so it can't be renamed or deleted. An item is in at most one album.
 - **Import** (`import_items.dart`): pick up to 100 items, a progress sheet that can be stopped, then the offer to delete the originals. One bad item doesn't stop the rest. iOS has no import, export or player yet.
+- **Camera** (`camera/`): opened from the home screen, Photos & videos or an album, which then gets what is captured. Photo or video, flash, front or back, and the location switch. Back ends a recording before it leaves.
 - **Viewer** (`viewer_screen.dart`): swipe between items, pinch or double-tap to zoom, and videos play when tapped. Photos are decoded at up to 4096 px a side, so a very large one can't exhaust memory.
 - **Deleting items** (`delete_items.dart`): from the viewer, or several at once by selecting them. Always confirmed first, because there is no trash or undo. It calls `VaultRepository.delete` for each item (see [Delete](#delete)) and then clears Flutter's image cache, so decoded copies don't stay there until lock.
 
@@ -246,7 +283,7 @@ What each protection relies on:
 - There are no names, extensions or dates on disk. Every file's modification time is set to 2000-01-01 (best effort).
 - Each record is bound to its own file name and vault, so swapping records between items or vaults makes them fail to decrypt.
 - Blobs are bound to their vault and blob id, so they can't be swapped either.
-- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold only whether the recovery phrase was confirmed. An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id, document fields (type, expiry date, masked number) and OCR text.
+- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed and whether the camera keeps the location (missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id, document fields (type, expiry date, masked number) and OCR text.
 - Writes are atomic (temp file, fsync, rename).
 - **Crash cleanup at unlock:** leftover `.tmp` files are deleted. Blobs no record refers to are deleted too, but only if every record decrypted, so a corrupted record never causes data loss.
 - **Records that fail to decrypt** are skipped and counted (`skipped_records()`), not deleted.
@@ -349,3 +386,4 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-21 | `ChunkReader`: random access to file format v1 for video, using the same STREAM construction, keys, nonces and AAD through RustCrypto's `StreamPrimitive` (no format change). The last chunk is authenticated on open, so the length is known to be genuine. `VaultStore::read_at`, `verify`, and import split into `prepare_import` and `commit_import`. **Removed** `export_for_playback`, `wipe_dir` and `wipe_file`: no plaintext video file any more | `core/src/file/tests.rs`: matches plaintext at every boundary, wrong key and file id, truncation at every length, appended data, tampered and reordered chunks. `core/src/store/tests.rs`: seeking, lock, delete, damaged copy fails `verify`, failed import leaves no files, commit after a lock is refused. `app/rust/src/shared.rs`: a lock stops a running import |
 | 2026-12-21 | Unlock pattern: passed to the existing passphrase slot as `pattern:<dots>`. No change to algorithms, parameters or file formats | `core/src/strength.rs`: length, drawable, common shapes in every direction, number of patterns. `core/src/store/tests.rs`: opens only with the same dots in the same order; the same digits as a PIN fail |
 | 2026-12-21 | `VaultStore::change_passphrase` now needs `verify_passphrase` (current passphrase) or an unlock with the recovery phrase first, once per change. Wrong current passphrases use the wrong-attempt counter; repeated changes are delayed as well. No change to algorithms, parameters or file formats | `core/src/store/tests.rs`: refused when only unlocked (passphrase or platform key), after a wrong, empty or other vault's passphrase, after a re-lock and for a second change; other slots keep working; delays for wrong ones and for repeated changes; locked error |
+| 2026-12-21 | In-vault camera. No change to algorithms, keys or file formats: photos and videos go through the existing import. The sealed `settings` record gains `camera_keeps_location` (defaults to no). `VaultStore::set_thumbnail` replaces a thumbnail blob. A recording is imported while it is made, and must end with an explicit marker, so a cut-off one is never stored as complete | `core/src/store/tests.rs`: setting is sealed, survives a restart, locked errors, old records still load; thumbnail replaced without leftovers, bad image, locked. `core/src/media/`: location removed in both byte orders, unparseable Exif and XMP blanked; every MP4 sample found through the index. `app/rust/src/recording.rs`: read back in full, dropped, empty and locked recordings leave nothing |

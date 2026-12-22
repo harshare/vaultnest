@@ -268,6 +268,10 @@ pub(crate) struct VaultSettings {
     /// Whether the user confirmed they wrote down the current recovery
     /// phrase.
     pub recovery_confirmed: bool,
+    /// Whether the in-vault camera notes where a photo or video was taken.
+    /// Missing in records written before the camera existed.
+    #[serde(default)]
+    pub camera_keeps_location: bool,
 }
 
 pub(crate) const RECORD_VERSION: u8 = 1;

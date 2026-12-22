@@ -5,14 +5,22 @@ import java.io.OutputStream
 
 /**
  * JNI entry points implemented in Rust (app/rust/src/android.rs). The
- * platform key and the bytes of imported, exported and played media go
- * straight between Kotlin and Rust, never through Dart. Status codes must match android.rs.
+ * platform key and the bytes of imported, exported, played and captured media
+ * go straight between Kotlin and Rust, never through Dart. The constants must
+ * match android.rs.
  */
 internal object VaultNative {
     const val OK = 0
     const val WRONG_KEY = 1
     const val LOCKED = 2
     const val ERROR = 3
+
+    const val KIND_PHOTO = 0
+    const val KIND_VIDEO = 1
+    const val KIND_FILE = 2
+
+    /** Whether a reply is an item id, not a status code. */
+    fun isId(reply: String) = reply.length == 32
 
     init {
         // Same library the Dart side opens; the process gets one copy, so
@@ -26,8 +34,9 @@ internal object VaultNative {
 
     /**
      * Encrypts everything from [input] into the open vault. [kind] is 0
-     * photo, 1 video, 2 file. Returns the new item's id (32 characters), or a
-     * status code as a decimal string.
+     * photo, 1 video, 2 file. [stripLocation] leaves out where a JPEG was
+     * taken; anything but a JPEG then fails. Returns the new item's id (see
+     * [isId]), or a status code as a decimal string.
      */
     @JvmStatic external fun importStream(
         input: InputStream,
@@ -36,6 +45,7 @@ internal object VaultNative {
         createdAt: Long,
         albumId: String?,
         thumbnail: ByteArray?,
+        stripLocation: Boolean,
     ): String
 
     /**
@@ -55,4 +65,45 @@ internal object VaultNative {
         offset: Int,
         size: Int,
     ): Int
+
+    /**
+     * Starts a video in the open vault, encrypted while it is recorded. H.264
+     * and AAC only. [location] is ISO 6709. Without [audioConfig] it has no
+     * sound. Returns a status code.
+     */
+    @JvmStatic external fun startRecording(
+        name: String,
+        createdAt: Long,
+        albumId: String?,
+        rotation: Int,
+        location: String?,
+        width: Int,
+        height: Int,
+        sps: ByteArray,
+        pps: ByteArray,
+        sampleRate: Int,
+        channels: Int,
+        audioConfig: ByteArray?,
+    ): Int
+
+    /** Adds the encoded frame in the first [size] bytes of [data]. Returns a status code. */
+    @JvmStatic external fun recordSample(
+        audio: Boolean,
+        data: ByteArray,
+        size: Int,
+        timeUs: Long,
+        keyframe: Boolean,
+    ): Int
+
+    /** Completes the video. Replies like [importStream]. */
+    @JvmStatic external fun finishRecording(): String
+
+    /** Drops an unfinished video, if there is one. Nothing of it is kept. */
+    @JvmStatic external fun cancelRecording()
+
+    /** Gives an item a thumbnail. Returns a status code. */
+    @JvmStatic external fun setThumbnail(id: String, jpeg: ByteArray): Int
+
+    /** An item's size in bytes, or a negated status code. */
+    @JvmStatic external fun itemSize(id: String): Long
 }

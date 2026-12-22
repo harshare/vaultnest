@@ -57,7 +57,8 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
   - The existence of a decoy or hidden vault (see 5).
 - **How:** encrypt before write; random ids on disk; no plaintext temp files or caches; zeroize keys; Argon2id with documented parameters.
 - **Originals:** importing copies. Until the user deletes the original from the gallery, it is still there unencrypted. After deleting, flash storage, a cloud photo library or a backup may still have it. The app offers the deletion but can't guarantee it.
-- **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new vault's recovery phrase until the user has typed 3 of its words back, are held in Dart memory, which cannot be zeroized. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
+- **In-vault camera:** what it captures never reaches the gallery, so there is no original to delete. Where a photo was taken is left out unless the user turns that on; then it is inside the encrypted photo, and in any copy they export.
+- **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new vault's recovery phrase until the user has typed 3 of its words back, are held in Dart memory, which cannot be zeroized. The camera's live picture and the last moments of a recording are also in Android's own camera and encoder memory. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
 
 ### 5. A coercer forcing an unlock
 
@@ -117,11 +118,12 @@ Every later change must meet these. A change that cannot meet one must say so an
 
 1. **R1 Encrypt before write.** No plaintext on disk, including temp files, thumbnails, caches, camera or scan output and OCR text.
    - Video plays from memory, a chunk at a time; no decrypted file is written.
+   - The in-vault camera encrypts photos and videos as they are captured. `architecture.md` lists where they are in memory, and for how long.
    - **Export is the user's choice to leave the vault:** it writes an unencrypted copy to the gallery or Downloads, after a warning that says so.
 2. **R2 Metadata encrypted.** Names, albums, tags, dates, sizes where possible, and reminders. Use random ids on disk and generic notification text.
 3. **R3 Separate vault secret.** Use a memory-hard KDF (Argon2id) plus a hardware-backed key where available, with parameters in `architecture.md`.
 4. **R4 Biometrics opt-in.** Release keys only through the keystore with user authentication. Invalidate on new enrolment. Never make biometrics the only factor.
-5. **R5 Lock on background and idle.** (Idle is 60 seconds, or 5 minutes while the recovery phrase is being written down.) Zeroize keys on lock. Use `FLAG_SECURE` or snapshot blur, no secrets on the clipboard, and no keyboard learning on secret fields.
+5. **R5 Lock on background and idle.** (Idle is 60 seconds, or 5 minutes while the recovery phrase is being written down. It waits during imports, exports, recording and playback. Going to the background locks at once, except that a photo or video being captured is saved first, for at most 3 seconds.) Zeroize keys on lock. Use `FLAG_SECURE` or snapshot blur, no secrets on the clipboard, and no keyboard learning on secret fields.
 6. **R6 Decoy vaults.** Use separate keys and the same UI. Make no claims of undetectability in the app, store listing or docs.
 7. **R7 Backups are ciphertext only.** The backup key is never in the backup. An authenticated, versioned manifest detects rollback.
 8. **R8 Share links.** Encrypt on the client with a per-share key in the URL fragment. The server holds ciphertext only and keeps no user accounts and minimal logs with short retention. Expiry goes inside the payload. Offer an optional link passphrase. Any web viewer is static and pinned with SRI.

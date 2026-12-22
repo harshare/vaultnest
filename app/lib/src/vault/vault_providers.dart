@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show VoidCallback;
@@ -36,9 +37,14 @@ final FutureProvider<List<VaultItem>> vaultItemsProvider =
   return await ref.watch(vaultRepositoryProvider).list();
 });
 
+/// How long going to the background waits for a capture to be saved before
+/// it locks anyway.
+const kFinishBeforeLock = Duration(seconds: 3);
+
 class VaultController extends Notifier<VaultState> {
   int _autoLockSuspensions = 0;
   int _idleLockHolds = 0;
+  final Set<Future<void> Function()> _unfinished = {};
 
   /// Bumped by every [lock], so an unlock that was running when the vault
   /// was told to lock (app sent to the background) doesn't stay open.
@@ -91,6 +97,28 @@ class VaultController extends Notifier<VaultState> {
     _locks++;
     await _repository.lock();
     state = const VaultLocked();
+  }
+
+  /// Locks because the app went to the background: at once, unless the camera
+  /// is in the middle of a capture. That is completed first, for at most
+  /// [kFinishBeforeLock], because it exists nowhere else.
+  Future<void> lockInBackground() async {
+    if (_unfinished.isNotEmpty) {
+      try {
+        await Future.wait([for (final finish in _unfinished) finish()])
+            .timeout(kFinishBeforeLock);
+      } on Object {
+        // Lost, or too slow. Locking matters more.
+      }
+    }
+    await lock();
+  }
+
+  /// Makes [lockInBackground] run [finish] first, until the returned
+  /// function is called.
+  VoidCallback finishBeforeLock(Future<void> Function() finish) {
+    _unfinished.add(finish);
+    return () => _unfinished.remove(finish);
   }
 
   /// Re-reads the lock state from Rust after biometric unlock, which runs

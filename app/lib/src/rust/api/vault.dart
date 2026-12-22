@@ -32,6 +32,10 @@ String maskNumber({required String number}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>>
 abstract class VaultApi implements RustOpaqueInterface {
+  /// Whether the in-vault camera notes where photos and videos were taken.
+  /// Off unless the user turned it on.
+  Future<bool> cameraKeepsLocation();
+
   /// Replaces the open vault's passphrase. Needs
   /// [`VaultApi::verify_passphrase`] or an unlock with the recovery phrase
   /// first.
@@ -129,6 +133,9 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Prefix search over names, OCR text and document types.
   Future<List<VaultItem>> search({required String query});
+
+  /// Changes that, for the open vault.
+  Future<void> setCameraKeepsLocation({required bool keep});
 
   /// Moves an item into an album, or out with `None`.
   Future<void> setItemAlbum({required String id, String? albumId});

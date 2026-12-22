@@ -313,7 +313,7 @@ impl VaultStore {
     pub fn renew_recovery_phrase(&mut self) -> Result<RecoveryPhrase> {
         let s = self.session_mut()?;
         // Unconfirmed first: if we stop in between, the user is asked again.
-        s.set_recovery_confirmed(false)?;
+        s.change_settings(|s| s.recovery_confirmed = false)?;
         s.update_header(VaultHeader::renew_recovery_phrase)
     }
 
@@ -324,7 +324,20 @@ impl VaultStore {
 
     /// Records that the user wrote down the current recovery phrase.
     pub fn confirm_recovery_phrase(&mut self) -> Result<()> {
-        self.session_mut()?.set_recovery_confirmed(true)
+        self.session_mut()?
+            .change_settings(|s| s.recovery_confirmed = true)
+    }
+
+    /// Whether the in-vault camera notes where photos and videos were taken.
+    /// Off unless the user turned it on.
+    pub fn camera_keeps_location(&self) -> Result<bool> {
+        Ok(self.session()?.settings.camera_keeps_location)
+    }
+
+    /// Changes that.
+    pub fn set_camera_keeps_location(&mut self, keep: bool) -> Result<()> {
+        self.session_mut()?
+            .change_settings(|s| s.camera_keeps_location = keep)
     }
 
     /// Unlocks with a recovery phrase.
@@ -482,6 +495,26 @@ impl VaultStore {
                 decrypt_bytes(&s.master_key, &s.blob_file_id(blob), &sealed).map(Some)
             }
         }
+    }
+
+    /// Gives an item a thumbnail made from `source` (JPEG or PNG), in place
+    /// of the one it has. For a recorded video, whose first picture can only
+    /// be decoded once it is in the vault. Fails with
+    /// [`CoreError::InvalidInput`] if `source` can't be decoded.
+    pub fn set_thumbnail(&mut self, id: ItemId, source: &[u8]) -> Result<()> {
+        let s = self.session_mut()?;
+        let mut meta = s.items.get(&id).cloned().ok_or(CoreError::NotFound)?;
+        let thumbnail = thumbnail::make_thumbnail(source).ok_or(CoreError::InvalidInput)?;
+        let blob = BlobId::random();
+        let pending = PendingBlobs(vec![s.blob_path(blob)]);
+        s.write_blob(blob, &thumbnail[..])?;
+        let old = meta.thumbnail_blob.replace(blob);
+        s.save_item(meta)?;
+        pending.keep();
+        if let Some(old) = old {
+            fsutil::secure_delete(&s.blob_path(old))?;
+        }
+        Ok(())
     }
 
     /// One item's metadata.
@@ -681,6 +714,7 @@ impl Session {
             settings: VaultSettings {
                 id: ItemId::random(),
                 recovery_confirmed,
+                camera_keeps_location: false,
             },
             skipped_records: 0,
             change_allowed: false,
@@ -840,9 +874,9 @@ impl Session {
         Ok(())
     }
 
-    fn set_recovery_confirmed(&mut self, confirmed: bool) -> Result<()> {
+    fn change_settings(&mut self, change: impl FnOnce(&mut VaultSettings)) -> Result<()> {
         let previous = self.settings;
-        self.settings.recovery_confirmed = confirmed;
+        change(&mut self.settings);
         let result = self.write_settings();
         if result.is_err() {
             self.settings = previous;

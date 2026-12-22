@@ -3,7 +3,7 @@
 //! Two things go straight between Kotlin and Rust over JNI
 //! (`crate::android`), never through Dart: the platform key that the
 //! Keystore releases for biometric unlock, and the bytes of media being
-//! imported, exported or played. The store itself is an opaque handle owned
+//! imported, exported, played or captured by the in-vault camera. The store itself is an opaque handle owned
 //! by Dart, so [`VaultApi::open`](crate::api::vault::VaultApi::open)
 //! registers a weak reference here. When Dart drops the handle, Kotlin
 //! simply finds no store.
@@ -13,13 +13,19 @@
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use vault_core::media::location::WithoutLocation;
+use vault_core::media::mp4::{Mp4Info, TrackKind};
 use vault_core::store::ImportRequest;
 use vault_core::{PlatformKey, VaultStore};
 
 use crate::api::vault::{parse_item, VaultError};
+use crate::recording::Recording;
 use crate::shared::SharedStore;
 
 static ACTIVE: Mutex<Weak<SharedStore>> = Mutex::new(Weak::new());
+
+/// The video being recorded, if any. There is one camera screen.
+static RECORDING: Mutex<Option<Recording>> = Mutex::new(None);
 
 /// Makes `store` the one Kotlin uses.
 pub(crate) fn register(store: &Arc<SharedStore>) {
@@ -43,6 +49,59 @@ fn with_store<T>(
 /// Encrypts `input` into the open vault as a new item and returns its id.
 pub(crate) fn import(input: impl Read, request: ImportRequest) -> Result<String, VaultError> {
     Ok(active()?.import(input, request)?.to_hex())
+}
+
+/// Same for a JPEG from the camera, leaving out where it was taken.
+pub(crate) fn import_without_location(
+    input: impl Read,
+    request: ImportRequest,
+) -> Result<String, VaultError> {
+    import(WithoutLocation::new(input), request)
+}
+
+/// Starts a video in the open vault. One that was still running is dropped.
+pub(crate) fn start_recording(request: ImportRequest, info: Mp4Info) -> Result<(), VaultError> {
+    let mut current = RECORDING.lock().unwrap_or_else(PoisonError::into_inner);
+    *current = None;
+    *current = Some(Recording::start(active()?, request, info)?);
+    Ok(())
+}
+
+/// Adds an encoded frame to it.
+pub(crate) fn record_sample(
+    track: TrackKind,
+    data: &[u8],
+    time: i64,
+    keyframe: bool,
+) -> Result<(), VaultError> {
+    let mut current = RECORDING.lock().unwrap_or_else(PoisonError::into_inner);
+    let recording = current.as_mut().ok_or(VaultError::Internal)?;
+    Ok(recording.write_sample(track, data, time, keyframe)?)
+}
+
+/// Completes it and returns the new item's id.
+pub(crate) fn finish_recording() -> Result<String, VaultError> {
+    let recording = RECORDING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    recording.ok_or(VaultError::Internal)?.finish()
+}
+
+/// Drops it, if there is one. Nothing of it is kept.
+pub(crate) fn cancel_recording() {
+    *RECORDING.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+/// Gives an item a thumbnail made from a JPEG.
+pub(crate) fn set_thumbnail(id: &str, jpeg: &[u8]) -> Result<(), VaultError> {
+    let id = parse_item(id)?;
+    with_store(|s| s.set_thumbnail(id, jpeg))
+}
+
+/// An item's plaintext size in bytes.
+pub(crate) fn item_size(id: &str) -> Result<u64, VaultError> {
+    Ok(active()?.read()?.get(parse_item(id)?)?.size)
 }
 
 /// Decrypts an item to `output`. On error, discard what was written.
@@ -105,10 +164,27 @@ mod tests {
         assert!(api.is_unlocked());
         assert_eq!(api.current_vault_id(), Some(id));
 
+        // The camera too.
+        assert_eq!(finish_recording(), Err(VaultError::Internal));
+        assert_eq!(
+            record_sample(TrackKind::Video, b"x", 0, true),
+            Err(VaultError::Internal)
+        );
+        let photo = ImportRequest::new("a.jpg", ItemType::Photo, 0);
+        assert_eq!(
+            import_without_location(&b"not a jpeg"[..], photo),
+            Err(VaultError::Storage)
+        );
+
         // Media goes the same way.
         let request = || ImportRequest::new("a.mp4", ItemType::Video, 0);
         let item = import(&b"video bytes"[..], request()).expect("import");
         api.verify(item.clone()).expect("verify");
+        assert_eq!(item_size(&item), Ok(11));
+        assert_eq!(
+            set_thumbnail(&item, b"not an image"),
+            Err(VaultError::InvalidInput)
+        );
         let mut buf = [0u8; 5];
         assert_eq!(read_at(&item, 6, &mut buf), Ok(5));
         assert_eq!(&buf, b"bytes");

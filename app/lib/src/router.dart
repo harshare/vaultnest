@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/camera/camera_screen.dart';
 import 'package:vault/src/features/home/home_screen.dart';
 import 'package:vault/src/features/media/albums_screen.dart';
 import 'package:vault/src/features/media/items_screen.dart';
@@ -58,6 +59,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/',
         builder: (context, state) => const HomeScreen(),
+      ),
+      GoRoute(
+        path: '/camera',
+        builder: (context, state) =>
+            CameraScreen(albumId: state.uri.queryParameters['album']),
       ),
       GoRoute(
         path: '/change-secret',

@@ -20,6 +20,7 @@ pub mod error;
 pub mod file;
 pub mod kdf;
 pub mod keys;
+pub mod media;
 pub mod recovery;
 pub mod store;
 pub mod strength;

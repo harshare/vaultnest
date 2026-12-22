@@ -73,6 +73,13 @@ abstract interface class VaultRepository {
   /// Records that they did.
   Future<void> confirmRecoveryPhrase();
 
+  /// Whether the in-vault camera notes where photos and videos were taken.
+  /// Off unless the user turned it on for the open vault.
+  Future<bool> cameraKeepsLocation();
+
+  /// Changes that.
+  Future<void> setCameraKeepsLocation({required bool keep});
+
   /// Locks, zeroizing keys, metadata and the index in Rust. Running imports,
   /// exports and reads are stopped, not waited for.
   Future<void> lock();
@@ -219,6 +226,13 @@ class BridgeVaultRepository implements VaultRepository {
 
   @override
   Future<void> confirmRecoveryPhrase() => _guard(_api.confirmRecoveryPhrase());
+
+  @override
+  Future<bool> cameraKeepsLocation() => _guard(_api.cameraKeepsLocation());
+
+  @override
+  Future<void> setCameraKeepsLocation({required bool keep}) =>
+      _guard(_api.setCameraKeepsLocation(keep: keep));
 
   @override
   Future<void> lock() => _guard(_api.lock());

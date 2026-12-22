@@ -408,6 +408,71 @@ fn recovery_phrase_stays_unconfirmed_until_confirmed_and_can_be_renewed() {
 }
 
 #[test]
+fn camera_location_setting_is_off_until_changed_and_is_sealed() {
+    let mut f = fixture();
+    assert!(!f.store.camera_keeps_location().expect("setting"));
+    f.store.set_camera_keeps_location(true).expect("set");
+    f.store.confirm_recovery_phrase().expect("confirm");
+
+    let mut store = VaultStore::open(&f.root).expect("reopen");
+    assert_eq!(store.camera_keeps_location(), Err(CoreError::Locked));
+    assert_eq!(
+        store.set_camera_keeps_location(false),
+        Err(CoreError::Locked)
+    );
+    store.unlock(REAL).expect("unlock");
+    assert!(store.camera_keeps_location().expect("setting"));
+    assert!(store.recovery_phrase_confirmed().expect("other setting"));
+    for file in all_files(&f.root) {
+        assert!(!contains(&fs::read(file).expect("read"), b"location"));
+    }
+}
+
+#[test]
+fn settings_from_before_the_camera_can_be_read() {
+    let id = ItemId::random();
+    let old = format!(
+        r#"{{"v":1,"record":{{"kind":"settings","id":"{}","recovery_confirmed":true}}}}"#,
+        id.to_hex()
+    );
+    let file: RecordFile = serde_json::from_str(&old).expect("parse");
+    let Record::Settings(settings) = file.record else {
+        panic!("not settings");
+    };
+    assert!(settings.recovery_confirmed);
+    assert!(!settings.camera_keeps_location);
+}
+
+#[test]
+fn set_thumbnail_replaces_the_old_one_and_survives_a_restart() {
+    let mut f = fixture();
+    let id = import_bytes(
+        &mut f.store,
+        b"video",
+        ImportRequest::new("v.mp4", ItemType::Video, 0),
+    );
+    assert!(f.store.read_thumbnail(id).expect("read").is_none());
+    assert_eq!(
+        f.store.set_thumbnail(id, b"not an image"),
+        Err(CoreError::InvalidInput)
+    );
+    f.store.set_thumbnail(id, &png(300, 100)).expect("set");
+    f.store.set_thumbnail(id, &png(100, 300)).expect("replace");
+    assert_eq!(blob_files(&f).len(), 2, "content and one thumbnail");
+
+    f.store.lock();
+    assert_eq!(
+        f.store.set_thumbnail(id, &png(10, 10)),
+        Err(CoreError::Locked)
+    );
+    f.store.unlock(REAL).expect("unlock");
+    let thumbnail = f.store.read_thumbnail(id).expect("read").expect("some");
+    let image = image::load_from_memory(&thumbnail).expect("decode");
+    assert!(image.height() > image.width());
+    assert_eq!(read_all(&f.store, id), b"video");
+}
+
+#[test]
 fn pattern_opens_only_with_the_same_dots_in_the_same_order() {
     let mut f = fixture();
     f.store.verify_passphrase(REAL).expect("verify");
