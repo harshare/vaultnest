@@ -350,7 +350,8 @@ const _free = Entitlements(isPro: false);
 String _title(ProFeature? feature) => switch (feature) {
       null => 'Get more from your vault',
       ProFeature.media => 'Your vault is full',
-      ProFeature.documents => 'You have ${_free.documentLimit} documents',
+      // No count: a restored vault can hold more than the limit.
+      ProFeature.documents => 'You have reached the free limit',
       ProFeature.camera => 'The camera is part of Pro',
       ProFeature.decoy => 'The decoy vault is part of Pro',
       ProFeature.disguise => 'The calculator disguise is part of Pro',
@@ -366,8 +367,9 @@ String? _explanation(ProFeature? feature) => switch (feature) {
         'The free version holds ${_free.mediaLimit} photos, videos and files. '
             'To add more, get Pro or delete some you no longer need.',
       ProFeature.documents =>
-        'The free version holds ${_free.documentLimit}. To add another, get '
-            'Pro or delete one you no longer need.',
+        'The free version holds ${_free.documentLimit} documents. To add '
+            'another, get Pro or delete some until you have fewer than '
+            '${_free.documentLimit}.',
       ProFeature.camera =>
         'It puts photos and videos straight into the vault, so they are never '
             "in the gallery. For free, use your phone's camera and import "

@@ -444,7 +444,7 @@ void main() {
     transfer.phone = [PhoneItem('one.jpg')];
     for (final how in ['Scan', 'Choose photos', 'Choose a PDF']) {
       await add(tester, how);
-      expect(find.text('You have 5 documents'), findsOneWidget);
+      expect(find.text('You have reached the free limit'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
@@ -460,6 +460,45 @@ void main() {
     expect(find.byTooltip('Scan page'), findsOneWidget);
   });
 
+  testWidgets('over the limit, documents stay usable but none can be added', (
+    tester,
+  ) async {
+    await openDocuments(
+      tester,
+      isPro: false,
+      // As after a restore, or when a subscription ends.
+      prepare: () {
+        for (var i = 0; i < 7; i++) {
+          repo.addDocument('document $i');
+        }
+      },
+    );
+    Future<void> isStopped() async {
+      await add(tester, 'Scan');
+      expect(find.text('You have reached the free limit'), findsOneWidget);
+      expect(find.textContaining('fewer than 5'), findsOneWidget);
+      expect(find.textContaining('You have 5'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+
+    await isStopped();
+    await tapText(tester, 'document 6');
+    await tapTip(tester, 'Export');
+    await tapText(tester, 'Export');
+    expect(transfer.exported, ['document 6']);
+    await tapTip(tester, 'Delete document');
+    await tapText(tester, 'Delete');
+    for (final name in ['document 5', 'document 4']) {
+      await isStopped();
+      await tapText(tester, name);
+      await tapTip(tester, 'Delete document');
+      await tapText(tester, 'Delete');
+    }
+    await add(tester, 'Scan');
+    expect(find.byTooltip('Scan page'), findsOneWidget);
+  });
+
   testWidgets('the limit is checked again when saving', (tester) async {
     await openDocuments(tester, isPro: false);
     await add(tester, 'Scan');
@@ -469,7 +508,7 @@ void main() {
       repo.addDocument('document $i');
     }
     await tapText(tester, 'Save');
-    expect(find.text('You have 5 documents'), findsOneWidget);
+    expect(find.text('You have reached the free limit'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(repo.scanPages(), hasLength(1));
