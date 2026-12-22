@@ -16,7 +16,9 @@ void main() {
   testWidgets('the plan is stored encrypted, and deleted when off', (
     tester,
   ) async {
-    const name = 'Zanzibar residence card';
+    // Made up as the test runs: debug builds keep the compiled test in the
+    // same folder, with every constant in it.
+    final name = 'Card ${DateTime.now().microsecondsSinceEpoch}';
     final service = ReminderService();
     final data = (await getApplicationSupportDirectory()).parent;
     final file = File('${data.path}/no_backup/expiry.v1');
