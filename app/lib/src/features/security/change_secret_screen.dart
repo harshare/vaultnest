@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/disguise/disguise.dart';
 import 'package:vault/src/features/onboarding/new_secret_form.dart';
 import 'package:vault/src/features/unlock/current_secret_form.dart';
 import 'package:vault/src/features/unlock/vault_error_message.dart';
@@ -62,7 +63,9 @@ class _ChangeSecretScreenState extends ConsumerState<ChangeSecretScreen> {
   /// Locks, so that the recovery phrase is the only way on.
   Future<void> _forgot() async {
     final router = GoRouter.of(context);
+    final cover = ref.read(calculatorCoverProvider.notifier);
     await ref.read(vaultControllerProvider.notifier).lock();
+    cover.open();
     router.go('/unlock/recover');
   }
 

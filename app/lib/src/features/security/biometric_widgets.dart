@@ -32,6 +32,7 @@ class BiometricSettingTile extends ConsumerStatefulWidget {
 class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
   BiometricAvailability? _availability;
   bool _enabled = false;
+  bool _hasDecoy = false;
   bool _busy = false;
   String? _message;
 
@@ -48,8 +49,11 @@ class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
     // Only the open vault's own slot counts, so a decoy never shows
     // another vault's setting.
     var inThisVault = false;
+    var hasDecoy = false;
+    final repository = ref.read(vaultRepositoryProvider);
     try {
-      inThisVault = await ref.read(vaultRepositoryProvider).hasPlatformKey();
+      inThisVault = await repository.hasPlatformKey();
+      hasDecoy = await repository.hasDecoy();
     } on Object {
       // Locked or unreadable: show biometric unlock as off.
     }
@@ -57,6 +61,7 @@ class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
     setState(() {
       _availability = availability;
       _enabled = onDevice && inThisVault;
+      _hasDecoy = hasDecoy;
     });
   }
 
@@ -117,12 +122,15 @@ class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
       title: const Text('Biometric unlock'),
       subtitle: Text(
         _message ??
-            (noneEnrolled
-                ? 'Add a fingerprint or face in system settings first.'
-                : 'Your PIN, pattern or passphrase always works too.'),
+            (_hasDecoy
+                ? 'Not available while this vault has a decoy. You can turn '
+                    'it on in the decoy.'
+                : noneEnrolled
+                    ? 'Add a fingerprint or face in system settings first.'
+                    : 'Your PIN, pattern or passphrase always works too.'),
       ),
       value: _enabled,
-      onChanged: _busy || noneEnrolled ? null : _toggle,
+      onChanged: _busy || noneEnrolled || _hasDecoy ? null : _toggle,
     );
   }
 }

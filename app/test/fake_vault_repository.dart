@@ -24,7 +24,17 @@ class FakeVaultRepository implements VaultRepository {
 
   /// Names of imported items, in order.
   final List<String> importedNames = [];
-  final Map<String, (VaultItem, Uint8List)> _items = {};
+  final Map<String, Map<String, (VaultItem, Uint8List)>> _itemsOf = {};
+
+  /// The open vault's items.
+  Map<String, (VaultItem, Uint8List)> get _items =>
+      _itemsOf.putIfAbsent(_open, () => {});
+
+  /// The vault opened last: `v1`, or `decoy`.
+  String _open = 'v1';
+
+  /// Opens the decoy, if there is one.
+  String? decoyPassphrase;
   int _nextId = 0;
 
   /// Ids whose deletion fails.
@@ -42,15 +52,15 @@ class FakeVaultRepository implements VaultRepository {
   bool platformKeyEnrolled = false;
 
   /// Simulates Kotlin + Rust unlocking the vault with the platform key.
-  void unlockNatively() => _opened();
+  void unlockNatively() => _opened('v1');
 
   @override
-  String? get currentVaultId => _unlocked ? 'v1' : null;
+  String? get currentVaultId => _unlocked ? _open : null;
 
   @override
   Future<bool> hasPlatformKey() async {
     _requireUnlocked();
-    return platformKeyEnrolled;
+    return platformKeyEnrolled && _open == 'v1';
   }
 
   @override
@@ -92,7 +102,8 @@ class FakeVaultRepository implements VaultRepository {
   static String fakeWords(String prefix) =>
       [for (var i = 1; i <= 24; i++) '$prefix$i'].join(' ');
 
-  void _opened() {
+  void _opened(String vault) {
+    _open = vault;
     _failuresBefore = failures;
     failures = 0;
     _changeAllowed = false;
@@ -142,7 +153,8 @@ class FakeVaultRepository implements VaultRepository {
     if (delay > Duration.zero) {
       throw const VaultException(VaultError.tooManyAttempts);
     }
-    _changeAllowed = String.fromCharCodes(passphrase) == this.passphrase;
+    _changeAllowed = String.fromCharCodes(passphrase) ==
+        (_open == 'v1' ? this.passphrase : decoyPassphrase);
     if (!_changeAllowed) {
       failures++;
       throw const VaultException(VaultError.wrongSecretOrCorrupted);
@@ -156,6 +168,33 @@ class FakeVaultRepository implements VaultRepository {
     if (!_changeAllowed) throw const VaultException(VaultError.internal);
     _changeAllowed = false;
     this.passphrase = String.fromCharCodes(passphrase);
+  }
+
+  @override
+  Future<String> createDecoy(Uint8List passphrase) async {
+    _write();
+    if (!_changeAllowed) throw const VaultException(VaultError.internal);
+    final secret = String.fromCharCodes(passphrase);
+    if (secret == this.passphrase || secret == decoyPassphrase) {
+      throw const VaultException(VaultError.passphraseInUse);
+    }
+    _changeAllowed = false;
+    platformKeyEnrolled = false;
+    decoyPassphrase = secret;
+    return fakeWords('decoy');
+  }
+
+  @override
+  Future<bool> hasDecoy() async {
+    _requireUnlocked();
+    return decoyPassphrase != null && _open == 'v1';
+  }
+
+  @override
+  Future<void> removeDecoy() async {
+    _write();
+    decoyPassphrase = null;
+    _itemsOf.remove('decoy');
   }
 
   @override
@@ -197,12 +236,13 @@ class FakeVaultRepository implements VaultRepository {
     if (delay > Duration.zero) {
       throw const VaultException(VaultError.tooManyAttempts);
     }
-    if (String.fromCharCodes(bytes) != passphrase) {
+    final secret = String.fromCharCodes(bytes);
+    if (secret != passphrase && secret != decoyPassphrase) {
       failures++;
       throw const VaultException(VaultError.wrongSecretOrCorrupted);
     }
-    _opened();
-    return 'v1';
+    _opened(secret == passphrase ? 'v1' : 'decoy');
+    return _open;
   }
 
   @override
@@ -213,7 +253,7 @@ class FakeVaultRepository implements VaultRepository {
     if (words != recoveryWords) {
       throw const VaultException(VaultError.wrongSecretOrCorrupted);
     }
-    _opened();
+    _opened('v1');
     _changeAllowed = true;
     return 'v1';
   }
@@ -455,7 +495,7 @@ class FakeVaultRepository implements VaultRepository {
     if (failWrites) throw const VaultException(VaultError.storage);
     restoredWithoutDamaged = withoutDamaged;
     hasVault = true;
-    _opened();
+    _opened('v1');
     _changeAllowed = byWords;
     return 'v1';
   }

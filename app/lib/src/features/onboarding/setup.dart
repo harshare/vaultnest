@@ -38,6 +38,13 @@ final class SetupConfirmPhrase extends SetupStep {
   final List<int> positions;
 }
 
+/// Show the recovery phrase of a decoy that was just made.
+final class SetupDecoyPhrase extends SetupStep {
+  const SetupDecoyPhrase(this.words);
+
+  final List<String> words;
+}
+
 /// Offer biometric unlock.
 final class SetupBiometrics extends SetupStep {
   const SetupBiometrics();
@@ -99,6 +106,27 @@ class SetupController extends Notifier<SetupStep?> {
     _createdWords = null;
     ref.invalidate(vaultExistsProvider);
   }
+
+  /// Makes a decoy for the open vault and shows its recovery phrase. Throws
+  /// `VaultException` on failure.
+  Future<void> createDecoy(String secret) async {
+    final vault = ref.read(vaultControllerProvider);
+    final repository = ref.read(vaultRepositoryProvider);
+    final biometrics = ref.read(biometricUnlockProvider);
+    final hadBiometrics = await repository.hasPlatformKey();
+    final words =
+        await ref.read(vaultControllerProvider.notifier).createDecoy(secret);
+    // Rust removed it from this vault. Now the phone's key can go as well.
+    if (hadBiometrics) await biometrics.disable();
+    // Unless it locked meanwhile.
+    if (identical(ref.read(vaultControllerProvider), vault)) {
+      state = SetupDecoyPhrase(words.split(' '));
+    }
+  }
+
+  /// The decoy's words are written down, or not wanted.
+  void decoyPhraseDone() =>
+      _advance(from: const SetupDecoyPhrase([]), to: null);
 
   /// Sets the new PIN, pattern or passphrase after a recovery. Throws
   /// `VaultException` on failure.
