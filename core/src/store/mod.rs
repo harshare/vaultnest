@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use zeroize::Zeroizing;
@@ -108,7 +108,9 @@ struct Session {
     master_key: MasterKey,
     items: HashMap<ItemId, ItemMeta>,
     albums: HashMap<AlbumId, Album>,
-    index: SearchIndex,
+    /// Built by the first search: doing it at unlock would make a vault with
+    /// a lot of OCR text open noticeably slower than a nearly empty decoy.
+    index: OnceLock<SearchIndex>,
     settings: VaultSettings,
     skipped_records: usize,
     /// Whether the passphrase may be changed: the user just proved they know
@@ -590,7 +592,8 @@ impl VaultStore {
     /// file content is decrypted.
     pub fn search(&self, query: &str) -> Result<Vec<ItemMeta>> {
         let s = self.session()?;
-        let ids = s.index.search(query);
+        let index = s.index.get_or_init(|| SearchIndex::new(s.items.values()));
+        let ids = index.search(query);
         Ok(sorted(ids.iter().filter_map(|id| s.items.get(id))))
     }
 
@@ -604,7 +607,9 @@ impl VaultStore {
         // are removed at the next unlock.
         fsutil::secure_delete(&s.record_path(id.as_bytes()))?;
         s.items.remove(&id);
-        s.index.remove(&meta);
+        if let Some(index) = s.index.get_mut() {
+            index.remove(&meta);
+        }
         *s.reader.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
         fsutil::secure_delete(&s.blob_path(meta.content_blob))?;
         if let Some(thumb) = meta.thumbnail_blob {
@@ -771,7 +776,7 @@ impl Session {
             master_key,
             items: HashMap::new(),
             albums: HashMap::new(),
-            index: SearchIndex::default(),
+            index: OnceLock::new(),
             settings: VaultSettings {
                 id: ItemId::random(),
                 recovery_confirmed,
@@ -814,7 +819,6 @@ impl Session {
             };
             match session.read_record(&path, record_id.as_bytes()) {
                 Ok(Record::Item(meta)) if meta.id == record_id => {
-                    session.index.insert(&meta);
                     session.items.insert(meta.id, meta);
                 }
                 Ok(Record::Album(album)) if album.id.as_bytes() == record_id.as_bytes() => {
@@ -925,10 +929,13 @@ impl Session {
     /// Writes an item record and updates the in-memory state and index.
     fn save_item(&mut self, meta: ItemMeta) -> Result<()> {
         self.write_record(meta.id.as_bytes(), &RecordRef::Item(&meta))?;
-        if let Some(old) = self.items.remove(&meta.id) {
-            self.index.remove(&old);
+        let old = self.items.remove(&meta.id);
+        if let Some(index) = self.index.get_mut() {
+            if let Some(old) = old {
+                index.remove(&old);
+            }
+            index.insert(&meta);
         }
-        self.index.insert(&meta);
         self.items.insert(meta.id, meta);
         Ok(())
     }

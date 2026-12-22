@@ -75,7 +75,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - Backup logic lives in `core/src/backup/` behind the `Remote` trait; `DriveRemote.kt` only moves ciphertext. Uploads run while the vault is locked, so they must never need a key. `core/tests/backup_restore.rs` must pass before every release.
 - Show photos and thumbnails with `VaultImage`, not `Image.memory`. Wrap long work in `VaultController.whileBusy`, and system screens in `whileAway`.
 - **Decoy:** nothing in the UI may show that another vault exists, or that this one is a decoy. Settings and status come from the open vault only; anything that belongs to the whole phone (a stored key, a running upload) must not contradict them. `docs/architecture.md`, "The decoy", lists how each feature does this.
-- The app shows its name in Android's recent apps and has two launcher activities (`Disguise.kt`). Don't add text that names the vault where the locked, disguised app can show it, such as notifications.
+- The app shows its name in Android's recent apps and has two launcher activities (`Disguise.kt`). The `<application>` label can't be disguised (`docs/architecture.md`, "Calculator disguise"). Don't add text that names the vault where the locked, disguised app can show it, such as notifications.
 - `flutter_rust_bridge` versions in `app/pubspec.yaml` and `app/rust/Cargo.toml` must match exactly.
 - Secret input (passphrase, PIN, recovery words) always uses `SecretTextField`, and an unlock pattern `PatternPad`. The one exception is the PIN typed into the calculator (`features/disguise/`). Biometric unlock goes through `BiometricUnlock` and `BiometricUnlockButton`; the platform key never enters Dart, so never add a bridge function that takes it.
 

@@ -172,7 +172,8 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 ### Calculator disguise (`features/disguise/`, Android)
 
 - **Icon and name:** `Disguise.kt` enables one of two launcher activities: `MainActivity` or `CalculatorActivity`, an empty subclass with a calculator icon and the name "Calculator". The plan asked for `activity-alias` entries. Those would work for users, but `flutter run` and the integration tests only find a launcher entry on a real `<activity>`.
-- Android ends the activity whose entry is disabled. So the app locks the vault, switches and closes itself, which also takes the old name off the list of recent apps.
+- Android ends the activity whose entry is disabled. So the app locks the vault, switches and closes itself, which also takes the old card off the list of recent apps.
+- **What still says "vault":** the name of the app as a whole (`android:label` on `<application>`), which can't change at runtime. Android uses it in its app settings and permission prompts. In recent apps, the card shows the calculator icon, but Android's own launcher titles the menu behind that icon with the app's name and has TalkBack read "vault Calculator" ([`TaskUtils.getTitle`](https://android.googlesource.com/platform/packages/apps/Launcher3/+/master/quickstep/src/com/android/quickstep/TaskUtils.java)). A neutral name would fix that, but the undisguised app would then ask for the camera under a name its user doesn't know.
 - Android remembers the choice, even if the app's data is cleared. `main()` reads it before the first frame.
 - **The calculator** (`calculator.dart`) works like any other: operator precedence, percent, decimals, sign, backspace. While the app is disguised, the router shows it wherever it would show `/unlock`.
 - **Opening the vault:** at least 6 digits, nothing else, then `=`. The number is shown at once and the PIN is tried in the background. A wrong one is not reported, but counts for the [delays](#wrong-attempt-delays), so typing five long numbers and `=` in a row starts a wait.
@@ -312,7 +313,7 @@ What each protection relies on:
 
 - Each vault is an independent directory with its own master key.
 - `unlock(passphrase)` runs the KDF against **every** vault, with no early exit, and opens the one that matches. Real and decoy vaults share one unlock screen.
-- **Unlock time:** loading a vault takes longer the more it holds. With more than one vault, loading is stretched to at least 0.5 s, so a nearly empty decoy doesn't open faster. A vault that needs longer than that to load is still slower. Each extra vault adds one key derivation to every unlock, right or wrong, so someone who times it can tell how many there are.
+- **Unlock time:** loading a vault takes longer the more it holds. With more than one vault, loading is stretched to at least 0.5 s, so a nearly empty decoy doesn't open faster. A vault that needs longer than that to load is still slower. On a 4-core server, 10,000 items with 300 words of OCR text each load in under 0.2 s; phones are slower, and that hasn't been measured. Each extra vault adds one key derivation to every unlock, right or wrong, so someone who times it can tell how many there are.
 - `create_vault` refuses a passphrase that already opens another vault.
 - **Not hidden:** the number of vault directories and their sizes are visible on disk. A decoy resists casual coercion only, as the threat model says.
 
@@ -372,7 +373,7 @@ If a decoy that has its own decoy is deleted, that third vault stays and can onl
 
 ### Search
 
-- At unlock, the decrypted records feed an in-memory inverted index of names, OCR text and document types.
+- The first search after an unlock builds an in-memory inverted index of names, OCR text and document types from the decrypted records. Not the unlock itself: with a lot of OCR text the index takes far longer than loading, which would tell a full vault from a nearly empty decoy.
 - Tokens are runs of letters or digits, lower-cased. A query matches when every query word is a prefix of some token.
 - No file content is decrypted to search, and the index is never written to disk.
 - **No searchable encryption on disk:** we deliberately avoid on-disk schemes such as blind indexes, which leak query and access patterns.

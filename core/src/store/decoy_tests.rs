@@ -403,3 +403,20 @@ impl Remote for FakeRemote {
         Ok(())
     }
 }
+
+#[test]
+fn the_search_index_does_not_slow_down_unlocking() {
+    let mut f = fixture();
+    let old = import(&mut f.store, "tax 2024", b"x");
+    f.store.unlock(REAL).expect("unlock");
+    assert!(f.store.session().expect("open").index.get().is_none());
+
+    // Changes before the first search are found, and so are later ones.
+    import(&mut f.store, "tax 2025", b"x");
+    assert_eq!(f.store.search("tax").expect("search").len(), 2);
+    import(&mut f.store, "tax 2026", b"x");
+    f.store.delete(old).expect("delete");
+    let mut found = names(&f.store.search("tax").expect("search"));
+    found.sort();
+    assert_eq!(found, ["tax 2025", "tax 2026"]);
+}

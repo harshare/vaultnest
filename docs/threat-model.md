@@ -66,7 +66,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **Defend:** casual coercion only, such as an abusive partner or a quick check at a border.
   - A decoy vault opens with a second secret and shows content the user chose. Neither vault can read, list or search the other.
   - Both open from the same screen, in the same way and in about the same time. Nothing shown inside the decoy says that there is another vault, or that it is a decoy.
-  - The calculator disguise hides the app from someone who glances at the home screen, the recent apps or the opened app.
+  - The calculator disguise hides the app from someone who glances at the home screen, the recent apps or the opened app. In recent apps, only until they tap the card's icon (see below).
 - **Don't defend:**
   - Anyone who knows the feature exists, which anyone can learn from the public source.
   - Forensic analysis. The number of vaults, their size, write patterns and app state show that more data exists than the decoy explains. Padding only keeps single files from being matched.
@@ -74,7 +74,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
   - Someone inside the decoy who guesses the real PIN. Choosing it as a new PIN is refused, which confirms the guess. The delays are those of the unlock screen.
   - Anyone who can see the backup account, if both vaults are backed up (see 6).
   - Turning on backup in the decoy, if the real vault is backed up already: Google doesn't ask for permission again, which someone may notice.
-  - **The disguise, on a closer look.** Android's app settings, the app store and its install history show the real name. So do permissions a calculator doesn't need, and its screenshots are black. Holding `=` shows the unlock screen. The PIN is readable on the calculator's display while it is typed.
+  - **The disguise, on a closer look.** Android's app settings, the app store and its install history show the real name. So does the menu that opens when someone taps the calculator's icon in recent apps, and TalkBack reads the real name out there. So do permissions a calculator doesn't need, and its screenshots are black. Holding `=` shows the unlock screen. The PIN is readable on the calculator's display while it is typed.
   - Repeated or physical coercion. We do not claim deniability.
 - **How:** the decoy has its own keys and looks the same in the UI. A quick lock gesture closes the vault. The app and its docs never call decoys undetectable, and the screens that set up a decoy and the disguise state these limits.
 

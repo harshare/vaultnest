@@ -78,7 +78,9 @@ class _DisguiseScreenState extends ConsumerState<DisguiseScreen> {
             const Text(
               'It only fools a quick look. Your PIN is readable while you '
               "type it. The phone's app settings and the app store still show "
-              'the real name, and screenshots of the calculator stay black.',
+              'the real name. So does the menu you get by tapping the '
+              "calculator's icon in recent apps, and a screen reader says it "
+              'there. Screenshots of the calculator stay black.',
             ),
             const SizedBox(height: 24),
             Text(
