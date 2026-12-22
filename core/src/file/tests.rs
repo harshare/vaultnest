@@ -328,3 +328,91 @@ proptest! {
         prop_assert_eq!(parsed.unlock_with_passphrase(&wrong).unwrap_err(), CoreError::Decrypt);
     }
 }
+
+// ---- random access (ChunkReader) ----
+
+fn reader(mk: &MasterKey, sealed: &[u8]) -> Result<ChunkReader<std::io::Cursor<Vec<u8>>>> {
+    ChunkReader::open(mk, ID, std::io::Cursor::new(sealed.to_vec()))
+}
+
+fn read_range(r: &mut ChunkReader<std::io::Cursor<Vec<u8>>>, at: u64, n: usize) -> Vec<u8> {
+    let mut buf = vec![0u8; n];
+    let got = r.read_at(at, &mut buf).expect("read_at");
+    buf.truncate(got);
+    buf
+}
+
+#[test]
+fn random_access_matches_plaintext_at_every_boundary() {
+    let mk = master_key();
+    for len in [0usize, 1, 15, 16, 17, 32, 40] {
+        let data = pattern(len);
+        let mut r = reader(&mk, &seal(&mk, &data, 16)).expect("open");
+        assert_eq!((r.len(), r.is_empty()), (len as u64, len == 0));
+        for at in 0..len + 2 {
+            for n in [0, 1, 16, 17, 100] {
+                let end = (at + n).min(len);
+                assert_eq!(
+                    read_range(&mut r, at as u64, n),
+                    data[at.min(len)..end.max(at.min(len))]
+                );
+            }
+        }
+        assert_eq!(read_range(&mut r, u64::MAX, 4), b"");
+    }
+}
+
+#[test]
+fn random_access_with_wrong_key_or_id_fails() {
+    let mk = master_key();
+    let sealed = seal(&mk, &pattern(40), 16);
+    assert_eq!(
+        reader(&MasterKey::generate(), &sealed).unwrap_err(),
+        CoreError::Decrypt
+    );
+    assert_eq!(
+        ChunkReader::open(&mk, b"another id", std::io::Cursor::new(sealed)).unwrap_err(),
+        CoreError::Decrypt
+    );
+}
+
+#[test]
+fn random_access_rejects_every_truncation_and_appended_data() {
+    let mk = master_key();
+    let sealed = seal(&mk, &pattern(48), 16);
+    for cut in 0..sealed.len() {
+        assert!(reader(&mk, &sealed[..cut]).is_err(), "cut at {cut}");
+    }
+    let mut longer = sealed;
+    longer.push(0);
+    assert!(reader(&mk, &longer).is_err());
+}
+
+#[test]
+fn random_access_never_returns_a_tampered_or_reordered_chunk() {
+    let mk = master_key();
+    let data = pattern(40);
+    let sealed = seal(&mk, &data, 16);
+    let chunks = chunk_ranges(&sealed, 16);
+
+    let mut tampered = sealed.clone();
+    tampered[chunks[1].start] ^= 1;
+    let mut r = reader(&mk, &tampered).expect("last chunk is intact");
+    let mut buf = [0u8; 16];
+    assert_eq!(r.read_at(16, &mut buf).unwrap_err(), CoreError::Decrypt);
+    assert_eq!(r.read_at(8, &mut buf).unwrap_err(), CoreError::Decrypt);
+    // The others still read, and the failure left nothing in the cache.
+    assert_eq!(read_range(&mut r, 0, 16), data[..16]);
+    assert_eq!(read_range(&mut r, 32, 16), data[32..]);
+    assert_eq!(r.read_at(16, &mut buf).unwrap_err(), CoreError::Decrypt);
+
+    let mut swapped = sealed.clone();
+    swapped[chunks[0].clone()].copy_from_slice(&sealed[chunks[1].clone()]);
+    swapped[chunks[1].clone()].copy_from_slice(&sealed[chunks[0].clone()]);
+    let mut r = reader(&mk, &swapped).expect("open");
+    assert_eq!(r.read_at(0, &mut buf).unwrap_err(), CoreError::Decrypt);
+
+    let mut bad_last = sealed;
+    bad_last[chunks[2].start] ^= 1;
+    assert_eq!(reader(&mk, &bad_last).unwrap_err(), CoreError::Decrypt);
+}

@@ -31,7 +31,6 @@ class FakeVaultRepository implements VaultRepository {
   final Set<String> undeletable = {};
   bool _unlocked = false;
   int lockCalls = 0;
-  int wipeCalls = 0;
 
   /// Completes the next unlock; lets tests observe the unlocking state.
   Completer<void>? unlockGate;
@@ -188,7 +187,6 @@ class FakeVaultRepository implements VaultRepository {
   Future<void> lock() async {
     lockCalls++;
     _unlocked = false;
-    await wipePlaybackFiles();
   }
 
   void _requireUnlocked() {
@@ -202,6 +200,7 @@ class FakeVaultRepository implements VaultRepository {
       id: 'item${_nextId++}',
       kind: options.kind,
       name: options.name,
+      albumId: options.albumId,
       createdAt: options.createdAt,
       size: data.length,
       hasThumbnail: thumbnail != null,
@@ -256,31 +255,74 @@ class FakeVaultRepository implements VaultRepository {
     return Uint8List.fromList([for (final c in chunks) ...c]);
   }
 
+  /// How often a thumbnail was decrypted.
+  int thumbnailReads = 0;
+
   @override
   Future<Uint8List?> readThumbnail(String id) async {
     _requireUnlocked();
-    return thumbnail;
+    thumbnailReads++;
+    // A copy, because the caller zeroes it.
+    return thumbnail == null ? null : Uint8List.fromList(thumbnail!);
+  }
+
+  /// Ids that don't read back.
+  final Set<String> damaged = {};
+
+  @override
+  Future<void> verify(String id) async {
+    _requireUnlocked();
+    if (damaged.contains(id)) {
+      throw const VaultException(VaultError.wrongSecretOrCorrupted);
+    }
+  }
+
+  final Map<String, VaultAlbum> _albums = {};
+
+  @override
+  Future<String> createAlbum(String name) async {
+    _write();
+    final id = 'album${_albums.length}';
+    _albums[id] = VaultAlbum(id: id, name: name, createdAt: 0);
+    return id;
   }
 
   @override
-  Future<File> openForPlayback(String id) =>
-      throw UnsupportedError('not in fake');
+  Future<void> renameAlbum(String id, String name) async {
+    _write();
+    _albums[id] = VaultAlbum(id: id, name: name, createdAt: 0);
+  }
 
   @override
-  Future<void> wipePlaybackFiles() async => wipeCalls++;
+  Future<void> deleteAlbum(String id) async {
+    _write();
+    _albums.remove(id);
+    for (final (item, _) in [..._items.values]) {
+      if (item.albumId == id) await setItemAlbum(item.id, null);
+    }
+  }
 
   @override
-  Future<String> createAlbum(String name) async => 'album';
+  Future<List<VaultAlbum>> listAlbums() async {
+    _requireUnlocked();
+    return [..._albums.values];
+  }
 
   @override
-  Future<void> renameAlbum(String id, String name) async {}
-
-  @override
-  Future<void> deleteAlbum(String id) async {}
-
-  @override
-  Future<List<VaultAlbum>> listAlbums() async => const [];
-
-  @override
-  Future<void> setItemAlbum(String id, String? albumId) async {}
+  Future<void> setItemAlbum(String id, String? albumId) async {
+    _write();
+    final (item, bytes) = _items[id]!;
+    _items[id] = (
+      VaultItem(
+        id: item.id,
+        kind: item.kind,
+        name: item.name,
+        albumId: albumId,
+        createdAt: item.createdAt,
+        size: item.size,
+        hasThumbnail: item.hasThumbnail,
+      ),
+      bytes,
+    );
+  }
 }

@@ -2,19 +2,28 @@
 //!
 //! The Android Keystore releases the 32-byte platform key to Kotlin after a
 //! biometric prompt. Kotlin passes it here directly, so it never enters Dart.
+//!
+//! Imports, exports and video playback also skip Dart: Rust pulls from a
+//! Java `InputStream` or pushes to an `OutputStream` 64 KiB at a time, and
+//! the player asks for ranges. A Java exception is cleared and becomes a
+//! status; it is never described or logged, since it could name a file.
+//!
 //! Status codes must match `VaultNative.kt`.
 //!
 //! `#[unsafe(no_mangle)]` is required for the JVM to find these symbols and
 //! is the only reason `unsafe_code` is allowed on them. There are no
 //! `unsafe` blocks in this module.
 
-use jni::objects::{JByteArray, JClass};
-use jni::sys::jint;
-use jni::{Env, EnvUnowned};
+use std::io::{self, Read, Write};
+
+use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
+use jni::sys::{jint, jlong};
+use jni::{jni_sig, jni_str, Env, EnvUnowned};
+use vault_core::store::{ImportRequest, ItemType};
 use vault_core::PlatformKey;
 use zeroize::Zeroizing;
 
-use crate::api::vault::VaultError;
+use crate::api::vault::{parse_album, VaultError};
 use crate::platform;
 
 const KEY_LEN: usize = 32;
@@ -76,4 +85,235 @@ pub extern "system" fn Java_com_example_vault_VaultNative_enrollPlatformKey<'cal
 ) -> jint {
     env.with_env(|env| with_key(env, &key, platform::enroll_platform_key))
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// Bytes copied between Java and Rust at a time.
+const BUFFER_LEN: usize = 64 * 1024;
+
+/// A Java array and its Rust copy. Both are zeroed when done with: they hold
+/// plaintext.
+struct Buffer<'local> {
+    java: JByteArray<'local>,
+    rust: Zeroizing<Vec<i8>>,
+}
+
+impl<'local> Buffer<'local> {
+    fn new(env: &mut Env<'local>) -> jni::errors::Result<Self> {
+        Ok(Self {
+            java: env.new_byte_array(BUFFER_LEN)?,
+            rust: Zeroizing::new(vec![0; BUFFER_LEN]),
+        })
+    }
+
+    fn wipe(&mut self, env: &Env) {
+        self.rust.fill(0);
+        // Can't fail: the array exists and has this length.
+        let _ = self.java.set_region(env, 0, &self.rust);
+    }
+}
+
+/// Clears a pending Java exception and forgets what it said.
+fn java_failed(env: &Env) -> io::Error {
+    env.exception_clear();
+    io::ErrorKind::Other.into()
+}
+
+fn to_signed(bytes: &[u8], out: &mut [i8]) {
+    for (dst, src) in out.iter_mut().zip(bytes) {
+        *dst = i8::from_ne_bytes([*src]);
+    }
+}
+
+fn to_unsigned(bytes: &[i8], out: &mut [u8]) {
+    for (dst, src) in out.iter_mut().zip(bytes) {
+        *dst = src.to_ne_bytes()[0];
+    }
+}
+
+/// `java.io.InputStream` as a [`Read`].
+struct JavaInput<'a, 'local> {
+    env: &'a mut Env<'local>,
+    stream: &'a JObject<'local>,
+    buffer: &'a mut Buffer<'local>,
+}
+
+impl Read for JavaInput<'_, '_> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let want = out.len().min(BUFFER_LEN);
+        if want == 0 {
+            return Ok(0);
+        }
+        let array = JValue::Object(&self.buffer.java);
+        let read = self
+            .env
+            .call_method(
+                self.stream,
+                jni_str!("read"),
+                jni_sig!("([BII)I"),
+                &[array, JValue::Int(0), JValue::Int(want as jint)],
+            )
+            .and_then(|value| value.i())
+            .map_err(|_| java_failed(self.env))?;
+        // -1 is the end of the stream.
+        let n = usize::try_from(read).unwrap_or(0).min(want);
+        let part = &mut self.buffer.rust[..n];
+        self.buffer
+            .java
+            .get_region(self.env, 0, part)
+            .map_err(|_| java_failed(self.env))?;
+        to_unsigned(part, out);
+        Ok(n)
+    }
+}
+
+/// `java.io.OutputStream` as a [`Write`].
+struct JavaOutput<'a, 'local> {
+    env: &'a mut Env<'local>,
+    stream: &'a JObject<'local>,
+    buffer: &'a mut Buffer<'local>,
+}
+
+impl Write for JavaOutput<'_, '_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let n = bytes.len().min(BUFFER_LEN);
+        let part = &mut self.buffer.rust[..n];
+        to_signed(&bytes[..n], part);
+        self.buffer
+            .java
+            .set_region(self.env, 0, part)
+            .map_err(|_| java_failed(self.env))?;
+        let array = JValue::Object(&self.buffer.java);
+        self.env
+            .call_method(
+                self.stream,
+                jni_str!("write"),
+                jni_sig!("([BII)V"),
+                &[array, JValue::Int(0), JValue::Int(n as jint)],
+            )
+            .map_err(|_| java_failed(self.env))?;
+        Ok(n)
+    }
+
+    /// The Kotlin caller closes, and so flushes, its stream.
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `static native String importStream(InputStream input, String name,
+/// int kind, long createdAt, String albumId, byte[] thumbnail)`
+///
+/// `kind` is 0 photo, 1 video, 2 file. `albumId` and `thumbnail` may be
+/// null. Returns the new item's id, or a status code as a decimal string.
+#[allow(unsafe_code, clippy::too_many_arguments)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_importStream<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    input: JObject<'caller>,
+    name: JString<'caller>,
+    kind: jint,
+    created_at: jlong,
+    album_id: JString<'caller>,
+    thumbnail: JByteArray<'caller>,
+) -> JString<'caller> {
+    env.with_env(|env| -> jni::errors::Result<JString<'caller>> {
+        let kind = match kind {
+            0 => ItemType::Photo,
+            1 => ItemType::Video,
+            _ => ItemType::File,
+        };
+        let mut request = ImportRequest::new(name.try_to_string(env)?, kind, created_at);
+        if !album_id.is_null() {
+            match parse_album(&album_id.try_to_string(env)?) {
+                Ok(album) => request.album = Some(album),
+                Err(_) => return env.new_string(STATUS_ERROR.to_string()),
+            }
+        }
+        if !thumbnail.is_null() {
+            let mut signed = Zeroizing::new(vec![0i8; thumbnail.len(env)?]);
+            thumbnail.get_region(env, 0, &mut signed)?;
+            let mut bytes = vec![0u8; signed.len()];
+            to_unsigned(&signed, &mut bytes);
+            request.thumbnail = Some(bytes);
+        }
+        let mut buffer = Buffer::new(env)?;
+        let result = platform::import(
+            JavaInput {
+                env,
+                stream: &input,
+                buffer: &mut buffer,
+            },
+            request,
+        );
+        buffer.wipe(env);
+        match result {
+            Ok(id) => env.new_string(id),
+            Err(e) => env.new_string(status(Err(e)).to_string()),
+        }
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native int exportStream(String id, OutputStream output)`
+///
+/// Returns a status code. Unless it is 0, discard what was written.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_exportStream<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    id: JString<'caller>,
+    output: JObject<'caller>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let id = id.try_to_string(env)?;
+        let mut buffer = Buffer::new(env)?;
+        let result = platform::export(
+            &id,
+            JavaOutput {
+                env,
+                stream: &output,
+                buffer: &mut buffer,
+            },
+        );
+        buffer.wipe(env);
+        Ok(status(result))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native int readAt(String id, long position, byte[] buffer,
+/// int offset, int size)`
+///
+/// Returns the number of bytes copied (0 at the end), or a negated status
+/// code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_readAt<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    id: JString<'caller>,
+    position: jlong,
+    buffer: JByteArray<'caller>,
+    offset: jint,
+    size: jint,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let id = id.try_to_string(env)?;
+        let (Ok(position), Ok(size)) = (u64::try_from(position), usize::try_from(size)) else {
+            return Ok(-STATUS_ERROR);
+        };
+        // A short read is allowed, so memory use doesn't depend on the player.
+        let mut bytes = Zeroizing::new(vec![0u8; size.min(BUFFER_LEN)]);
+        let n = match platform::read_at(&id, position, &mut bytes) {
+            Ok(n) => n,
+            Err(e) => return Ok(-status(Err(e))),
+        };
+        let mut signed = Zeroizing::new(vec![0i8; n]);
+        to_signed(&bytes, &mut signed);
+        buffer.set_region(env, offset, &signed)?;
+        Ok(n as jint)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
