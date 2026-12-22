@@ -76,19 +76,26 @@ class _CornersScreenState extends ConsumerState<CornersScreen> {
                 children: [
                   Expanded(
                     child: Padding(
-                      // Room for the handles at the edges, outside the strips
-                      // where Android takes a drag as Back.
-                      padding: const EdgeInsets.all(_Handle.size / 2) +
-                          EdgeInsets.only(
-                            left: gestures.left,
-                            right: gestures.right,
-                          ),
-                      child: Center(
-                        child: AspectRatio(
-                          aspectRatio: page.width / page.height,
-                          child: LayoutBuilder(
-                            builder: (context, box) =>
-                                _photo(page, box.biggest),
+                      // Keeps the handles out of the strips where Android
+                      // takes a drag as Back.
+                      padding: EdgeInsets.only(
+                        left: gestures.left,
+                        right: gestures.right,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, box) => Center(
+                          child: _photo(
+                            page,
+                            applyBoxFit(
+                              BoxFit.contain,
+                              Size(
+                                page.width.toDouble(),
+                                page.height.toDouble(),
+                              ),
+                              // Room for the handles at the edges.
+                              const EdgeInsets.all(_Handle.size / 2)
+                                  .deflateSize(box.biggest),
+                            ).destination,
                           ),
                         ),
                       ),
@@ -132,12 +139,18 @@ class _CornersScreenState extends ConsumerState<CornersScreen> {
     );
   }
 
+  /// The photo at [size], with half a handle around it: a [Stack] ignores
+  /// touches outside its bounds.
   Widget _photo(ScannedPage page, Size size) {
+    const margin = _Handle.size / 2;
     final color = Theme.of(context).colorScheme.primary;
-    return Stack(
-      clipBehavior: Clip.none,
+    final stack = Stack(
       children: [
         Positioned.fill(
+          left: margin,
+          top: margin,
+          right: margin,
+          bottom: margin,
           child: Image(
             image: VaultImage.scanPhoto(_repository, page.id),
             fit: BoxFit.fill,
@@ -146,12 +159,16 @@ class _CornersScreenState extends ConsumerState<CornersScreen> {
           ),
         ),
         Positioned.fill(
+          left: margin,
+          top: margin,
+          right: margin,
+          bottom: margin,
           child: CustomPaint(painter: _Outline(_corners, color)),
         ),
         for (final (i, corner) in _corners.indexed)
           Positioned(
-            left: corner.dx * size.width - _Handle.size / 2,
-            top: corner.dy * size.height - _Handle.size / 2,
+            left: corner.dx * size.width,
+            top: corner.dy * size.height,
             child: _Handle(
               key: Key('corner-$i'),
               label: '${_names[i]} corner',
@@ -168,6 +185,10 @@ class _CornersScreenState extends ConsumerState<CornersScreen> {
             ),
           ),
       ],
+    );
+    return SizedBox.fromSize(
+      size: const EdgeInsets.all(margin).inflateSize(size),
+      child: stack,
     );
   }
 }
