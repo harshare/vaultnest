@@ -94,6 +94,11 @@ void appFlowChecks() {
       await _enter(tester, 'word$i', words[number - 1]);
     }
     await _tap(tester, find.text('Continue'));
+    // Saved without a spinner, so a slow disk can outlast `_settle`.
+    await _waitFor(
+      tester,
+      find.textContaining(RegExp(r'^(Not now|Open my vault)$')),
+    );
     if (find.text('Not now').evaluate().isNotEmpty) {
       await _tap(tester, find.text('Not now')); // biometrics, on a device
     }
