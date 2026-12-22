@@ -167,6 +167,37 @@ fn guessing_by_creating_decoys_is_delayed() {
 }
 
 #[test]
+fn a_vault_with_a_decoy_shows_nothing_while_locked() {
+    let mut f = fixture();
+    let on = ExpirySettings {
+        remind: true,
+        days_before: vec![60, 1],
+        widget: ExpiryWidget::Names,
+    };
+    f.store.set_expiry_settings(on.clone()).expect("turn on");
+    add_decoy(&mut f.store, REAL, DECOY).expect("decoy");
+    let off = f.store.expiry_settings().expect("settings");
+    assert!(!off.is_on());
+    assert_eq!(off.days_before, [60, 1], "the choice is kept");
+    assert_eq!(
+        f.store.set_expiry_settings(on.clone()),
+        Err(CoreError::InvalidInput)
+    );
+    f.store.set_expiry_settings(off).expect("still off");
+
+    // The decoy starts like any new vault, and can have them.
+    f.store.unlock(DECOY).expect("decoy");
+    let fresh = f.store.expiry_settings().expect("settings");
+    assert_eq!(fresh, ExpirySettings::default());
+    f.store.set_expiry_settings(on.clone()).expect("in decoy");
+
+    f.store.unlock(REAL).expect("real");
+    f.store.remove_decoy().expect("remove");
+    assert!(!f.store.expiry_settings().expect("settings").is_on());
+    f.store.set_expiry_settings(on).expect("allowed again");
+}
+
+#[test]
 fn a_vault_with_a_decoy_has_no_biometric_unlock() {
     let mut f = fixture();
     let key = || PlatformKey::from_bytes([7; 32]);

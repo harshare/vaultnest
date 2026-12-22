@@ -82,6 +82,12 @@ class _DisguiseScreenState extends ConsumerState<DisguiseScreen> {
               "calculator's icon in recent apps, and a screen reader says it "
               'there. Screenshots of the calculator stay black.',
             ),
+            const SizedBox(height: 16),
+            const Text(
+              'While it is on, you get no reminders about documents that '
+              'expire, and the widget is taken off your home screen: Android '
+              "would show both with the app's real name.",
+            ),
             const SizedBox(height: 24),
             Text(
               on

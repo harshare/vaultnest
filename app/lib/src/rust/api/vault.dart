@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'documents.dart';
+import 'expiry.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `open_backup_with`, `parse_album`, `parse_item`, `rate`, `read`, `to_i64`, `to_item`, `to_request`, `write`
@@ -91,6 +92,10 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Turns backup on for the open vault, or changes whether it waits for
   /// Wi-Fi. Kotlin does the uploading (`BackupWorker.kt`).
   Future<void> enableBackup({required bool wifiOnly});
+
+  /// What the open vault's documents may show while it is locked. Off
+  /// unless the user turned it on.
+  Future<ExpirySettings> expirySettings();
 
   /// Wrong passphrases entered since the previous unlock, to show to the
   /// user. 0 while locked.
@@ -224,6 +229,10 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Changes that, for the open vault.
   Future<void> setCameraKeepsLocation({required bool keep});
+
+  /// Changes that. Fails with [`VaultError::InvalidInput`] if something is
+  /// turned on while the vault has a decoy.
+  Future<void> setExpirySettings({required ExpirySettings settings});
 
   /// Moves an item into an album, or out with `None`.
   Future<void> setItemAlbum({required String id, String? albumId});

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android shows outside the app. Anyone may see it while the vault is
+     locked, so it must never say what kind of document it is about. -->
+<resources>
+    <string name="reminders">Reminders</string>
+    <string name="reminder_open">Open Documents in the app to see more.</string>
+    <plurals name="expires_today">
+        <item quantity="one">A document expires today</item>
+        <item quantity="other">%1$d documents expire today</item>
+    </plurals>
+    <plurals name="expires_tomorrow">
+        <item quantity="one">A document expires tomorrow</item>
+        <item quantity="other">%1$d documents expire tomorrow</item>
+    </plurals>
+    <plurals name="expires_in_days">
+        <item quantity="one">A document expires in %2$d days</item>
+        <item quantity="other">%1$d documents expire in %2$d days</item>
+    </plurals>
+
+    <string name="widget_name">Documents that expire</string>
+    <string name="widget_description">How many documents expire in the next 90 days</string>
+    <string name="widget_off">To use this widget, turn it on in the app, under Documents and then Reminders.</string>
+    <plurals name="widget_label">
+        <item quantity="one">document expires in the next 90 days</item>
+        <item quantity="other">documents expire in the next 90 days</item>
+    </plurals>
+    <string name="today">today</string>
+    <plurals name="days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="more">and %1$d more</string>
+</resources>
