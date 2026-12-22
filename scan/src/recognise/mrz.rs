@@ -90,6 +90,14 @@ fn candidates(page: &[TextLine]) -> Vec<Line> {
     out
 }
 
+/// Whether a row, or a line on its own, looks like a line of a
+/// machine-readable zone. Less strict than [`find`], since nothing has to be
+/// understood.
+pub(super) fn is_like(row: &[TextLine]) -> bool {
+    candidate(row.iter().map(|l| l.text.as_str()))
+        .is_some_and(|l| l.len() >= 25 && l.iter().filter(|c| **c == FILLER).count() >= 2)
+}
+
 fn candidate<'a>(pieces: impl Iterator<Item = &'a str>) -> Option<Line> {
     let mut line = Zeroizing::new(Vec::with_capacity(2 * LONGEST));
     for c in pieces.flat_map(str::chars).filter(|c| !c.is_whitespace()) {

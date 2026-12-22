@@ -10,6 +10,7 @@ class DocumentTextField extends StatelessWidget {
     this.capitalization = TextCapitalization.words,
     this.hint,
     this.enabled = true,
+    this.maxLength,
     super.key,
   });
 
@@ -18,11 +19,13 @@ class DocumentTextField extends StatelessWidget {
   final String? hint;
   final TextCapitalization capitalization;
   final bool enabled;
+  final int? maxLength;
 
   @override
   Widget build(BuildContext context) => TextField(
         controller: controller,
         enabled: enabled,
+        maxLength: maxLength,
         textCapitalization: capitalization,
         autocorrect: false,
         enableSuggestions: false,

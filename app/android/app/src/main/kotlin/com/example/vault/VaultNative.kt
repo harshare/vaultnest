@@ -131,6 +131,25 @@ internal object VaultNative {
     /** Drops the pictures added so far. */
     @JvmStatic external fun clearPdf()
 
+    /**
+     * Finishes the copy of a document that Dart made, as a PDF or a JPEG, and
+     * keeps it in memory for [readShared], also while the vault is locked.
+     * Returns its size, or a negated status code.
+     */
+    @JvmStatic external fun shareCopy(copy: Int, token: Long, pdf: Boolean): Long
+
+    /** Like [readAt], for the file that was shared with this [token]. */
+    @JvmStatic external fun readShared(
+        token: Long,
+        position: Long,
+        buffer: ByteArray,
+        offset: Int,
+        size: Int,
+    ): Int
+
+    /** Wipes that file. */
+    @JvmStatic external fun withdrawCopy(token: Long)
+
     /** Gives an item a thumbnail. Returns a status code. */
     @JvmStatic external fun setThumbnail(id: String, jpeg: ByteArray): Int
 

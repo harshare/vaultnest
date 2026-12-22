@@ -9,6 +9,7 @@ pub mod api;
 mod documents;
 mod platform;
 mod recording;
+mod safe_copy;
 mod shared;
 // Generated FFI glue needs `unsafe`; nothing else in this crate may use it.
 #[allow(unsafe_code)]

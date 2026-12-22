@@ -39,6 +39,13 @@ class VaultImage extends ImageProvider<VaultImage> {
           () => repository.scanPreview(page.id, maxSide: _previewSide),
         );
 
+  /// A page of a copy that is about to be shared, as it will be shared.
+  VaultImage.safePage(VaultRepository repository, int copy, int page)
+      : this._(
+          ('safe page', copy, page),
+          () => repository.safePage(copy, page),
+        );
+
   /// The whole photo, scaled down if it is very large.
   static ImageProvider<Object> photo(VaultRepository repository, String id) =>
       ResizeImage(

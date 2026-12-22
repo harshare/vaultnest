@@ -23,6 +23,7 @@ use vault_core::{CoreError, PlatformKey, VaultStore};
 use crate::api::vault::{parse_item, VaultError};
 use crate::documents::Session;
 use crate::recording::Recording;
+use crate::safe_copy;
 use crate::shared::SharedStore;
 
 static ACTIVE: Mutex<Weak<SharedStore>> = Mutex::new(Weak::new());
@@ -128,6 +129,13 @@ pub(crate) fn clear_pdf() {
     if let Ok(store) = active() {
         store.clear_pdf();
     }
+}
+
+/// Finishes the copy that Dart made and keeps it for other apps, which read
+/// it by `token`. Returns its size.
+pub(crate) fn share_copy(copy: u32, token: i64, as_pdf: bool) -> Result<u64, VaultError> {
+    let store = active()?;
+    safe_copy::share(&store, copy, token, as_pdf)
 }
 
 /// Gives an item a thumbnail made from a JPEG.

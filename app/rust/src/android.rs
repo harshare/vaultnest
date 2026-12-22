@@ -33,6 +33,7 @@ use zeroize::Zeroizing;
 use crate::api::vault::{parse_album, VaultError};
 use crate::documents::Session;
 use crate::platform;
+use crate::safe_copy;
 
 const KEY_LEN: usize = 32;
 
@@ -578,6 +579,70 @@ pub extern "system" fn Java_com_example_vault_VaultNative_clearPdf<'caller>(
     _class: JClass<'caller>,
 ) {
     platform::clear_pdf();
+}
+
+/// `static native long shareCopy(int copy, long token, boolean pdf)`
+///
+/// Returns the size of the finished file, or a negated status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_shareCopy<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    copy: jint,
+    token: jlong,
+    pdf: jboolean,
+) -> jlong {
+    // A negative one is no copy's id.
+    let copy = u32::try_from(copy).unwrap_or(u32::MAX);
+    match platform::share_copy(copy, token, pdf) {
+        Ok(size) => jlong::try_from(size).unwrap_or(jlong::MAX),
+        Err(e) => -jlong::from(status(Err(e))),
+    }
+}
+
+/// `static native int readShared(long token, long position, byte[] buffer,
+/// int offset, int size)`
+///
+/// Returns the number of bytes copied (0 at the end), or a negated status
+/// code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_readShared<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    token: jlong,
+    position: jlong,
+    buffer: JByteArray<'caller>,
+    offset: jint,
+    size: jint,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let (Ok(position), Ok(size)) = (u64::try_from(position), usize::try_from(size)) else {
+            return Ok(-STATUS_ERROR);
+        };
+        let mut bytes = Zeroizing::new(vec![0u8; size.min(BUFFER_LEN)]);
+        let n = match safe_copy::read_shared(token, position, &mut bytes) {
+            Ok(n) => n,
+            Err(e) => return Ok(-status(Err(e))),
+        };
+        let mut signed = Zeroizing::new(vec![0i8; n]);
+        to_signed(&bytes, &mut signed);
+        buffer.set_region(env, offset, &signed)?;
+        Ok(n as jint)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native void withdrawCopy(long token)`
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_withdrawCopy<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    token: jlong,
+) {
+    safe_copy::withdraw(token);
 }
 
 /// `static native int setThumbnail(String id, byte[] jpeg)`

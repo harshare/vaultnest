@@ -119,6 +119,19 @@ class _DocumentScreenState extends ConsumerState<DocumentScreen> {
               padding: const EdgeInsets.symmetric(vertical: 16),
               children: [
                 _pages(item),
+                if ((item.document?.pageCount ?? 0) > 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => context.push(
+                                '/documents/item/${item.id}/share',
+                              ),
+                      icon: const Icon(Icons.ios_share),
+                      label: const Text('Share a safe copy'),
+                    ),
+                  ),
                 const SizedBox(height: 8),
                 ..._fields(item),
               ],

@@ -297,6 +297,7 @@ class FakeVaultRepository implements VaultRepository {
     lockCalls++;
     _unlocked = false;
     _scan.clear();
+    clearSafeCopy();
   }
 
   void _requireUnlocked() {
@@ -651,6 +652,59 @@ class FakeVaultRepository implements VaultRepository {
     );
   }
 
+  /// What [sensitiveAreas] finds in every document whose pages were read.
+  List<SensitiveArea> sensitive = [];
+
+  @override
+  Future<List<SensitiveArea>> sensitiveAreas(String id) async {
+    _requireUnlocked();
+    final unread = _items[id]?.$1.document?.unreadPages ?? 0;
+    return unread > 0 ? const [] : [...sensitive];
+  }
+
+  /// The copy that is being made, or null.
+  int? safeCopy;
+  int _nextCopy = 100;
+
+  /// Its pages.
+  final List<SafePage> safePages = [];
+
+  /// Runs before each page is added; lets tests see it running.
+  Future<void> Function(int page)? onSafePage;
+
+  @override
+  Future<int> startSafeCopy() async {
+    _requireUnlocked();
+    safePages.clear();
+    return safeCopy = _nextCopy++;
+  }
+
+  @override
+  Future<void> addSafePage(
+    int copy,
+    String id,
+    int page, {
+    required List<PageArea> black,
+    StampPicture? stamp,
+  }) async {
+    await onSafePage?.call(page);
+    _requireUnlocked();
+    if (copy != safeCopy) throw const VaultException(VaultError.locked);
+    safePages.add((page: page, black: black, stamp: stamp));
+  }
+
+  @override
+  Future<Uint8List> safePage(int copy, int page) async {
+    if (copy != safeCopy) throw const VaultException(VaultError.locked);
+    return Uint8List.fromList(thumbnail!);
+  }
+
+  @override
+  void clearSafeCopy() {
+    safeCopy = null;
+    safePages.clear();
+  }
+
   /// The open vault's backup. Tests change it directly.
   BackupStatus? backup;
 
@@ -753,3 +807,6 @@ class FakeVaultRepository implements VaultRepository {
   @override
   void cancelRestore() => _restoring = null;
 }
+
+/// A page of a copy as [FakeVaultRepository] was told to make it.
+typedef SafePage = ({int page, List<PageArea> black, StampPicture? stamp});
