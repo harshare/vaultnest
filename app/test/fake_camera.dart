@@ -25,6 +25,9 @@ class FakeVaultCamera implements VaultCamera {
   /// How it was last opened; null while closed.
   ({bool front, bool video, bool keepLocation, String? albumId})? opened;
   VoidCallback? onFailed;
+
+  /// How far the 4:3 picture is turned: 1 in portrait, 0 in landscape.
+  int quarterTurns = 1;
   final List<Flash> flashes = [];
   Completer<void>? _stop;
 
@@ -56,7 +59,13 @@ class FakeVaultCamera implements VaultCamera {
       albumId: albumId,
     );
     this.onFailed = onFailed;
-    onView(const CameraView(textureId: 1, aspectRatio: 4 / 3, quarterTurns: 1));
+    onView(
+      CameraView(
+        textureId: 1,
+        aspectRatio: 4 / 3,
+        quarterTurns: quarterTurns,
+      ),
+    );
     return true;
   }
 

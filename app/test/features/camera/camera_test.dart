@@ -170,6 +170,40 @@ void main() {
     expect(camera.opened!.front, isTrue);
   });
 
+  testWidgets('the controls are below the picture, or beside it in landscape', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 640);
+    await openCamera(tester);
+    await tapText(tester, 'Video');
+    final button = find.byTooltip('Start recording');
+    expect(
+      tester.getRect(button).top,
+      greaterThan(tester.getRect(find.byType(Texture)).bottom),
+    );
+
+    // A small phone, with a camera cutout and the system bars.
+    camera.quarterTurns = 0;
+    tester.view
+      ..physicalSize = const Size(640, 360)
+      ..padding = const FakeViewPadding(left: 32, top: 24, right: 32);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Photo');
+    await tapText(tester, 'Video');
+    final picture = tester.getRect(find.byType(Texture));
+    expect(tester.getRect(button).left, greaterThan(picture.right));
+    expect(picture.width, greaterThan(640 / 2));
+
+    final before = tester.getCenter(button);
+    await tapTip(tester, 'Start recording');
+    expect(tester.getCenter(find.byTooltip('Stop recording')), before);
+    await tapTip(tester, 'Stop recording');
+    expect(repo.importedNames, ['VID.mp4']);
+  });
+
   testWidgets('captures into the album it was opened from', (tester) async {
     await openCamera(tester);
     final album = await repo.createAlbum('Trip');

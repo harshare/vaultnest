@@ -198,7 +198,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final recording = _video && _capturing;
     return PopScope(
       // Back ends a recording first, so that it isn't cut off by accident.
       canPop: !_capturing,
@@ -247,35 +246,65 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
                 ),
               ],
             ),
-            body: Column(
-              children: [
-                Expanded(child: Center(child: _picture())),
-                if (!recording)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('Photo')),
-                        ButtonSegment(value: true, label: Text('Video')),
-                      ],
-                      selected: {_video},
-                      onSelectionChanged: _capturing
-                          ? null
-                          : (selected) {
-                              _video = selected.single;
-                              unawaited(_open());
-                            },
-                    ),
-                  ),
-                SafeArea(top: false, child: _controls()),
-              ],
+            body: SafeArea(
+              top: false,
+              child: MediaQuery.orientationOf(context) == Orientation.landscape
+                  ? _sideways()
+                  : _upright(),
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _upright() => Column(
+        children: [
+          Expanded(child: Center(child: _picture())),
+          if (!(_video && _capturing))
+            Padding(padding: const EdgeInsets.only(top: 16), child: _modes()),
+          _controls(),
+        ],
+      );
+
+  /// The controls go beside the picture, which needs all the height there is.
+  Widget _sideways() => Row(
+        children: [
+          Expanded(child: Center(child: _picture())),
+          SizedBox(
+            width: 240,
+            child: Column(
+              children: [
+                // Takes its space even when empty, so that the button doesn't
+                // move from under the finger when a recording starts.
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: _video && _capturing ? null : _modes(),
+                  ),
+                ),
+                _controls(),
+                const Spacer(),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  Widget _modes() => SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: false, label: Text('Photo')),
+          ButtonSegment(value: true, label: Text('Video')),
+        ],
+        selected: {_video},
+        onSelectionChanged: _capturing
+            ? null
+            : (selected) {
+                _video = selected.single;
+                unawaited(_open());
+              },
+      );
 
   Widget _picture() {
     if (_failure case final failure?) {
