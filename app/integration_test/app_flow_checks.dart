@@ -371,9 +371,10 @@ Future<void> _settle(WidgetTester tester) async {
 
 /// Pumps until [finder] matches, then settles. For results of real Rust
 /// calls that show no spinner, where [_settle] alone can return before a slow
-/// disk is done.
+/// disk is done. While one screen gives way to another, both can show the same
+/// message, so it waits for that to end too.
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
-  for (var i = 0; i < 200 && finder.evaluate().isEmpty; i++) {
+  for (var i = 0; i < 200 && finder.evaluate().length != 1; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
