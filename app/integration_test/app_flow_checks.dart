@@ -13,6 +13,7 @@ import 'package:vault/src/vault/vault_repository.dart';
 import '../test/fake_media.dart';
 
 const _pin = '839201';
+const _newPin = '471082';
 const _newPattern = [1, 6, 5, 2, 8, 4, 0];
 
 /// The whole app against the real Rust vault: create, recovery phrase,
@@ -34,6 +35,14 @@ void appFlowChecks() {
   testWidgets('app creates a vault, imports a photo, shows and deletes it', (
     tester,
   ) async {
+    // On a device, the real keyboard would also be connected to the fields and
+    // can overwrite what `enterText` puts in them.
+    final textInput = tester.testTextInput;
+    if (!textInput.isRegistered) {
+      textInput.register();
+      addTearDown(textInput.unregister);
+    }
+
     // Real Rust calls need real async, outside the test's fake clock.
     final repository = (await tester.runAsync(
       () => BridgeVaultRepository.open(
@@ -167,6 +176,25 @@ void appFlowChecks() {
     await _draw(tester, _newPattern);
     await _waitFor(tester, find.text('Photos & videos'));
     expect(find.textContaining('wrong unlock attempt'), findsNothing);
+
+    // Change it inside the app: Rust checks the current one first.
+    await _tap(tester, find.text('Change PIN, pattern or passphrase'));
+    await _draw(tester, _newPattern.reversed.toList());
+    expect(find.text('Wrong PIN, pattern or passphrase.'), findsOneWidget);
+    await _draw(tester, _newPattern);
+    await _enter(tester, 'passphrase', _newPin);
+    await _enter(tester, 'confirm', _newPin);
+    await _tap(tester, find.text('Save'));
+    expect(find.textContaining('Changed.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Lock vault'));
+    await _settle(tester);
+    await _enter(tester, 'passphrase', _pin);
+    await _tap(tester, find.text('Unlock'));
+    expect(find.text('Wrong PIN, pattern or passphrase.'), findsOneWidget);
+    await _enter(tester, 'passphrase', _newPin);
+    await _tap(tester, find.text('Unlock'));
+    expect(find.text('Photos & videos'), findsOneWidget);
   });
 }
 

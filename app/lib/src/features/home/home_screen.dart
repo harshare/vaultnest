@@ -42,6 +42,11 @@ class HomeScreen extends StatelessWidget {
           const Divider(),
           // Hidden on devices without strong biometrics.
           const BiometricSettingTile(),
+          ListTile(
+            leading: const Icon(Icons.password),
+            title: const Text('Change PIN, pattern or passphrase'),
+            onTap: () => context.push('/change-secret'),
+          ),
         ],
       ),
     );

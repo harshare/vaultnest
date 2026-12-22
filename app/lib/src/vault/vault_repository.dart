@@ -36,7 +36,8 @@ abstract interface class VaultRepository {
   /// Unlocks with the 24-word recovery phrase.
   Future<String> unlockWithRecoveryPhrase(String words);
 
-  /// How long until [unlock] accepts another attempt; zero if it does now.
+  /// How long until [unlock] or [verifyPassphrase] accepts another attempt;
+  /// zero if it does now.
   Future<Duration> unlockDelay();
 
   /// Wrong attempts between the previous unlock and the current one.
@@ -52,8 +53,14 @@ abstract interface class VaultRepository {
   /// Rates a new passphrase. Zeroes [passphrase] afterwards.
   SecretStrength checkPassphrase(Uint8List passphrase);
 
-  /// Replaces the open vault's passphrase or PIN. Zeroes [passphrase]
-  /// afterwards.
+  /// Checks the open vault's current PIN, pattern or passphrase, which
+  /// allows one [changePassphrase]. Wrong ones count towards [unlockDelay].
+  /// Zeroes [passphrase] afterwards.
+  Future<void> verifyPassphrase(Uint8List passphrase);
+
+  /// Replaces the open vault's PIN, pattern or passphrase. Rust refuses
+  /// unless [verifyPassphrase] succeeded or the vault was opened with the
+  /// recovery phrase. Zeroes [passphrase] afterwards.
   Future<void> changePassphrase(Uint8List passphrase);
 
   /// Replaces the open vault's recovery phrase and returns the new 24 words
@@ -187,6 +194,15 @@ class BridgeVaultRepository implements VaultRepository {
   SecretStrength checkPassphrase(Uint8List passphrase) {
     try {
       return rust.checkPassphrase(passphrase: passphrase);
+    } finally {
+      _zero(passphrase);
+    }
+  }
+
+  @override
+  Future<void> verifyPassphrase(Uint8List passphrase) async {
+    try {
+      await _guard(_api.verifyPassphrase(passphrase: passphrase));
     } finally {
       _zero(passphrase);
     }

@@ -74,7 +74,10 @@ impl From<CoreError> for VaultError {
             CoreError::NotFound => Self::NotFound,
             CoreError::InvalidInput | CoreError::InvalidKeyLength => Self::InvalidInput,
             CoreError::Io(_) => Self::Storage,
-            CoreError::Encrypt | CoreError::Kdf | CoreError::NoPlatformSlot => Self::Internal,
+            CoreError::Encrypt
+            | CoreError::Kdf
+            | CoreError::NoPlatformSlot
+            | CoreError::NotVerified => Self::Internal,
         }
     }
 }
@@ -282,8 +285,8 @@ impl VaultApi {
             .to_hex())
     }
 
-    /// Seconds until [`VaultApi::unlock`] accepts another passphrase; 0 if
-    /// it does now.
+    /// Seconds until [`VaultApi::unlock`] or [`VaultApi::verify_passphrase`]
+    /// accepts another passphrase; 0 if it does now.
     pub fn unlock_delay_seconds(&self) -> Result<u32, VaultError> {
         Ok(self.read()?.unlock_delay())
     }
@@ -294,7 +297,19 @@ impl VaultApi {
         Ok(self.read()?.failed_attempts_before_unlock())
     }
 
-    /// Replaces the open vault's passphrase.
+    /// Checks the open vault's current passphrase, which allows one
+    /// [`VaultApi::change_passphrase`].
+    pub fn verify_passphrase(&self, mut passphrase: Vec<u8>) -> Result<(), VaultError> {
+        let result = self
+            .write()
+            .and_then(|mut s| Ok(s.verify_passphrase(&passphrase)?));
+        passphrase.zeroize();
+        result
+    }
+
+    /// Replaces the open vault's passphrase. Needs
+    /// [`VaultApi::verify_passphrase`] or an unlock with the recovery phrase
+    /// first.
     pub fn change_passphrase(&self, mut passphrase: Vec<u8>) -> Result<(), VaultError> {
         let result = self
             .write()
