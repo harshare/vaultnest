@@ -116,6 +116,39 @@ void main() {
     expect(find.byType(CameraScreen), findsOneWidget);
   });
 
+  testWidgets('there is a labelled way back before and after a capture', (
+    tester,
+  ) async {
+    await openCamera(tester);
+    expect(find.text('Done'), findsNothing, reason: 'nothing captured yet');
+    await tapText(tester, 'Vault');
+    expect(find.byType(CameraScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final size in const [Size(360, 640), Size(640, 360)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      for (final video in [false, true]) {
+        await tapText(tester, 'Camera');
+        if (video) {
+          await tapText(tester, 'Video');
+          await tapTip(tester, 'Start recording');
+          expect(find.text('Done'), findsNothing);
+          await tapTip(tester, 'Stop recording');
+        } else {
+          await tapTip(tester, 'Take photo');
+        }
+        await tapText(tester, 'Done');
+        expect(find.byType(CameraScreen), findsNothing);
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(camera.opened, isNull, reason: 'the camera is off again');
+      }
+    }
+    expect(repo.importedNames, ['IMG.jpg', 'VID.mp4', 'IMG.jpg', 'VID.mp4']);
+  });
+
   testWidgets('a refused microphone still allows video', (tester) async {
     await openCamera(
       tester,
