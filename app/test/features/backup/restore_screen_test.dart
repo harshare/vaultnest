@@ -102,6 +102,17 @@ void main() {
     expect(find.text('Photos & videos'), findsOneWidget);
   });
 
+  testWidgets('closing the Google screen without permission', (tester) async {
+    backup.agrees = false;
+    await start(tester);
+    await tapText(tester, signIn);
+    expect(find.textContaining("wasn't allowed"), findsOneWidget);
+    backup.agrees = true;
+    await tapText(tester, signIn);
+    expect(find.textContaining("wasn't allowed"), findsNothing);
+    expect(find.byKey(const Key('recovery')), findsOneWidget);
+  });
+
   testWidgets('wrong words', (tester) async {
     await start(tester);
     await tapText(tester, signIn);

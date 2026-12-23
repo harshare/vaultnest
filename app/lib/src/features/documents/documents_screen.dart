@@ -344,7 +344,8 @@ class _DocumentTile extends ConsumerWidget {
       if (document?.maskedNumber case final number?) number,
       if (document?.expiryDate case final day?)
         '${isExpired ? 'Expired' : 'Expires'} ${formatDay(context, day)}',
-      if (document?.unchecked ?? false) 'Check the details',
+      if (document?.unchecked ?? false)
+        if (isExpired) 'Check the expiry date' else 'Check the details',
     ].join(' · ');
     return ListTile(
       key: Key('tile-${item.id}'),

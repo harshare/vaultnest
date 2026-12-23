@@ -14,6 +14,9 @@ const LARGE: f32 = 1.5;
 /// take two.
 const BELOW: f32 = 3.5;
 
+/// How far below a line the next one of the same text is.
+const NEXT_LINE: Range<f32> = 0.8..1.9;
+
 /// The pages of a document, prepared for looking things up.
 pub struct Layout {
     pub(super) lines: Vec<Line>,
@@ -138,6 +141,38 @@ impl Layout {
             .collect();
         found.sort_by(|(a, _), (b, _)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         found.into_iter().map(|(_, span)| span).collect()
+    }
+
+    /// The line in which a value to the right of its label goes on: right
+    /// below it, with nothing in front of it.
+    pub(super) fn continued(&self, label: &Span, value: &Span) -> Option<Span> {
+        if !matches!(self.distance(label, value)?, Distance::Right(_)) {
+            return None;
+        }
+        let from = self.area(value);
+        let page = self.lines[value.line].page;
+        let rows =
+            |a: &Area, b: &Area| (b.middle - a.middle) / a.height.max(b.height).max(f32::EPSILON);
+        let is_next = |line: &Line| {
+            let width = (line.area.right - line.area.left) / line.chars.len().max(1) as f32;
+            line.page == page
+                && NEXT_LINE.contains(&rows(&from, &line.area))
+                && (line.area.left - from.left).abs() < 3.0 * width
+        };
+        let next = self.lines.iter().position(is_next)?;
+        let area = &self.lines[next].area;
+        // A label may be centred beside both lines.
+        let is_in_front = |(i, line): (usize, &Line)| {
+            i != label.line
+                && line.page == page
+                && rows(area, &line.area).abs() < 0.6
+                && line.area.right <= area.left
+        };
+        let is_free = !self.lines.iter().enumerate().any(is_in_front);
+        is_free.then(|| Span {
+            line: next,
+            chars: 0..self.lines[next].chars.len(),
+        })
     }
 
     /// How far a value is from a label, or `None` if it is neither to the

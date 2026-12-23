@@ -501,3 +501,40 @@ fn what_is_not_a_number_or_a_name() {
         assert_eq!(found.holder, None, "{value}");
     }
 }
+
+#[test]
+fn a_name_in_a_table_can_take_two_lines() {
+    let holder = |rows: &[&[(u32, &str)]]| {
+        let title: &[(u32, &str)] = &[(5, "Insurance")];
+        read_page(&[&[title], rows].concat()).holder.clone()
+    };
+    let whole = Some("Marlowe Testperson".to_string());
+    let label = (5, "Policyholder");
+    assert_eq!(
+        holder(&[&[label, (40, "Marlowe")], &[(40, "Testperson")]]),
+        whole
+    );
+    assert_eq!(
+        holder(&[&[(5, "Policyholder: MARLOWE")], &[(22, "TESTPERSON")]]),
+        whole
+    );
+    assert_eq!(
+        holder(&[&[label, (40, "Anna Maria")], &[(40, "Eriksson")]]).as_deref(),
+        Some("Anna Maria Eriksson")
+    );
+    // The next line is something else.
+    let next: [&[(u32, &str)]; 6] = [
+        &[(5, "Occupation"), (40, "Tester")],
+        &[(40, "12 High Street")],
+        &[(40, "Date of birth")],
+        &[(70, "Tester")],
+        &[(5, "Tester")],
+        &[],
+    ];
+    for next in next {
+        let rows: [&[(u32, &str)]; 3] = [&[label, (40, "Marlowe")], next, &[(40, "Far")]];
+        assert_eq!(holder(&rows).as_deref(), Some("Marlowe"));
+    }
+    let rows: [&[(u32, &str)]; 2] = [&[label, (40, "Alex Doe")], &[(40, "Rose Cottage")]];
+    assert_eq!(holder(&rows).as_deref(), Some("Alex Doe"));
+}

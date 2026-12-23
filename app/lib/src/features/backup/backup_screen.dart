@@ -58,6 +58,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     String? error;
     try {
       await action();
+    } on _NotAllowed catch (e) {
+      error = e.message;
     } on VaultException catch (e) {
       error = vaultErrorMessage(e.code);
     } on BackupException {
@@ -74,7 +76,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   VaultRepository get _repository => ref.read(vaultRepositoryProvider);
   BackupService get _service => ref.read(backupServiceProvider);
 
-  Future<void> _turnOn() => _do(() => turnOnBackup(ref));
+  Future<void> _turnOn() => _do(() async {
+        if (!await turnOnBackup(ref)) throw const _NotAllowed(kBackupStillOff);
+      });
 
   Future<void> _backUpNow() => _do(() async {
         final (repository, service) = (_repository, _service);
@@ -87,7 +91,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         final allowed = await ref
             .read(vaultControllerProvider.notifier)
             .whileAway(service.signIn);
-        if (allowed) await service.schedule(now: true);
+        if (!allowed) {
+          throw const _NotAllowed(
+            "Google Drive wasn't allowed, so backup is still paused. If you "
+            "didn't cancel, check your connection and try again.",
+          );
+        }
+        await service.schedule(now: true);
       });
 
   Future<void> _setWifiOnly(bool on) => _do(() async {
@@ -322,6 +332,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       _ => null,
     };
   }
+}
+
+/// Google's screen closed without permission.
+class _NotAllowed implements Exception {
+  const _NotAllowed(this.message);
+
+  final String message;
 }
 
 class _ProblemCard extends StatelessWidget {

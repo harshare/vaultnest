@@ -290,6 +290,34 @@ void main() {
     expect(details.birthDate, seconds(1974, 8, 12));
   });
 
+  testWidgets('a date read as past is pointed out until it is checked', (
+    tester,
+  ) async {
+    await openDocuments(
+      tester,
+      prepare: () => repo
+        ..recognised = DocumentDetails(
+          docType: 'insurance',
+          expiryDate: seconds(2020, 3, 11),
+        )
+        ..addDocument('policy'),
+    );
+    expect(
+      find.text('Expired Mar 11, 2020 · Check the expiry date'),
+      findsOneWidget,
+    );
+    await tapText(tester, 'policy');
+    expect(find.text('Has it expired?'), findsOneWidget);
+    expect(find.textContaining('expired on Mar 11, 2020'), findsOneWidget);
+    expect(find.text('Check these details'), findsNothing);
+    await tapText(tester, 'All correct');
+    expect(find.text('Has it expired?'), findsNothing);
+    expect(
+      (await repo.documentDetails('item0')).expiryDate,
+      seconds(2020, 3, 11),
+    );
+  });
+
   group('unclear dates', () {
     final unclear = DocumentDetails(
       docType: 'insurance',

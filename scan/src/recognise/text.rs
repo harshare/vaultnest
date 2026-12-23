@@ -21,10 +21,13 @@ pub(super) fn plain(c: char) -> impl Iterator<Item = char> {
                 'ł' => push('l'),
                 'ø' => push('o'),
                 'đ' | 'ð' => push('d'),
+                'ħ' => push('h'),
+                'ŧ' => push('t'),
                 'ı' => push('i'),
                 'ß' => ['s', 's'].into_iter().for_each(&mut push),
                 'æ' => ['a', 'e'].into_iter().for_each(&mut push),
                 'œ' => ['o', 'e'].into_iter().for_each(&mut push),
+                'þ' => ['t', 'h'].into_iter().for_each(&mut push),
                 c => push(c),
             }
         }
