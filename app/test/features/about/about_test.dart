@@ -99,7 +99,7 @@ second line
     });
   });
 
-  group('from the home screen', () {
+  group('from the menu', () {
     Future<void> open(
       WidgetTester tester,
       String title, {
@@ -116,7 +116,7 @@ second line
           .read(vaultControllerProvider.notifier)
           .unlock(repository.passphrase);
       await tester.pumpAndSettle();
-      await tapText(tester, title);
+      await tapInMenu(tester, title);
       addTearDown(
         () => container.read(vaultControllerProvider.notifier).lock(),
       );

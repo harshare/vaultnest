@@ -21,6 +21,7 @@ import 'package:vault/src/features/documents/scan_screen.dart';
 import 'package:vault/src/features/entitlements/entitlements.dart';
 import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/home/home_screen.dart';
+import 'package:vault/src/features/home/menu_screen.dart';
 import 'package:vault/src/features/media/albums_screen.dart';
 import 'package:vault/src/features/media/items_screen.dart';
 import 'package:vault/src/features/media/media_providers.dart';
@@ -103,6 +104,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/',
         builder: (context, state) => const HomeScreen(),
+      ),
+      GoRoute(
+        path: '/menu',
+        builder: (context, state) => const MenuScreen(),
       ),
       GoRoute(
         path: '/camera',

@@ -51,7 +51,7 @@ void main() {
         container.read(vaultControllerProvider.notifier).autoLockSuspended;
     await enter(tester, 'passphrase', '839201');
     await tapText(tester, 'Unlock');
-    await tapText(tester, 'Encrypted backup');
+    await tapInMenu(tester, 'Encrypted backup');
   }
 
   Future<void> toggle(WidgetTester tester, String label) async {

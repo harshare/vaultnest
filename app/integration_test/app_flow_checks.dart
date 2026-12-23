@@ -204,6 +204,7 @@ void appFlowChecks() {
     expect(find.textContaining('wrong unlock attempt'), findsNothing);
 
     // Change it inside the app: Rust checks the current one first.
+    await _tap(tester, find.byTooltip('Menu'));
     await _tap(tester, find.text('Change PIN, pattern or passphrase'));
     await _draw(tester, _newPattern.reversed.toList());
     expect(find.text('Wrong PIN, pattern or passphrase.'), findsOneWidget);
@@ -223,6 +224,7 @@ void appFlowChecks() {
     expect(find.text('Photos & videos'), findsOneWidget);
 
     // Backup settings are kept by the real vault, over a lock as well.
+    await _tap(tester, find.byTooltip('Menu'));
     await _tap(tester, find.text('Encrypted backup'));
     await _tap(tester, find.text('Turn on backup'));
     await _waitFor(tester, find.text('Back up now'));
@@ -302,6 +304,7 @@ void appFlowChecks() {
 
     await typePin(_pin);
     await _waitFor(tester, find.text('Photos & videos'));
+    await _tap(tester, find.byTooltip('Menu'));
     await _tap(tester, find.text('Decoy vault'));
     await _tap(tester, find.text('Set up a decoy vault'));
     await _enter(tester, 'passphrase', _pin);
@@ -325,6 +328,7 @@ void appFlowChecks() {
     await typePin(_pin);
     await _waitFor(tester, find.text('Photos & videos'));
     expect(await tester.runAsync(repository.list), hasLength(1));
+    await _tap(tester, find.byTooltip('Menu'));
     await _tap(tester, find.text('Decoy vault'));
     await _tap(tester, find.text('Delete the decoy vault'));
     await tester.tap(find.text('Delete'));

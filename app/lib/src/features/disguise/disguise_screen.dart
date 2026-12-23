@@ -7,7 +7,7 @@ import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
-/// Home screen entry. Hidden where the icon can't be changed. The disguise
+/// Menu entry. Hidden where the icon can't be changed. The disguise
 /// belongs to the phone, so every vault shows the same.
 class DisguiseTile extends ConsumerWidget {
   const DisguiseTile({super.key});
@@ -19,7 +19,9 @@ class DisguiseTile extends ConsumerWidget {
     return ListTile(
       leading: const Icon(Icons.calculate_outlined),
       title: const Text('Calculator disguise'),
-      subtitle: Text(on ? 'On' : 'Off'),
+      subtitle: Text(
+        '${on ? 'On' : 'Off'}. Makes the app look like a calculator',
+      ),
       trailing: on ? null : const ProBadge(),
       onTap: () => context.push('/disguise'),
     );

@@ -50,10 +50,15 @@ void main() {
   }
 
   Future<void> toChoosing(WidgetTester tester) async {
-    await tapText(tester, 'Decoy vault');
+    await tapInMenu(tester, 'Decoy vault');
     await tapText(tester, 'Set up a decoy vault');
     await enter(tester, 'passphrase', '839201');
     await tapText(tester, 'Continue');
+  }
+
+  Future<void> openMenu(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
   }
 
   List<String> texts(WidgetTester tester) => [
@@ -71,10 +76,11 @@ void main() {
     await tapText(tester, 'Done');
     expect(container.read(setupProvider), isNull);
     expect(repo.currentVaultId, 'v1', reason: 'still in the own vault');
+    await openMenu(tester);
     expect(
       find.descendant(
         of: find.widgetWithText(ListTile, 'Decoy vault'),
-        matching: find.text('On'),
+        matching: find.textContaining('On. '),
       ),
       findsOneWidget,
     );
@@ -91,6 +97,8 @@ void main() {
     await start(tester);
     await unlock(tester, '839201');
     final homeBefore = texts(tester);
+    await openMenu(tester);
+    final menuBefore = texts(tester);
     await tapText(tester, 'Decoy vault');
     final screenBefore = texts(tester);
     await tester.pageBack();
@@ -101,6 +109,8 @@ void main() {
     await unlock(tester, '471082');
     expect(repo.currentVaultId, 'decoy');
     expect(texts(tester), homeBefore);
+    await openMenu(tester);
+    expect(texts(tester), menuBefore);
     await tapText(tester, 'Decoy vault');
     expect(texts(tester), screenBefore);
   });
@@ -125,7 +135,7 @@ void main() {
   testWidgets('needs the current PIN', (tester) async {
     await start(tester);
     await unlock(tester, '839201');
-    await tapText(tester, 'Decoy vault');
+    await tapInMenu(tester, 'Decoy vault');
     await tapText(tester, 'Set up a decoy vault');
     await enter(tester, 'passphrase', '111111');
     await tapText(tester, 'Continue');
@@ -144,11 +154,13 @@ void main() {
     await choose(tester, '471082');
     expect(biometrics.enabled, isFalse);
     await tapText(tester, 'Done');
+    await openMenu(tester);
     final tile = find.widgetWithText(SwitchListTile, 'Biometric unlock');
     expect(tester.widget<SwitchListTile>(tile).onChanged, isNull);
 
     await lock(tester);
     await unlock(tester, '471082');
+    await openMenu(tester);
     expect(tester.widget<SwitchListTile>(tile).onChanged, isNotNull);
     expect(find.textContaining('has a decoy'), findsNothing);
   });
@@ -160,7 +172,7 @@ void main() {
     await start(tester);
     await unlock(tester, '839201');
     biometrics.enabled = true; // turned on in the decoy
-    await tapText(tester, 'Decoy vault');
+    await tapInMenu(tester, 'Decoy vault');
     await tapText(tester, 'Delete the decoy vault');
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -188,7 +200,7 @@ void main() {
     repo.backup = status(pending: false);
     await start(tester);
     await unlock(tester, '839201');
-    await tapText(tester, 'Encrypted backup');
+    await tapInMenu(tester, 'Encrypted backup');
     backup.progress.add(0.5);
     await tester.pumpAndSettle();
     expect(find.byType(LinearProgressIndicator), findsNothing);

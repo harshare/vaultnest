@@ -43,7 +43,7 @@ class ProBadge extends ConsumerWidget {
           : Text('Pro', style: Theme.of(context).textTheme.labelMedium);
 }
 
-/// Home screen entry, the same in every vault.
+/// Menu entry, the same in every vault.
 class ProTile extends ConsumerWidget {
   const ProTile({super.key});
 
@@ -53,7 +53,7 @@ class ProTile extends ConsumerWidget {
         title: const Text('Pro'),
         subtitle: Text(
           ref.watch(entitlementsProvider).isPro
-              ? 'On'
+              ? 'On. No limits, and every feature'
               : 'No limits, and more ways to protect your vault',
         ),
         onTap: () => context.push('/pro'),

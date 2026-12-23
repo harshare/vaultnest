@@ -75,7 +75,10 @@ void main() {
     expect(find.byType(PaywallScreen), findsNothing);
     expect(store.asked, 0);
 
-    await tapText(tester, 'No limits, and more ways to protect your vault');
+    await tapInMenu(
+      tester,
+      'No limits, and more ways to protect your vault',
+    );
     expect(paywall('Get more from your vault'), findsOneWidget);
     for (final text in [
       'Encrypted backup and restore',
@@ -199,7 +202,7 @@ void main() {
     await start(tester);
     await unlock(tester);
 
-    await tapText(tester, 'Decoy vault');
+    await tapInMenu(tester, 'Decoy vault');
     await tapText(tester, 'Set up a decoy vault');
     expect(paywall('The decoy vault is part of Pro'), findsOneWidget);
     await back(tester);
@@ -212,6 +215,7 @@ void main() {
       findsOneWidget,
     );
     expect(disguise.switches, isEmpty);
+    await back(tester);
     await back(tester);
     await back(tester);
 
@@ -309,7 +313,7 @@ void main() {
 
     // The vault can delete its decoy, and the calculator can go.
     await unlock(tester);
-    await tapText(tester, 'Decoy vault');
+    await tapInMenu(tester, 'Decoy vault');
     await tapText(tester, 'Delete the decoy vault');
     await tapText(tester, 'Delete');
     expect(find.text('Set up a decoy vault'), findsOneWidget);
@@ -328,8 +332,8 @@ void main() {
       );
     await start(tester);
     await unlock(tester);
-    expect(find.text('Pro'), findsOneWidget, reason: 'no badges');
-    await tapText(tester, 'Pro');
+    expect(find.text('Pro'), findsNothing, reason: 'no badges');
+    await tapInMenu(tester, 'Pro');
     expect(find.text('You have Pro'), findsOneWidget);
     await tapText(tester, 'Manage in Google Play');
     expect(store.managed, 1);

@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Home screen entry.
+/// Menu entry.
 class LicencesTile extends StatelessWidget {
   const LicencesTile({super.key});
 

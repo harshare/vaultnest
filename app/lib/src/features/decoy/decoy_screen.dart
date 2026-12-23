@@ -25,7 +25,7 @@ final FutureProvider<bool> hasDecoyProvider =
   return await ref.watch(vaultRepositoryProvider).hasDecoy();
 });
 
-/// Home screen entry. It is there in every vault: if a decoy lacked it, that
+/// Menu entry. It is there in every vault: if a decoy lacked it, that
 /// would give the decoy away.
 class DecoyTile extends ConsumerWidget {
   const DecoyTile({super.key});
@@ -36,7 +36,9 @@ class DecoyTile extends ConsumerWidget {
     return ListTile(
       leading: const Icon(Icons.theater_comedy_outlined),
       title: const Text('Decoy vault'),
-      subtitle: Text(on ? 'On' : 'Off'),
+      subtitle: Text(
+        '${on ? 'On' : 'Off'}. A separate vault with its own PIN',
+      ),
       trailing: on ? null : const ProBadge(),
       onTap: () => context.push('/decoy'),
     );

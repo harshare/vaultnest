@@ -11,7 +11,7 @@ import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
-/// Home screen entry. Says when backup is off or stuck.
+/// Menu entry. Says when backup is off or stuck.
 class BackupTile extends ConsumerWidget {
   const BackupTile({super.key});
 
@@ -29,8 +29,35 @@ class BackupTile extends ConsumerWidget {
     return ListTile(
       leading: const Icon(Icons.cloud_outlined),
       title: const Text('Encrypted backup'),
-      subtitle: Text(subtitle),
+      subtitle: Text(
+        '$subtitle\nKeeps an encrypted copy in your Google Drive',
+      ),
       onTap: () => context.push('/backup'),
+    );
+  }
+}
+
+/// Tells the user on the home screen that the open vault's backup is stuck,
+/// which they would otherwise only see in the menu.
+class BackupProblemNotice extends ConsumerWidget {
+  const BackupProblemNotice({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stuck = switch (ref.watch(backupStatusProvider).value) {
+      BackupStatus(deleting: false, problem: _?) => true,
+      _ => false,
+    };
+    if (!stuck) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.all(16),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: const Icon(Icons.cloud_off_outlined),
+        title: const Text('Backup needs your attention'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push('/backup'),
+      ),
     );
   }
 }

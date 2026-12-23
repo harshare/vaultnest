@@ -26,7 +26,7 @@ void main() {
     container = await pumpVaultApp(tester, repo, biometrics);
     await enter(tester, 'passphrase', '839201');
     await tapText(tester, 'Unlock');
-    await tapText(tester, tile);
+    await tapInMenu(tester, tile);
   }
 
   Future<void> confirmCurrent(WidgetTester tester, String secret) async {

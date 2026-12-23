@@ -80,6 +80,8 @@ void main() {
       );
       await tester.tap(find.text('Unlock'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
       await tester.tap(tile);
       await tester.pumpAndSettle();
     }

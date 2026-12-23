@@ -24,7 +24,7 @@ void main() {
   }
 
   Future<void> toWords(WidgetTester tester, {String pin = '839201'}) async {
-    await tapText(tester, tile);
+    await tapInMenu(tester, tile);
     await enter(tester, 'passphrase', pin);
     await tapText(tester, 'Show new words');
   }
