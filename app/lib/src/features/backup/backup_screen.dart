@@ -107,20 +107,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       });
 
   Future<void> _setPassphrase(bool on) async {
-    if (on) {
-      final agreed = await _confirm(
-        title: 'Let your PIN open the backup?',
-        body: 'You could then restore without your 24 words. But anyone who '
-            'gets into your Google account could try every PIN, with no '
-            'waiting time. A 6-digit PIN or a pattern can be found that way '
-            'in days. A long passphrase is much safer.',
-        action: 'Allow',
-      );
-      if (!agreed) return;
-    }
+    if (on && await context.push<bool>('/backup-pin') != true) return;
+    if (!mounted) return;
     await _do(() async {
       final (repository, service) = (_repository, _service);
-      await repository.setBackupPassphrase(opens: on);
+      if (!on) await repository.forbidBackupPassphrase();
       await service.schedule();
     });
   }

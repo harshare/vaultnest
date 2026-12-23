@@ -17,6 +17,7 @@
 
 pub mod aead;
 pub mod backup;
+pub mod device_key;
 pub mod error;
 pub mod file;
 pub mod kdf;
@@ -27,6 +28,7 @@ pub mod store;
 pub mod strength;
 pub mod vault;
 
+pub use device_key::{DeviceKey, DeviceKeyError};
 pub use error::{CoreError, Result};
 pub use file::{decrypt_bytes, decrypt_file, encrypt_bytes, encrypt_file};
 pub use kdf::KdfParams;

@@ -17,7 +17,9 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 ### Still to build
 
 - [ ] **The reviewed privacy policy in the app.** The page is there, but shows the draft. Put the final text in `docs/privacy-policy.md`, then run `cp ../docs/privacy-policy.md assets/privacy-policy.md` in `app/`. A test fails if the two differ, and `tool/release.sh` warns while it is the draft.
-- [ ] **The PIN change** (PIN needs a key from the phone's security chip). It isn't part of the release preparation: it has its own pull request, and must be tested on a real phone and merged before the first release, so that no vault has to be upgraded later.
+- [x] **The PIN change** (PIN needs a key from the phone's security chip) was tested on a real phone without StrongBox. See finding 1 in `docs/security-review.md`.
+- [ ] **The same on a phone with StrongBox**, such as a Pixel: make a vault, restart the phone, and unlock. Note whether unlocking is slow.
+- [ ] **A backup that the PIN opens:** turn it on, back up with a release build, restore on another phone or after a reinstall with the PIN, then unlock twice.
 
 ### Upload key, once
 

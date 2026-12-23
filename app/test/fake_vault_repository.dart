@@ -761,8 +761,15 @@ class FakeVaultRepository implements VaultRepository {
   }
 
   @override
-  Future<void> setBackupPassphrase({required bool opens}) async =>
-      _changeBackup('passphrase', passphraseOpens: opens);
+  Future<void> allowBackupPassphrase(Uint8List passphrase) async {
+    await verifyPassphrase(passphrase);
+    _changeAllowed = false;
+    _changeBackup('passphrase', passphraseOpens: true);
+  }
+
+  @override
+  Future<void> forbidBackupPassphrase() async =>
+      _changeBackup('passphrase', passphraseOpens: false);
 
   @override
   Future<void> prepareBackup() async =>

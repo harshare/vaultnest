@@ -114,12 +114,22 @@ void main() {
     // The PIN is let in only after a warning.
     await toggle(tester, 'PIN can open the backup');
     expect(find.textContaining('in days'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(repo.backup?.passphraseOpens, isFalse);
+    // And only when it is entered.
     await toggle(tester, 'PIN can open the backup');
-    await tester.tap(find.text('Allow'));
-    await tester.pumpAndSettle();
+    Future<void> enter(String secret) async {
+      await tester.enterText(find.byKey(const Key('passphrase')), secret);
+      await tester.ensureVisible(find.text('Allow'));
+      await tester.tap(find.text('Allow'));
+      await tester.pumpAndSettle();
+    }
+
+    await enter('something else');
+    expect(find.textContaining('Wrong PIN'), findsOneWidget);
+    expect(repo.backup?.passphraseOpens, isFalse);
+    await enter(repo.passphrase);
     expect(repo.backup?.passphraseOpens, isTrue);
     await toggle(tester, 'PIN can open the backup');
     expect(repo.backup?.passphraseOpens, isFalse);
