@@ -16,7 +16,6 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 
 ### Still to build
 
-- [ ] **App icon.** It is Flutter's default. Android wants an adaptive one.
 - [ ] **The reviewed privacy policy in the app.** The page is there, but shows the draft. Put the final text in `docs/privacy-policy.md`, then run `cp ../docs/privacy-policy.md assets/privacy-policy.md` in `app/`. A test fails if the two differ, and `tool/release.sh` warns while it is the draft.
 - [ ] **The PIN change** (PIN needs a key from the phone's security chip). It isn't part of the release preparation: it has its own pull request, and must be tested on a real phone and merged before the first release, so that no vault has to be upgraded later.
 
@@ -103,7 +102,7 @@ Not a build from your computer: Google signs it again, and backup and purchases 
 - [ ] Scan a document. Text and dates are filled in.
 - [ ] Turn on fingerprint unlock, lock, unlock. Add a new fingerprint in Android's settings: it no longer opens the vault, the PIN does.
 - [ ] The vault locks when the app goes to the background. Recent apps shows no content. A screenshot is refused.
-- [ ] Calculator disguise on, open with PIN and `=`, off again. The icon and name change each time.
+- [ ] Calculator disguise on, open with PIN and `=`, off again. The icon and name change each time. With themed icons on too (Android 13 or later).
 - [ ] Real vault with 1,000 items and an empty decoy: both open in about the same time.
 - [ ] A reminder for a document that expires today arrives.
 
