@@ -55,4 +55,4 @@ We may change these terms for good reasons and announce it in the app at least [
 
 [Lawyer: applicable law, courts, and online dispute resolution. Consumers keep the protection of the country they live in.]
 
-Contact: [public support email address]
+Contact: info@akshainielimited.co.uk

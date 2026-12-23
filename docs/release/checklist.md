@@ -16,7 +16,7 @@ Nothing goes to production while a box in "Before the first release" or "Every r
   - Google states its rule about [a closed test](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) with at least 12 testers for 14 days in a row for personal accounts made after 13 November 2023. The page doesn't mention organization accounts, so check in Play Console that it asks for none.
 - [ ] Prices for Pro.
 - [ ] A lawyer has reviewed `docs/privacy-policy.md` and `docs/terms.md`, and the final texts have a public address.
-- [ ] **A public support email address**, for Google Play, the privacy policy and the terms, where it is still a placeholder. Google says that an organization's shouldn't be generic or personal, so use one on the company's domain, not Gmail.
+- [ ] The public support email address, info@akshainielimited.co.uk, receives mail and someone reads it. It is in the Play listing, the privacy policy and the terms.
 - [ ] Export rules for apps with encryption, for the countries where it is offered.
 
 ### Still to build
