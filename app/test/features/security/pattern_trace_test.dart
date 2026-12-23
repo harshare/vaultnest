@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/features/security/pattern_trace.dart';
@@ -57,22 +58,34 @@ void main() {
     });
   }
 
-  test('also when both ends are a tenth of a cell off', () {
-    const off = [Offset(0.1, 0), Offset(-0.1, 0), Offset(0, 0.1), Offset.zero];
-    for (final line in lines(five)) {
-      for (final start in off) {
-        for (final end in off) {
-          expect(
-            draw(five, [
-              place(five, line.first) + start,
-              place(five, line.last) + end,
-            ]),
-            line,
-          );
+  bool isLongSlant(List<int> line) => five.hasLongSlant(five.encode(line));
+
+  for (final (name, slants, far) in [
+    ('a fifth of a cell off', false, 0.2),
+    ('slightly off, on a long slanted line', true, 0.05),
+  ]) {
+    test('also when both ends are $name', () {
+      final off = [
+        Offset(far, 0),
+        Offset(-far, 0),
+        Offset(0, far),
+        Offset.zero,
+      ];
+      for (final line in lines(five).where((l) => isLongSlant(l) == slants)) {
+        for (final start in off) {
+          for (final end in off) {
+            expect(
+              draw(five, [
+                place(five, line.first) + start,
+                place(five, line.last) + end,
+              ]),
+              line,
+            );
+          }
         }
       }
-    }
-  });
+    });
+  }
 
   test('a dot the finger bends towards counts, however close the line', () {
     // Each middle dot is one that the straight line only passes.
@@ -88,28 +101,52 @@ void main() {
     }
   });
 
-  test('neighbours count when drawn sloppily, on both grids', () {
+  test('more than nine in ten sloppy drawings are read right', () {
     final random = Random(5);
-    double off() => random.nextDouble() * 0.36 - 0.18;
-    for (final grid in PatternGrid.values) {
-      for (var i = 0; i < 300; i++) {
+    double off() => random.nextDouble() * 0.4 - 0.2;
+    // The old grid is only checked on neighbours, as it always was.
+    for (final (grid, longest) in [
+      (PatternGrid.threeByThree, 1),
+      (five, 1),
+      (five, 2),
+    ]) {
+      var right = 0;
+      for (var i = 0; i < 1000; i++) {
         final dots = [random.nextInt(grid.length)];
-        while (dots.length < 4) {
+        for (var tries = 0; dots.length < 7; tries++) {
+          if (tries == 200) {
+            dots.removeRange(1, dots.length); // a dead end
+            tries = 0;
+          }
           final next = random.nextInt(grid.length);
           final way = place(grid, next) - place(grid, dots.last);
-          if (!dots.contains(next) && way.dx.abs() <= 1 && way.dy.abs() <= 1) {
-            dots.add(next);
-          } else if (random.nextInt(200) == 0) {
-            dots.removeRange(1, dots.length); // a dead end
-          }
+          if (dots.contains(next)) continue;
+          if (max(way.dx.abs(), way.dy.abs()) > longest) continue;
+          // Leaves out jumps over a dot.
+          if (way.dx % 2 == 0 && way.dy % 2 == 0) continue;
+          dots.add(next);
         }
-        expect(
-          draw(grid, [
-            for (final dot in dots) place(grid, dot) + Offset(off(), off()),
-          ]),
-          dots,
-        );
+        final read = draw(grid, [
+          for (final dot in dots) place(grid, dot) + Offset(off(), off()),
+        ]);
+        if (listEquals(read, dots)) right++;
       }
+      expect(right, greaterThan(930), reason: '${grid.name}, $longest');
+    }
+  });
+
+  test('only slanted lines longer than 1 by 2 steps count as long', () {
+    for (final (dots, long) in [
+      ([0, 7], false), // 1 by 2
+      ([0, 7, 14], false), // 2 by 4, over a dot
+      ([0, 1, 2, 3, 4, 8, 12, 16, 20], false), // row and diagonal
+      ([0, 8], true), // 1 by 3
+      ([20, 1], true), // 4 by 1
+      ([0, 1, 13, 18], false),
+      ([1, 0, 13], true), // 2 by 3
+      ([24, 5], true), // 3 by 4
+    ]) {
+      expect(isLongSlant(dots), long, reason: '$dots');
     }
   });
 

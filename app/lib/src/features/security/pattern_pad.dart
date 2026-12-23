@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -26,6 +27,23 @@ enum PatternGrid {
 
   int get length => side * side;
 
+  /// Whether [encoded] has a slanted line longer than 1 by 2 steps. Such a
+  /// line passes close to other dots, so it is hard to draw the same way
+  /// every time.
+  bool hasLongSlant(String encoded) {
+    final dots = [
+      for (final name in encoded.substring(_prefix.length).split(''))
+        _names.indexOf(name),
+    ];
+    for (var i = 1; i < dots.length; i++) {
+      final rows = (dots[i] ~/ side - dots[i - 1] ~/ side).abs();
+      final columns = (dots[i] % side - dots[i - 1] % side).abs();
+      // Lines that pass exactly over dots are made of shorter ones.
+      if (max(rows, columns) ~/ rows.gcd(columns) > 2) return true;
+    }
+    return false;
+  }
+
   /// The secret for [dots], numbered from 0 at the top left.
   String encode(List<int> dots) =>
       '$_prefix${dots.map((dot) => _names[dot]).join()}';
@@ -50,7 +68,7 @@ class PatternPad extends StatefulWidget {
   final PatternGrid grid;
 
   /// Width and height, unless there is less room.
-  static const double size = 300;
+  static const double size = 340;
 
   /// Centre of a dot, from the pad's top left.
   static Offset centerOf(

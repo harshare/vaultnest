@@ -137,6 +137,9 @@ void main() {
     await drawPattern(tester, [0, 4, 20, 24]);
     expect(find.textContaining('That pattern is easy'), findsOneWidget);
 
+    await drawPattern(tester, [0, 13, 12, 11, 16, 17, 18]);
+    expect(find.textContaining('Long slanted lines'), findsOneWidget);
+
     await drawPattern(tester, goodPattern);
     expect(find.text('Draw it again to confirm.'), findsOneWidget);
     await drawPattern(tester, goodPattern.sublist(1));
