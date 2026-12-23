@@ -43,9 +43,40 @@ impl VaultStore {
     /// Whether the open vault's PIN, pattern or passphrase should open its
     /// backup, besides the recovery phrase. Off unless the user turned it
     /// on: a short PIN can be guessed by whoever gets hold of the backup.
-    pub fn set_backup_passphrase(&mut self, opens: bool) -> Result<()> {
+    ///
+    /// Turning it on takes the current passphrase, checked like in
+    /// [`VaultStore::verify_passphrase`]: the backup must open without this
+    /// device's key, so it needs a slot of its own.
+    pub fn allow_backup_passphrase(&mut self, passphrase: &[u8]) -> Result<()> {
+        self.verify_passphrase(passphrase)?;
         let session = self.session_mut()?;
-        session.change_settings(|s| s.backup_passphrase = opens)?;
+        session.change_allowed = false;
+        let slot = session
+            .header
+            .portable_slot(&session.master_key, passphrase)?;
+        session.change_settings(|s| {
+            s.backup_passphrase = true;
+            s.backup_slot = Some(slot);
+        })?;
+        session.prepare_backup()
+    }
+
+    /// Settings as they were before the backup's slot was kept in them.
+    #[cfg(test)]
+    pub(crate) fn forget_backup_slot(&mut self) {
+        let session = self.session_mut().expect("open");
+        session
+            .change_settings(|s| s.backup_slot = None)
+            .expect("write");
+    }
+
+    /// Turns that off.
+    pub fn forbid_backup_passphrase(&mut self) -> Result<()> {
+        let session = self.session_mut()?;
+        session.change_settings(|s| {
+            s.backup_passphrase = false;
+            s.backup_slot = None;
+        })?;
         session.prepare_backup()
     }
 
@@ -251,7 +282,7 @@ impl Session {
             .max()
             .unwrap_or(0);
         let name = HeadName::new(self.vault_id, last + 1);
-        let header = self.header.for_backup(self.settings.backup_passphrase);
+        let header = self.header.for_backup(self.backup_slot().as_deref())?;
         let manifest = Manifest::new(now(), blobs, records);
         let head = seal_head(name, &header, &self.master_key, &manifest)?;
         let plan = Plan {
@@ -260,6 +291,15 @@ impl Session {
             blobs: manifest.blobs,
         };
         backup.write_plan(&plan, &head)
+    }
+
+    /// The passphrase slot for the backup, if the user allows it.
+    fn backup_slot(&self) -> Option<Vec<u8>> {
+        let settings = &self.settings;
+        settings
+            .backup_passphrase
+            .then(|| settings.backup_slot.clone())?
+            .or_else(|| self.header.own_portable_slot())
     }
 
     fn backup_damaged(&self, backup: &BackupDir) -> Result<()> {

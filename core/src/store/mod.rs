@@ -33,13 +33,14 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::aead;
 use crate::backup::files::BackupDir;
+use crate::device_key::{self, DeviceKey, DeviceKeyError};
 use crate::error::{CoreError, Result};
 use crate::file::{decrypt_bytes, decrypt_file, encrypt_file, ChunkReader};
 use crate::kdf::KdfParams;
@@ -86,6 +87,7 @@ pub struct CreatedVault {
 pub struct VaultStore {
     root: PathBuf,
     session: Option<Session>,
+    device_key: Option<Arc<dyn DeviceKey>>,
     attempts: Attempts,
     failed_before_unlock: u32,
     /// Number of sessions opened so far.
@@ -168,10 +170,18 @@ impl VaultStore {
         Ok(Self {
             root,
             session: None,
+            device_key: None,
             attempts,
             failed_before_unlock: 0,
             sessions: 0,
         })
+    }
+
+    /// Gives the store the key of this device's secure hardware. New
+    /// passphrases then work only together with it, and existing vaults are
+    /// changed over when they are next opened with their passphrase.
+    pub fn set_device_key(&mut self, key: Arc<dyn DeviceKey>) {
+        self.device_key = Some(key);
     }
 
     /// Creates a new, locked vault. Fails with
@@ -196,7 +206,10 @@ impl VaultStore {
         params: KdfParams,
         recovery_confirmed: bool,
     ) -> Result<CreatedVault> {
-        let created = VaultHeader::create(passphrase, params)?;
+        let created = {
+            let device = device_key::usable(self.device_key.as_deref());
+            VaultHeader::create(passphrase, params, device)?
+        };
         let dir = self.vault_dir(vault_id);
         fs::create_dir(&dir)?;
         fs::create_dir(dir.join(RECORDS_DIR))?;
@@ -245,15 +258,22 @@ impl VaultStore {
         }
         let (failures, last_failure) = self.attempts.snapshot();
         self.attempts.record_failure(now);
-        let result = self.unlock_by(|h| h.unlock_with_passphrase(passphrase));
+        let device = self.device_key.clone();
+        let device = device.as_deref();
+        let result = self.unlock_by(|h| h.unlock_with_passphrase(passphrase, device));
         match result {
             // This attempt was right, so it is not one of the failures.
             Ok(_) => {
                 self.failed_before_unlock = failures;
                 let session = self.session_mut()?;
                 session.in_setup = !session.settings.recovery_confirmed;
+                // Best effort: the vault opens as before, and the next unlock
+                // tries again.
+                let _ = session.bind_passphrase(passphrase, device);
             }
-            Err(CoreError::Decrypt) => {}
+            // Counted without the device key too: a vault that doesn't need
+            // it was tried.
+            Err(CoreError::Decrypt | CoreError::DeviceKey(_)) => {}
             Err(_) => self.attempts.restore(failures, last_failure),
         }
         result
@@ -297,11 +317,19 @@ impl VaultStore {
         }
         let (failures, last_failure) = self.attempts.snapshot();
         self.attempts.record_failure(now);
-        let result = self.session()?.header.unlock_with_passphrase(passphrase);
+        let device = self.device_key.clone();
+        let device = device.as_deref();
+        let result = self
+            .session()?
+            .header
+            .unlock_with_passphrase(passphrase, device);
         match result {
             Ok(_) => {
                 self.attempts.clear();
-                self.session_mut()?.change_allowed = true;
+                let session = self.session_mut()?;
+                session.change_allowed = true;
+                // For who always unlocks another way. Best effort, as there.
+                let _ = session.bind_passphrase(passphrase, device);
                 Ok(())
             }
             Err(CoreError::Decrypt) => Err(CoreError::Decrypt),
@@ -336,8 +364,25 @@ impl VaultStore {
             return Err(CoreError::NotVerified);
         }
         self.check_passphrase_unused(new_passphrase, Some(session.vault_id))?;
+        let device = self.device_key.clone();
+        let device = device_key::usable(device.as_deref());
         let session = self.session_mut()?;
-        session.update_header(|header, mk| header.change_passphrase(mk, new_passphrase, params))?;
+        let mut header = session.header.clone();
+        header.change_passphrase(&session.master_key, new_passphrase, params, device)?;
+        // Settings first: if we stop in between, the backup opens with the
+        // new passphrase and not with one the user gave up.
+        let previous = session.settings.backup_slot.clone();
+        if session.settings.backup_passphrase {
+            let slot = header.portable_slot(&session.master_key, new_passphrase)?;
+            session.change_settings(|s| s.backup_slot = Some(slot))?;
+        }
+        if let Err(e) = session.write_header(&header) {
+            if session.settings.backup_passphrase {
+                let _ = session.change_settings(|s| s.backup_slot = previous);
+            }
+            return Err(e);
+        }
+        session.header = header;
         session.spend_change();
         Ok(())
     }
@@ -818,8 +863,14 @@ impl VaultStore {
     /// the two would become unreachable.
     fn check_passphrase_unused(&self, passphrase: &[u8], except: Option<VaultId>) -> Result<()> {
         for (id, header) in self.vault_headers()? {
-            if Some(id) != except && header.unlock_with_passphrase(passphrase).is_ok() {
-                return Err(CoreError::PassphraseInUse);
+            if Some(id) == except {
+                continue;
+            }
+            match header.unlock_with_passphrase(passphrase, self.device_key.as_deref()) {
+                Ok(_) => return Err(CoreError::PassphraseInUse),
+                // Can't tell now, but it might open later.
+                Err(e @ CoreError::DeviceKey(DeviceKeyError::Unavailable)) => return Err(e),
+                Err(_) => {}
             }
         }
         Ok(())
@@ -831,17 +882,18 @@ impl VaultStore {
     {
         self.lock();
         let mut found = None;
+        let mut failure = CoreError::Decrypt;
         let headers = self.vault_headers()?;
         let several = headers.len() > 1;
         // No early exit: try every vault so timing does not show which matched.
         for (id, header) in headers {
-            if let Ok(master_key) = try_unlock(&header) {
-                if found.is_none() {
-                    found = Some((id, header, master_key));
-                }
+            match try_unlock(&header) {
+                Ok(master_key) if found.is_none() => found = Some((id, header, master_key)),
+                Err(e @ CoreError::DeviceKey(_)) => failure = e,
+                _ => {}
             }
         }
-        let (vault_id, header, master_key) = found.ok_or(CoreError::Decrypt)?;
+        let (vault_id, header, master_key) = found.ok_or(failure)?;
         let started = Instant::now();
         let session = Session::load(vault_id, self.vault_dir(vault_id), header, master_key)?;
         if several {
@@ -881,6 +933,7 @@ impl Session {
                 recovery_confirmed,
                 camera_keeps_location: false,
                 backup_passphrase: false,
+                backup_slot: None,
                 decoy: None,
                 expiry: ExpirySettings::default(),
             },
@@ -1115,6 +1168,28 @@ impl Session {
         fsutil::write_atomic(&self.dir.join(HEADER_FILE), &header.to_bytes())
     }
 
+    /// Makes a passphrase slot from before the device key need that key, now
+    /// that the passphrase is known. The new header replaces the old one in
+    /// one step.
+    fn bind_passphrase(&mut self, passphrase: &[u8], device: Option<&dyn DeviceKey>) -> Result<()> {
+        if self.header.is_device_bound() {
+            return Ok(());
+        }
+        let Some(device) = device_key::usable(device) else {
+            return Ok(());
+        };
+        if self.settings.backup_passphrase && self.settings.backup_slot.is_none() {
+            let slot = self.header.own_portable_slot();
+            self.change_settings(|s| s.backup_slot = slot)?;
+        }
+        self.update_header(|header, mk| {
+            header.change_passphrase(mk, passphrase, header.kdf_params(), Some(device))?;
+            // Read it back before the old one goes.
+            header.unlock_with_passphrase(passphrase, Some(device))?;
+            Ok(())
+        })
+    }
+
     /// Applies `change` to the key slots and stores them. Nothing changes,
     /// in memory or on disk, if either step fails.
     fn update_header<T>(
@@ -1253,6 +1328,8 @@ pub(crate) fn now() -> i64 {
 
 #[cfg(test)]
 mod decoy_tests;
+#[cfg(test)]
+mod device_tests;
 #[cfg(test)]
 mod document_tests;
 #[cfg(test)]

@@ -5,6 +5,7 @@
 use thiserror::Error;
 
 use crate::backup::RemoteError;
+use crate::device_key::DeviceKeyError;
 
 /// Errors returned by `vault_core`.
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +75,9 @@ pub enum CoreError {
     /// The backed up vault is already in this install.
     #[error("vault already exists")]
     AlreadyRestored,
+    /// The device's own key, which the passphrase needs, can't be used.
+    #[error("{0}")]
+    DeviceKey(#[from] DeviceKeyError),
     /// Reading the input or writing the output failed.
     #[error("i/o error: {0:?}")]
     Io(std::io::ErrorKind),

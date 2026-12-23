@@ -2,15 +2,15 @@
 
 Review of `/core`, `/scan`, `/app/rust` and `/app` on 2026-12-23, at commit dcb5cc7, by Claude (Prompt 16 of the plan). `threat-model.md` was the checklist, read as a hostile reviewer would. It is a review by an AI model of code that was also written with AI, so it doesn't replace an external audit. What such an audit should look at first is [at the end](#for-an-external-auditor).
 
-**Result:** one high finding is open. All six medium findings are fixed, with tests. No critical ones were found: nothing that lets someone without the vault's secret read a well-protected vault, and no misuse of the ciphers.
+**Result:** the one high finding is fixed and was tested on a phone. All six medium findings are fixed, with tests. No critical ones were found: nothing that lets someone without the vault's secret read a well-protected vault, and no misuse of the ciphers.
 
-What was not done: no attack on a running app, no measurements on a phone, no check on a device of the fixes in Kotlin and the manifest, and no review of iOS, which isn't built yet.
+What was not done: no attack on a running app, no measurements on a phone, and no review of iOS, which isn't built yet.
 
 ## Findings
 
 | # | Severity | Finding | Status |
 |---|---|---|---|
-| 1 | High | A PIN or pattern can be guessed from a copy of the files | **Open**, next change |
+| 1 | High | A PIN or pattern can be guessed from a copy of the files | Fixed |
 | 2 | Medium | Android could copy the vault's files to a new phone | Fixed |
 | 3 | Medium | Error and panic texts could reach the system log | Fixed |
 | 4 | Medium | Someone holding an open vault could add their own way in | Fixed |
@@ -22,13 +22,17 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 | 10 | Low | Other apps could ask for a screen of this one | Fixed |
 | 11 | Low | The album name field offered autofill | Fixed |
 | 12–18 | Low | See [Open, low](#open-low) | Open |
+| 19 | Low | Release builds could break what Rust calls in Kotlin | Fixed |
 
 ### High
 
 **1. A PIN or pattern can be guessed from a copy of the files (R3).** The key for the passphrase slot comes from the secret and a salt in the header, and nothing else. Someone who gets the app's files (forensic extraction, a rooted phone) can try every 6-digit PIN on their own computers. At 0.1 to 1 s a guess that takes from about a day to twelve days on one computer, and less on more. There were fewer patterns than that when this was found, on a grid of 3x3 dots; the 5x5 grid has more, but people draw only a small part of them. The delays in the app don't help, and a good passphrase does.
 
 - The threat model already said so. It is still the weakest point of the design, because most people will choose a PIN.
-- **Fix:** mix a key into the derivation that only exists in the phone's Keystore, so that guessing needs the phone. This changes the header format, existing vaults have to be upgraded, and a mistake or a Keystore that loses its key would lock people out of their PIN (the recovery words would still work). So it gets its own change, and must not be merged before the upgrade was tested, also on a real phone.
+- **Plan at the time:** mix a key into the derivation that only exists in the phone's Keystore, so that guessing needs the phone. This changes the header format, existing vaults have to be upgraded, and a mistake or a Keystore that loses its key would lock people out of their PIN (the recovery words would still work). So it gets its own change, and must not be merged before the upgrade was tested, also on a real phone.
+- **Fix:** the passphrase slot also needs an HMAC key in the Android Keystore ("The device key" in `architecture.md`). Existing vaults are changed over at the next correct PIN. *Tests:* `core/src/store/device_tests.rs`, `core/src/vault.rs`, and with the real Keystore `app/integration_test/security_test.dart`.
+- **Tested on a phone** (moto g73 5G, Android 14, hardware-backed keys but no StrongBox, 2026-12-23): a vault with a PIN from before opened twice after the update, with its photo and video. A new vault opened with its 24 words, and with its pattern after a restart. On an Android 16 emulator, vaults with a PIN and with patterns of both grids were changed over and also opened with their 24 words. **Not tested:** a phone with StrongBox, a restart after a vault was changed over, and a backup that the PIN opens.
+- **What is left:** a backup that the user lets the PIN open, copies made before the change, and someone who can run code as the app on the phone itself. How fast a phone's Keystore answers, and so how long a PIN lasts against that, has to be measured.
 
 ### Medium
 
@@ -57,6 +61,8 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 - **10. Flutter's deep links were on** by default, so another app could start this one on a screen of its choice. The lock screen still came first. They are off now.
 - **11. The album name field** didn't refuse Android's autofill, which can send what it sees to the autofill service.
 
+- **19. In release builds, Android's code shrinker could rename or drop what Rust calls by name.** Backup would have failed there, and the phone's key (finding 1) would silently not have been used. Found while fixing finding 1, by reading the build scripts. A release build with the fix used the phone's key on an emulator; a backup from one hasn't been tried. `app/android/app/proguard-rules.pro` keeps them, which `app/test/release_build_test.dart` checks.
+
 ### Open, low
 
 - **12. A checked PIN counts until it is used or the vault locks.** Someone who confirms their PIN, changes their mind and hands over the open vault leaves one change allowed. The app doesn't show it: every screen asks again.
@@ -78,7 +84,7 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 | Thumbnails | Encrypted. None in Android's media store or caches. `FLAG_SECURE` is set before the first frame |
 | Android backup | Finding 2 |
 | Keys in Dart | None. The 24 words and typed secrets do pass through Dart, whose strings can't be wiped. The threat model says so |
-| Keys crossing the bridge | Only the biometric key, from Kotlin to Rust, wiped on both sides |
+| Keys crossing the bridge | The biometric key, from Kotlin to Rust, and since finding 1 was fixed the passphrase's key to the Keystore and its answer back. Wiped on both sides |
 | Nonces | Random 24 bytes for XChaCha20-Poly1305, a fresh key per file for the streams. No reuse found |
 | Associated data | Every ciphertext is bound to its vault, its id and its format version |
 | Unauthenticated data | The header's KDF parameters are checked against limits before use. The wrong-attempt counter and the backup's state file aren't authenticated and protect nothing against someone who can write files |
@@ -105,7 +111,7 @@ The 21 ms between the medians is within the spread of the runs, though 7 runs ar
 
 In this order:
 
-1. **Key hierarchy and header** (`core/src/vault.rs`, `keys.rs`, `kdf.rs`): slots, the key check, and the hardware binding once it is there, including the upgrade of old vaults and what happens when the Keystore loses its key.
+1. **Key hierarchy and header** (`core/src/vault.rs`, `keys.rs`, `kdf.rs`): slots, the key check, and the device key (`device_key.rs`, `HardwareKey.kt`), including the upgrade of old vaults and what happens when the Keystore loses its key.
 2. **File format** (`core/src/file.rs`): the use of STREAM, random access for video (`ChunkReader`), truncation and the padding.
 3. **Master key lifetime.** It never changes. An old copy of the header still opens with the old PIN, and the key from it opens everything added since. Is that acceptable, or does changing the PIN after a suspected leak need a new master key?
 4. **Rollback and deletion.** Someone who can write to the app's files can remove records or put old ones back, and the vault doesn't notice. Only the backup detects this, and only on the phone that made it.

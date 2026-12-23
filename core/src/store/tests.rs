@@ -210,7 +210,7 @@ fn recovery_phrase_and_platform_key_are_not_delayed_and_reset_the_counter() {
     assert_eq!(f.store.unlock_delay(), 0);
 
     // A wrong recovery phrase is not counted: it cannot be guessed.
-    let other = VaultHeader::create(b"x", KdfParams::TEST).expect("other");
+    let other = VaultHeader::create(b"x", KdfParams::TEST, None).expect("other");
     assert_eq!(
         f.store
             .unlock_with_recovery_phrase(&other.recovery_phrase)

@@ -9,6 +9,9 @@
 //! frame at a time. A Java exception is cleared and becomes a
 //! status; it is never described or logged, since it could name a file.
 //!
+//! The Keystore also holds a key that every guess at a passphrase needs.
+//! Rust asks for it through a `HardwareKey`, on the thread that unlocks.
+//!
 //! Backups run without Dart too: Rust decides what to transfer and calls a
 //! `BackupRemote` for each file.
 //!
@@ -21,15 +24,16 @@
 use std::any::Any;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use jni::errors::ErrorPolicy;
-use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
+use jni::objects::{Global, JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jint, jlong};
-use jni::{jni_sig, jni_str, Env, EnvUnowned};
+use jni::{jni_sig, jni_str, Env, EnvUnowned, JavaVM};
 use vault_core::backup::{Needs, Remote, RemoteError, RemoteFile};
 use vault_core::media::mp4::{AudioTrack, Mp4Info, TrackKind, VideoTrack};
 use vault_core::store::{ImportRequest, ItemType};
-use vault_core::{CoreError, PlatformKey};
+use vault_core::{CoreError, DeviceKey, DeviceKeyError, PlatformKey};
 use zeroize::Zeroizing;
 
 use crate::api::vault::{parse_album, VaultError};
@@ -125,6 +129,88 @@ pub extern "system" fn Java_com_example_vault_VaultNative_enrollPlatformKey<'cal
 ) -> jint {
     env.with_env(|env| with_key(env, &key, platform::enroll_platform_key))
         .resolve::<ThrowPlainly>()
+}
+
+// Results of a `HardwareKey`. They must match `HardwareKey.kt`.
+const KEY_OK: jint = 0;
+const KEY_LOST: jint = 1;
+
+/// `com.example.vault.HardwareKey` as a [`DeviceKey`].
+struct JavaKey(Global<JObject<'static>>);
+
+impl JavaKey {
+    fn call(
+        &self,
+        f: impl FnOnce(&mut Env, &JObject<'static>) -> jni::errors::Result<jint>,
+    ) -> Result<(), DeviceKeyError> {
+        let status = JavaVM::singleton().and_then(|vm| {
+            vm.attach_current_thread(|env| {
+                let result = f(env, &self.0);
+                if result.is_err() {
+                    env.exception_clear();
+                }
+                result
+            })
+        });
+        match status {
+            Ok(KEY_OK) => Ok(()),
+            Ok(KEY_LOST) => Err(DeviceKeyError::Lost),
+            _ => Err(DeviceKeyError::Unavailable),
+        }
+    }
+}
+
+impl DeviceKey for JavaKey {
+    fn ensure(&self) -> Result<(), DeviceKeyError> {
+        self.call(|env, key| {
+            env.call_method(key, jni_str!("ensure"), jni_sig!("()I"), &[])?
+                .i()
+        })
+    }
+
+    fn mac(&self, input: &[u8; KEY_LEN]) -> Result<Zeroizing<[u8; KEY_LEN]>, DeviceKeyError> {
+        let mut out = Zeroizing::new([0u8; KEY_LEN]);
+        self.call(|env, key| {
+            let array = env.new_byte_array(KEY_LEN)?;
+            let mut signed = Zeroizing::new([0i8; KEY_LEN]);
+            to_signed(input, &mut signed[..]);
+            array.set_region(env, 0, &signed[..])?;
+            // Replaces the input in the array.
+            let status = env
+                .call_method(
+                    key,
+                    jni_str!("mac"),
+                    jni_sig!("([B)I"),
+                    &[JValue::Object(&array)],
+                )
+                .and_then(|value| value.i());
+            if status.is_err() {
+                // The array can't be wiped while one is pending.
+                env.exception_clear();
+            }
+            let read = array.get_region(env, 0, &mut signed[..]);
+            to_unsigned(&signed[..], &mut out[..]);
+            array.set_region(env, 0, &[0i8; KEY_LEN])?;
+            read?;
+            status
+        })?;
+        Ok(out)
+    }
+}
+
+/// `static native void setHardwareKey(HardwareKey key)`
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_setHardwareKey<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    key: JObject<'caller>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        platform::set_device_key(Arc::new(JavaKey(env.new_global_ref(key)?)));
+        Ok(())
+    })
+    .resolve::<ThrowPlainly>()
 }
 
 /// Bytes copied between Java and Rust at a time.

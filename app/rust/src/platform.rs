@@ -1,9 +1,10 @@
 //! The vault store as seen from Kotlin.
 //!
-//! Two things go straight between Kotlin and Rust over JNI
+//! Three things go straight between Kotlin and Rust over JNI
 //! (`crate::android`), never through Dart: the platform key that the
-//! Keystore releases for biometric unlock, and the bytes of media being
-//! imported, exported, played or captured by the in-vault camera. The store itself is an opaque handle owned
+//! Keystore releases for biometric unlock, what the Keystore's own key makes
+//! of a passphrase, and the bytes of media being imported, exported, played or
+//! captured by the in-vault camera. The store itself is an opaque handle owned
 //! by Dart, so [`VaultApi::open`](crate::api::vault::VaultApi::open)
 //! registers a weak reference here. When Dart drops the handle, Kotlin
 //! simply finds no store.
@@ -18,7 +19,7 @@ use vault_core::backup::{self, Needs, Remote, RunReport};
 use vault_core::media::location::WithoutLocation;
 use vault_core::media::mp4::{Mp4Info, TrackKind};
 use vault_core::store::{DocumentFields, ImportRequest};
-use vault_core::{CoreError, PlatformKey, VaultStore};
+use vault_core::{CoreError, DeviceKey, PlatformKey, VaultStore};
 
 use crate::api::vault::{parse_item, VaultError};
 use crate::documents::Session;
@@ -30,6 +31,21 @@ static ACTIVE: Mutex<Weak<SharedStore>> = Mutex::new(Weak::new());
 
 /// The video being recorded, if any. There is one camera screen.
 static RECORDING: Mutex<Option<Recording>> = Mutex::new(None);
+
+/// The key in this device's secure hardware, if it has one.
+static DEVICE_KEY: Mutex<Option<Arc<dyn DeviceKey>>> = Mutex::new(None);
+
+/// Sets it for stores opened from now on.
+pub(crate) fn set_device_key(key: Arc<dyn DeviceKey>) {
+    *DEVICE_KEY.lock().unwrap_or_else(PoisonError::into_inner) = Some(key);
+}
+
+pub(crate) fn device_key() -> Option<Arc<dyn DeviceKey>> {
+    DEVICE_KEY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
 
 /// Makes `store` the one Kotlin uses.
 pub(crate) fn register(store: &Arc<SharedStore>) {
