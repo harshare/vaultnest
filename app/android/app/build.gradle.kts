@@ -6,7 +6,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// The upload key, for the release's author only. docs/release-checklist.md says
+// The upload key, for the release's author only. docs/release/checklist.md says
 // how to make it. Never commit it, or this file.
 val uploadKey = rootProject.file("key.properties").takeIf { it.exists() }?.let { file ->
     Properties().apply { file.inputStream().use { load(it) } }

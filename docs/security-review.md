@@ -21,7 +21,7 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 | 9 | Low | Typed recovery words left copies in memory | Fixed |
 | 10 | Low | Other apps could ask for a screen of this one | Fixed |
 | 11 | Low | The album name field offered autofill | Fixed |
-| 12–17 | Low | See [Open, low](#open-low) | Open |
+| 12–18 | Low | See [Open, low](#open-low) | Open |
 
 ### High
 
@@ -65,6 +65,7 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 - **15. `VaultApi::import_file`** takes any path and nothing uses it. It can go when the bridge is next changed.
 - **16. The timing floor for decoys** (0.5 s) may be too short for a very large vault on a slow phone. See below.
 - **17. Release builds are signed with the debug key** and the application id is a placeholder. *Since fixed* in the release preparation: Gradle refuses to make a bundle for Google Play without the upload key.
+- **18. If the app crashes in Kotlin or Java, Android writes the exception's text to the phone's log.** Found on the emulator after this review. Android does it before any handler that an app can set, so `Crashes.kt` only keeps the text out of our reports and Android's stored ones. Other apps can't read the log; someone with debugging on and a computer, or whoever gets a bug report, can. Our own code puts no names or content in exceptions, but one from Android could quote the address of a picked file. Catching everything on the main thread's loop and in every background thread could avoid it, but libraries have their own threads and it would be fragile, so we don't.
 
 ## What was checked
 

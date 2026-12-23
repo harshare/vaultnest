@@ -238,7 +238,7 @@ Android: native crash, no response ──┘
 - **What a report has:** the day (not the time), version, Android's API level, the kind of error and places in the code. **Never what an error said**, because that can quote a file name or a document. No model, id or language either.
 - **Everything is let through a filter, not taken out by one:**
   - *Dart:* `errorKind` picks from a fixed list, and `codePlaces` keeps only lines that look exactly like a stack frame. In an obfuscated build these are addresses.
-  - *Kotlin:* class names and stack frames. The handler is there in every release build, on or off, and hands Android the exception **without its text**, because Android logs it and may send it to Google (Android vitals).
+  - *Kotlin:* class names and stack frames. The handler is there in every release build, on or off, and hands Android the exception **without its text**, because Android stores it and may send it to Google (Android vitals). **It can't keep the text out of the phone's own log:** Android writes that first, before any handler that an app can set. See finding 18 in `security-review.md`.
   - *Rust:* the silent panic hook keeps the last line and a hash of the source file. The hash is there because the report is shown on screen, and a file name such as `decoy.rs` would tell someone looking on what to look for. `tool/find_panic.dart` finds the file.
   - *Android's list of ended processes* (11 and later): only that there was a native crash, no response, or too little memory, never its trace.
 - **Not encrypted:** crashes happen while the vault is locked, and there is nothing of it in them. At most 10 reports.

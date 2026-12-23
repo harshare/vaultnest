@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks everything that can be checked without a phone, then builds the
-# bundle for Google Play. The rest is in docs/release-checklist.md.
+# bundle for Google Play. The rest is in docs/release/checklist.md.
 #
 #   tool/release.sh               the checks and the bundle
 #   tool/release.sh --apk         no checks, an APK to try on a phone. Works
@@ -18,7 +18,7 @@ if [[ $kind != --apk ]]; then
     exit 1
   fi
   if [[ ! -f android/key.properties ]]; then
-    echo "android/key.properties is missing: see docs/release-checklist.md." >&2
+    echo "android/key.properties is missing: see docs/release/checklist.md." >&2
     exit 1
   fi
   if [[ -e $out ]]; then

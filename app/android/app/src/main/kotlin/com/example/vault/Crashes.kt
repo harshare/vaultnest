@@ -35,8 +35,11 @@ internal object Crashes {
     fun log(context: Context) = CrashLog(File(context.noBackupFilesDir, "crashes"))
 
     /**
-     * Android writes an uncaught exception to the system log and may send it
-     * to Google, so it gets one without the text. Also if reports are off.
+     * Android stores an uncaught exception and may send it to Google, so it
+     * gets one without the text. Also if reports are off.
+     *
+     * The phone's own log still has the text: Android writes that before any
+     * handler that an app can set (docs/security-review.md, finding 18).
      */
     fun install(context: Context) {
         val android = Thread.getDefaultUncaughtExceptionHandler()

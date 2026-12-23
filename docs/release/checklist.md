@@ -19,7 +19,7 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 - [ ] **App icon.** It is Flutter's default. Android wants an adaptive one.
 - [ ] **Privacy policy inside the app.** Google requires it there too. Wait for the reviewed text.
 - [ ] **Licences of the libraries and text models** (the models are Apache-2.0, which asks for a notice). A page in the app that covers the Rust crates too.
-- [ ] The PIN change (PIN needs a key from the phone's security chip): merged, after its own test on a phone. It must be in before the first release, so that no vault has to be upgraded later.
+- [ ] **The PIN change** (PIN needs a key from the phone's security chip). It isn't part of the release preparation: it has its own pull request, and must be tested on a real phone and merged before the first release, so that no vault has to be upgraded later.
 
 ### Upload key, once
 
@@ -109,7 +109,7 @@ Not a build from your computer: Google signs it again, and backup and purchases 
 
 **Crash reports**
 - [ ] Turn them on. With the phone on a computer, run `adb shell am crash io.github.harshare.vaultnest`, then open the app. The report is there, with nothing in it but the date, versions and places in the code.
-- [ ] `adb logcat` shows no text of ours, neither for that crash nor while using the app.
+- [ ] `adb logcat` shows nothing of ours while using the app. For that crash it shows "shell-induced crash", which is Android's doing (`docs/security-review.md`, 18).
 
 ### 4. Publish
 
