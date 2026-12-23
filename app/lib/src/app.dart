@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
+import 'package:vault/src/features/entitlements/pro_controller.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/router.dart';
 import 'package:vault/src/vault/vault_lifecycle.dart';
@@ -33,7 +34,10 @@ class VaultApp extends ConsumerWidget {
       }
     });
     // Keeps it running while a vault is open.
-    ref.listen(reminderSyncProvider, (previous, next) {});
+    ref
+      ..listen(reminderSyncProvider, (previous, next) {})
+      // Reads what was bought, and checks it when a vault is opened.
+      ..listen(proProvider, (previous, next) {});
     return MaterialApp.router(
       scaffoldMessengerKey: _messenger,
       // Android shows it in the list of recent apps.

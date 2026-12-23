@@ -88,6 +88,12 @@
             android:authorities="${applicationId}.copies"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <!-- Google Play's billing library reports how it is used to Google
+             through "datatransport", which looks here for where to send it.
+             Without this it drops every report before storing it. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

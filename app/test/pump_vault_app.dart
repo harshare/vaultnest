@@ -3,7 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
+import 'package:vault/src/features/camera/vault_camera.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
+import 'package:vault/src/features/entitlements/demo_store.dart';
+import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/reminders/reminder_service.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
@@ -13,12 +16,14 @@ import 'package:vault/src/vault/vault_providers.dart';
 
 import 'fake_backup_service.dart';
 import 'fake_biometrics.dart';
+import 'fake_camera.dart';
 import 'fake_disguise.dart';
 import 'fake_reminders.dart';
 import 'fake_vault_repository.dart';
 
 /// Starts the whole app on fakes. The recovery check asks for words 2, 9
-/// and 24. [disguised] is null on a phone that can't change the icon.
+/// and 24. The user has Pro, unless [store] says otherwise.
+/// [disguised] is null on a phone that can't change the icon.
 Future<ProviderContainer> pumpVaultApp(
   WidgetTester tester,
   FakeVaultRepository repository,
@@ -28,10 +33,14 @@ Future<ProviderContainer> pumpVaultApp(
   bool? disguised,
   FakeReminderService? reminders,
   DateTime Function()? clock,
+  DemoStore? store,
 }) async {
   final container = ProviderContainer(
     overrides: [
       vaultRepositoryProvider.overrideWithValue(repository),
+      proStoreProvider.overrideWithValue(
+        store ?? DemoStore.pro(),
+      ),
       biometricUnlockProvider.overrideWithValue(biometrics),
       backupServiceProvider.overrideWithValue(backup ?? FakeBackupService()),
       disguiseProvider.overrideWithValue(disguise ?? FakeDisguise()),
@@ -40,6 +49,7 @@ Future<ProviderContainer> pumpVaultApp(
         reminders ?? FakeReminderService(),
       ),
       if (clock != null) clockProvider.overrideWithValue(clock),
+      vaultCameraProvider.overrideWithValue(FakeVaultCamera(repository)),
       confirmPositionsProvider.overrideWithValue((_) => [1, 8, 23]),
     ],
   );

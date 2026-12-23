@@ -8,6 +8,8 @@ import 'package:vault/src/features/documents/add_documents.dart';
 import 'package:vault/src/features/documents/document_form.dart';
 import 'package:vault/src/features/documents/document_providers.dart';
 import 'package:vault/src/features/documents/document_type.dart';
+import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/media/vault_image.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
@@ -61,7 +63,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     }
     setState(() => _searching = true);
     try {
-      final items = await ref.read(vaultRepositoryProvider).search(query);
+      final repository = ref.read(vaultRepositoryProvider);
+      final items = ref.read(entitlementsProvider).isPro
+          ? await repository.search(query)
+          : _named(await repository.list(), query);
       // Unless the user has typed on since.
       if (!mounted || query != _query.text) return;
       setState(() {
@@ -71,6 +76,16 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     } on VaultException {
       // Locked; this screen is going away.
     }
+  }
+
+  /// Those with every word of [query] in their name. Searching the text on
+  /// the pages needs Pro.
+  static List<VaultItem> _named(List<VaultItem> items, String query) {
+    final words = query.toLowerCase().trim().split(RegExp(r'\s+'));
+    return [
+      for (final item in items)
+        if (words.every(item.name.toLowerCase().contains)) item,
+    ];
   }
 
   Future<void> _add() async {
@@ -113,6 +128,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     // Text that was just read, or a changed document, can match now.
     ref.listen(documentsProvider, (previous, next) {
       if (_found != null && next.hasValue) unawaited(_search());
+    });
+    // With Pro, the search that is open covers more.
+    ref.listen(entitlementsProvider, (previous, next) {
+      if (_found != null) unawaited(_search());
     });
     return Scaffold(
       appBar: AppBar(
@@ -188,6 +207,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
       for (final item in all)
         if (found == null || found.contains(item.id)) item,
     ];
+    final isPro = ref.watch(entitlementsProvider).isPro;
     final reading =
         ref.watch(documentTextProvider) && DocumentTextReader.hasUnread(all);
     return ListView(
@@ -207,7 +227,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
             enableIMEPersonalizedLearning: false,
             autofillHints: null,
             decoration: InputDecoration(
-              hintText: 'Search names and text',
+              hintText: isPro ? 'Search names and text' : 'Search names',
               prefixIcon: _searching
                   ? const Padding(
                       padding: EdgeInsets.all(14),
@@ -231,15 +251,26 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
             ),
           ),
         ),
-        if (reading)
-          const ListTile(
+        if (found != null && !isPro)
+          ListTile(
             dense: true,
-            leading: SizedBox.square(
+            leading: const Icon(Icons.manage_search),
+            title: const Text('Search the text on the pages too'),
+            trailing: const ProBadge(),
+            onTap: () => requirePro(context, ProFeature.textSearch),
+          ),
+        if (reading)
+          ListTile(
+            dense: true,
+            leading: const SizedBox.square(
               dimension: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
             title: Text(
-              'Reading new pages on this phone, to recognise and search them',
+              isPro
+                  ? 'Reading new pages on this phone, to recognise and search '
+                      'them'
+                  : 'Reading new pages on this phone, to recognise them',
             ),
           ),
         if (found == null) ..._expiring(all),

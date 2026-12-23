@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/camera/open_camera.dart';
 import 'package:vault/src/features/media/album_dialogs.dart';
 import 'package:vault/src/features/media/delete_items.dart';
 import 'package:vault/src/features/media/export_items.dart';
@@ -196,10 +197,11 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
       actions: [
         if (!_files)
           IconButton(
-            onPressed: () => context.push(
-              switch (widget.source) {
-                InAlbum(:final albumId) => '/camera?album=$albumId',
-                _ => '/camera',
+            onPressed: () => openCamera(
+              context,
+              albumId: switch (widget.source) {
+                InAlbum(:final albumId) => albumId,
+                _ => null,
               },
             ),
             tooltip: 'Camera',

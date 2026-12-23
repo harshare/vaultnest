@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/disguise/calculator_screen.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
+import 'package:vault/src/features/entitlements/demo_store.dart';
+import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
@@ -26,6 +28,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         vaultRepositoryProvider.overrideWithValue(repo),
+        proStoreProvider.overrideWithValue(DemoStore.pro()),
         mediaTransferProvider.overrideWithValue(transfer),
         biometricUnlockProvider.overrideWithValue(
           FakeBiometrics(availabilityValue: BiometricAvailability.unavailable),

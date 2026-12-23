@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
+import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
@@ -18,6 +20,7 @@ class DisguiseTile extends ConsumerWidget {
       leading: const Icon(Icons.calculate_outlined),
       title: const Text('Calculator disguise'),
       subtitle: Text(on ? 'On' : 'Off'),
+      trailing: on ? null : const ProBadge(),
       onTap: () => context.push('/disguise'),
     );
   }
@@ -35,6 +38,9 @@ class _DisguiseScreenState extends ConsumerState<DisguiseScreen> {
   bool _busy = false;
 
   Future<void> _set({required bool on}) async {
+    // Turning it off is always free.
+    if (on && !await requirePro(context, ProFeature.disguise)) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     final disguise = ref.read(disguiseProvider);
     final messenger = ScaffoldMessenger.of(context);

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/entitlements/demo_store.dart';
+import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/media/items_screen.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/vault_player.dart';
@@ -21,6 +23,9 @@ void main() {
   late FakeMediaTransfer transfer;
   late FakeVaultPlayer player;
   late ProviderContainer container;
+  late DemoStore store;
+
+  setUp(() => store = DemoStore());
 
   Future<void> pumpUnlocked(WidgetTester tester) async {
     repo = FakeVaultRepository(thumbnail: tinyPng);
@@ -29,6 +34,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         vaultRepositoryProvider.overrideWithValue(repo),
+        proStoreProvider.overrideWithValue(store),
         mediaTransferProvider.overrideWithValue(transfer),
         vaultPlayerProvider.overrideWithValue(player),
         biometricUnlockProvider.overrideWithValue(
@@ -397,5 +403,63 @@ void main() {
         '2.5 GB',
       ],
     );
+  });
+
+  /// Puts [count] photos in the vault, before Photos & videos is opened.
+  Future<void> openWithPhotos(WidgetTester tester, int count) async {
+    await pumpUnlocked(tester);
+    for (var i = 0; i < count; i++) {
+      await repo.importBytes(
+        tinyPng,
+        ImportOptions(name: '$i.png', kind: ItemKind.photo, createdAt: 0),
+      );
+    }
+    await tapText(tester, 'Photos & videos');
+  }
+
+  Future<int> stored() async => (await repo.list()).length;
+
+  testWidgets('a full free vault offers Pro before the picker', (
+    tester,
+  ) async {
+    await openWithPhotos(tester, 500);
+    transfer.phone = [PhoneItem('one.jpg')];
+    await tapText(tester, 'Import');
+    expect(find.text('Your vault is full'), findsOneWidget);
+    expect(transfer.suspendedWhileAway, isEmpty, reason: 'no picker opened');
+    await back(tester);
+    expect(await stored(), 500);
+
+    // Documents have a limit of their own.
+    repo.addDocument('scan');
+    await tapText(tester, 'Import');
+    await tapText(tester, 'Start free trial');
+    expect(find.text('1 item imported'), findsOneWidget);
+  });
+
+  testWidgets('if only some fit, the user decides', (tester) async {
+    await openWithPhotos(tester, 498);
+    transfer.phone = [
+      for (final name in ['a', 'b', 'c']) PhoneItem('$name.jpg'),
+    ];
+    await tapText(tester, 'Import');
+    expect(find.text('Only 2 of 3 fit'), findsOneWidget);
+    await tapText(tester, 'Cancel');
+    expect(await stored(), 498);
+
+    await tapText(tester, 'Import');
+    await tapText(tester, 'Import the first 2');
+    expect(find.text('2 items imported'), findsOneWidget);
+    expect(await stored(), 500);
+  });
+
+  testWidgets('with Pro, all of them fit', (tester) async {
+    await openWithPhotos(tester, 499);
+    transfer.phone = [PhoneItem('a.jpg'), PhoneItem('b.jpg')];
+    await tapText(tester, 'Import');
+    await tapText(tester, 'See Pro');
+    await tapText(tester, 'Start free trial');
+    expect(find.text('2 items imported'), findsOneWidget);
+    expect(await stored(), 501);
   });
 }

@@ -5,12 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/documents/document_providers.dart';
 import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/paywall.dart';
+import 'package:vault/src/features/entitlements/room.dart';
 import 'package:vault/src/features/media/delete_originals.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/progress_sheet.dart';
-import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
-import 'package:vault/src/vault/vault_repository.dart';
 
 /// A scan that was saved.
 class SavedScan {
@@ -23,39 +23,12 @@ class SavedScan {
   final Set<int> pages;
 }
 
-/// Whether the open vault may get another document. If not, says why.
+/// Whether the open vault may get another document. If not, offers Pro.
 Future<bool> mayAddDocument(BuildContext context) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final limit = container.read(entitlementsProvider).documentLimit;
-  if (limit == null) return true;
-  final List<VaultItem> items;
-  try {
-    // Counted in the vault, since the list on screen could be out of date.
-    items = await container.read(vaultRepositoryProvider).list();
-  } on VaultException {
-    return false; // locked
-  }
-  final count = items.where((i) => i.kind == ItemKind.document).length;
-  if (count < limit) return true;
-  if (!context.mounted) return false;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('You have $count documents'),
-      content: Text(
-        'The free version keeps up to $limit documents. To add another, '
-        'delete one you no longer need. Photos, videos and files have no '
-        'limit.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('OK'),
-        ),
-      ],
-    ),
-  );
-  return false;
+  final room = await roomFor(container, documents: true);
+  if (room == null || room > 0) return true;
+  return context.mounted && await requirePro(context, ProFeature.documents);
 }
 
 /// Scans pages with the camera, then lets the user check and save them.

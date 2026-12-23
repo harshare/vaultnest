@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/paywall.dart';
+import 'package:vault/src/features/entitlements/room.dart';
 import 'package:vault/src/features/media/delete_originals.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/progress_sheet.dart';
@@ -22,9 +25,19 @@ Future<void> importItems(
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 
+  if (await roomFor(container, documents: false) == 0) {
+    if (!context.mounted) return;
+    if (!await requirePro(context, ProFeature.media)) return;
+  }
   try {
     // The system picker backgrounds the app; don't auto-lock for that.
-    final count = await controller.whileAway(() => transfer.pick(kind));
+    final picked = await controller.whileAway(() => transfer.pick(kind));
+    if (picked == 0 || !context.mounted) return;
+    final room = await roomFor(container, documents: false);
+    if (!context.mounted) return;
+    final count = room == null || room >= picked
+        ? picked
+        : await _askHowMany(context, picked: picked, room: room);
     if (count == 0 || !context.mounted) return;
 
     final imported = <int, ImportedItem>{};
@@ -76,4 +89,43 @@ Future<void> importItems(
       // Nothing was picked.
     }
   }
+}
+
+/// Asks what to do if only [room] of the [picked] items fit into the free
+/// version. Returns how many to import, 0 for none.
+Future<int> _askHowMany(
+  BuildContext context, {
+  required int picked,
+  required int room,
+}) async {
+  final limit = ProviderScope.containerOf(context, listen: false)
+      .read(entitlementsProvider)
+      .mediaLimit;
+  final getPro = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Only $room of $picked fit'),
+      content: Text(
+        'The free version holds $limit photos, videos and files.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        if (room > 0)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('Import the first $room'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('See Pro'),
+        ),
+      ],
+    ),
+  );
+  if (getPro == null || !context.mounted) return 0;
+  if (!getPro) return room;
+  return await requirePro(context, ProFeature.media) ? picked : 0;
 }
