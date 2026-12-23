@@ -99,6 +99,8 @@ void appFlowChecks() {
       await _enter(tester, 'word$i', words[number - 1]);
     }
     await _tap(tester, find.text('Continue'));
+    // Saved without a spinner, so a slow disk can outlast `_settle`.
+    await _waitFor(tester, find.text('Not now'));
     // Biometrics come first on a device that has them.
     if (find.text('Encrypted backup').evaluate().isEmpty) {
       await _tap(tester, find.text('Not now'));
