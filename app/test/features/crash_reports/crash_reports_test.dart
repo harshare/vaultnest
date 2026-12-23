@@ -127,7 +127,7 @@ build_id: 'passport'
       (tester) async {
     final crashes = FakeCrashReports();
     await openVault(tester, crashes);
-    await tapText(tester, 'Crash reports');
+    await tapInMenu(tester, 'Crash reports');
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     expect(find.text('No reports so far.'), findsNothing);
 
@@ -138,7 +138,7 @@ build_id: 'passport'
     crashes.kept = ['2026-12-23\nDart\nStateError'];
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Kept on this phone'), findsOneWidget);
+    expect(find.textContaining('On. Notes where'), findsOneWidget);
     await tapText(tester, 'Crash reports');
     await tapText(tester, 'Share reports');
     expect(find.text(crashes.kept.single), findsOneWidget);
@@ -154,7 +154,7 @@ build_id: 'passport'
       ..on = true
       ..kept = ['a report'];
     await openVault(tester, crashes);
-    await tapText(tester, 'Crash reports');
+    await tapInMenu(tester, 'Crash reports');
     await tapText(tester, 'Keep crash reports on this phone');
     expect(crashes.kept, isEmpty);
     expect(find.text('a report'), findsNothing);

@@ -107,7 +107,8 @@ class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
                     'it on in the decoy.'
                 : noneEnrolled
                     ? 'Add a fingerprint or face in system settings first.'
-                    : 'Your PIN, pattern or passphrase always works too.'),
+                    : 'Open the vault with your fingerprint or face. Your '
+                        'PIN, pattern or passphrase always works too.'),
       ),
       value: _enabled,
       onChanged: _busy || noneEnrolled || _hasDecoy ? null : _toggle,

@@ -11,7 +11,7 @@ final privacyPolicyProvider = FutureProvider<String>(
   (ref) => rootBundle.loadString('assets/privacy-policy.md'),
 );
 
-/// Home screen entry.
+/// Menu entry.
 class PrivacyPolicyTile extends StatelessWidget {
   const PrivacyPolicyTile({super.key});
 
@@ -19,6 +19,7 @@ class PrivacyPolicyTile extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         leading: const Icon(Icons.privacy_tip_outlined),
         title: const Text('Privacy policy'),
+        subtitle: const Text('What the app keeps, and what leaves your phone'),
         onTap: () => context.push('/privacy-policy'),
       );
 }

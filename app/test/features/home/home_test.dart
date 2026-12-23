@@ -1,0 +1,109 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/backup/backup_screen.dart';
+import 'package:vault/src/rust/api/vault.dart';
+
+import '../../fake_biometrics.dart';
+import '../../fake_vault_repository.dart';
+import '../../pump_vault_app.dart';
+
+BackupStatus _backup({BackupProblem? problem, bool deleting = false}) =>
+    BackupStatus(
+      wifiOnly: true,
+      passphraseOpens: false,
+      lastBackup: 1766300000,
+      size: 1000,
+      pending: false,
+      deleting: deleting,
+      problem: problem,
+    );
+
+void main() {
+  late FakeVaultRepository repo;
+
+  setUp(() => repo = FakeVaultRepository(passphrase: '839201'));
+
+  Future<void> open(WidgetTester tester) async {
+    await pumpVaultApp(
+      tester,
+      repo,
+      FakeBiometrics()..repository = repo,
+      disguised: false,
+    );
+    await enter(tester, 'passphrase', '839201');
+    await tapText(tester, 'Unlock');
+  }
+
+  List<String?> titles(WidgetTester tester) => [
+        for (final tile in tester.widgetList<ListTile>(find.byType(ListTile)))
+          (tile.title! as Text).data,
+      ];
+
+  void expectDescriptions(WidgetTester tester) {
+    for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) {
+      expect(tile.subtitle, isNotNull, reason: (tile.title! as Text).data);
+    }
+  }
+
+  testWidgets('home has the content, each with a description', (tester) async {
+    await open(tester);
+    expect(titles(tester), [
+      'Photos & videos',
+      'Albums & files',
+      'Camera',
+      'Documents',
+    ]);
+    expectDescriptions(tester);
+  });
+
+  testWidgets('the menu has everything else, described, and goes back home', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 5400);
+    addTearDown(tester.view.reset);
+    await open(tester);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(titles(tester), [
+      'Encrypted backup',
+      'Biometric unlock',
+      'Change PIN, pattern or passphrase',
+      'Get new recovery words',
+      'Decoy vault',
+      'Calculator disguise',
+      'Pro',
+      'Crash reports',
+      'Privacy policy',
+      'Licences',
+    ]);
+    expectDescriptions(tester);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Photos & videos'), findsOneWidget);
+  });
+
+  testWidgets('a stuck backup shows on home and opens the backup screen', (
+    tester,
+  ) async {
+    repo.backup = _backup(problem: BackupProblem.signIn);
+    await open(tester);
+    await tapText(tester, 'Backup needs your attention');
+    expect(find.byType(BackupScreen), findsOneWidget);
+  });
+
+  testWidgets('a backup that works or is being deleted does not', (
+    tester,
+  ) async {
+    const notice = 'Backup needs your attention';
+    repo.backup = _backup();
+    await open(tester);
+    expect(find.text(notice), findsNothing);
+
+    await tester.tap(find.byTooltip('Lock vault'));
+    await tester.pumpAndSettle();
+    repo.backup = _backup(problem: BackupProblem.failed, deleting: true);
+    await enter(tester, 'passphrase', '839201');
+    await tapText(tester, 'Unlock');
+    expect(find.text(notice), findsNothing);
+  });
+}

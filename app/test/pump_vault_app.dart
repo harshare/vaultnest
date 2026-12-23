@@ -86,6 +86,13 @@ Future<void> tapText(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+/// Opens the menu from the home screen and taps the entry with [text].
+Future<void> tapInMenu(WidgetTester tester, String text) async {
+  await tester.tap(find.byTooltip('Menu'));
+  await tester.pumpAndSettle();
+  await tapText(tester, text);
+}
+
 /// A 5x5 pattern: `pattern5:bfgmlqr`.
 const goodPattern = [1, 5, 6, 12, 11, 16, 17];
 

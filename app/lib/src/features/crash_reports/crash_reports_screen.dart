@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/crash_reports/crash_reports.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 
-/// Home screen entry. Hidden where there are no reports.
+/// Menu entry. Hidden where there are no reports.
 class CrashReportsTile extends ConsumerWidget {
   const CrashReportsTile({super.key});
 
@@ -17,7 +17,10 @@ class CrashReportsTile extends ConsumerWidget {
     return ListTile(
       leading: const Icon(Icons.bug_report_outlined),
       title: const Text('Crash reports'),
-      subtitle: Text(on ? 'Kept on this phone' : 'Off'),
+      subtitle: Text(
+        '${on ? 'On' : 'Off'}. Notes where the app went wrong, and stays on '
+        'this phone',
+      ),
       onTap: () => context.push('/crash-reports'),
     );
   }

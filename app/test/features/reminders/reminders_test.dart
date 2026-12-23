@@ -247,7 +247,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tapText(tester, 'Decoy vault');
+    await tapInMenu(tester, 'Decoy vault');
     await tapText(tester, 'Set up a decoy vault');
     await enter(tester, 'passphrase', '839201');
     await tapText(tester, 'Continue');
@@ -295,7 +295,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Without the decoy, its reminders go too.
-    await tapText(tester, 'Decoy vault');
+    await tapInMenu(tester, 'Decoy vault');
     await tapText(tester, 'Delete the decoy vault');
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();

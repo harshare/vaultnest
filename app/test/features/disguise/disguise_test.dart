@@ -180,7 +180,7 @@ void main() {
   testWidgets('"Forgot it?" gets past the calculator', (tester) async {
     await start(tester);
     await press(tester, '839201=');
-    await tapText(tester, 'Change PIN, pattern or passphrase');
+    await tapInMenu(tester, 'Change PIN, pattern or passphrase');
     await tapText(tester, 'Forgot it? Use your recovery phrase');
     expect(find.byKey(const Key('recovery')), findsOneWidget);
   });
@@ -198,7 +198,7 @@ void main() {
     await start(tester, disguised: false);
     await enter(tester, 'passphrase', '839201');
     await tapText(tester, 'Unlock');
-    await tapText(tester, 'Calculator disguise');
+    await tapInMenu(tester, 'Calculator disguise');
     bool? open;
     disguise.onSet = () => open = repo.isUnlocked;
     await tapText(tester, 'Turn on');
@@ -211,7 +211,7 @@ void main() {
     disguise.works = false;
     await start(tester);
     await press(tester, '839201=');
-    await tapText(tester, 'Calculator disguise');
+    await tapInMenu(tester, 'Calculator disguise');
     await tapText(tester, 'Turn off');
     expect(disguise.switches, [false]);
     expect(find.text("The icon couldn't be changed."), findsOneWidget);
@@ -221,6 +221,8 @@ void main() {
     await start(tester, disguised: null);
     await enter(tester, 'passphrase', '839201');
     await tapText(tester, 'Unlock');
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
     expect(find.text('Decoy vault'), findsOneWidget);
     expect(find.text('Calculator disguise'), findsNothing);
   });
