@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="calculator_background">#00796B</color>
+    <color name="launcher_background">#3F4A86</color>
     <color name="widget_background">#FFFBFF</color>
     <color name="widget_text">#1B1B21</color>
 </resources>
