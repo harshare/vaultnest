@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/about/licences_screen.dart';
+import 'package:vault/src/features/about/privacy_policy_screen.dart';
 import 'package:vault/src/features/backup/backup_screen.dart';
 import 'package:vault/src/features/backup/restore_screen.dart';
 import 'package:vault/src/features/camera/camera_screen.dart';
@@ -112,6 +114,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/crash-reports',
         builder: (context, state) => const CrashReportsScreen(),
+      ),
+      GoRoute(
+        path: '/privacy-policy',
+        builder: (context, state) => const PrivacyPolicyScreen(),
+      ),
+      GoRoute(
+        path: '/licences',
+        builder: (context, state) => const LicencesScreen(),
       ),
       GoRoute(
         path: '/decoy',

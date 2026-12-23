@@ -225,6 +225,13 @@ unlock, at most once a day while the user has Pro ──> "what does this user o
 - **Google learns** which Google account bought which product of this app, and when the app asks about it: at most about once a day while the user has Pro. The app passes on the product id and nothing else, no account or vault id. The purchase shows in the user's Google Play order history, with the app's name also while the app is disguised. The paywall says so.
 - **The library's own reports are cut off.** It sends Google how it is used, through a library called "datatransport". That one looks in the manifest for where to send things, and drops every report if it finds nothing. `AndroidManifest.xml` removes the entry, and `no_network_test.dart` checks that. We read this in the code of billing 9.2.1 and datatransport 3.1.8: check again when raising the version.
 
+### Privacy policy and licences (`features/about/`)
+
+Both are on the home screen, the same in every vault, and need no network.
+
+- **Privacy policy:** `app/assets/privacy-policy.md`, a copy of `docs/privacy-policy.md`. A test compares them. `LegalText` shows the little Markdown it uses. Links can't be tapped: the app opens nothing outside of itself.
+- **Licences:** Flutter's `LicensePage`. Flutter collects those of the Dart packages. `tool/licences.dart` collects those of the Rust crates, the Android libraries (with what Google built into its closed ones) and the text models into `app/licences/libraries.txt`, which `pubspec.yaml` names. `tool/release.sh`, and so the CI, checks that the file is up to date.
+
 ### Crash reports (`features/crash_reports/`, `Crashes.kt`, `panics.rs`)
 
 ```
