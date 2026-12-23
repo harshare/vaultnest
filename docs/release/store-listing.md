@@ -117,6 +117,6 @@ Google reads the name and the descriptions; there is no keyword field. Repeating
 | Developer name | Akshainie Limited |
 | Website | https://www.emergys.co.uk/ (Emergys is the company's trading name) |
 | Email | info@akshainielimited.co.uk. Shown to the public |
-| Phone | [public phone number]. Shown to the public |
+| Phone | [public phone number]. Shown to the public. Enter it in Play Console only, not here: this repository is public |
 
 Category: Tools or Productivity.
