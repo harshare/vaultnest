@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
-import 'dart:ui' show VoidCallback;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_repository.dart';
@@ -41,8 +41,23 @@ final FutureProvider<List<VaultItem>> vaultItemsProvider =
 /// it locks anyway.
 const kFinishBeforeLock = Duration(seconds: 3);
 
+/// How long a system screen (picker, permission question, sign-in) may keep
+/// the vault from locking. Android doesn't say whether the user is still on
+/// that screen or has left for another app.
+const kAwayLimit = Duration(minutes: 2);
+
+/// One running [VaultController.whileAway].
+class _Away {
+  _Away(this.start);
+
+  final DateTime start;
+
+  /// The lock that ended it, if it went on for too long.
+  Future<void>? lock;
+}
+
 class VaultController extends Notifier<VaultState> {
-  int _autoLockSuspensions = 0;
+  final Set<_Away> _away = {};
   int _idleLockHolds = 0;
   final Set<Future<void> Function()> _unfinished = {};
 
@@ -153,17 +168,53 @@ class VaultController extends Notifier<VaultState> {
       );
 
   /// Whether auto-lock on background is currently suspended.
-  bool get autoLockSuspended => _autoLockSuspensions > 0;
+  bool get autoLockSuspended => _away.isNotEmpty;
+
+  /// Locks after [kAwayLimit]. Set by `VaultLifecycleGuard`, so that it does
+  /// the same as when the app goes to the background.
+  Future<void> Function()? onAwayTooLong;
+
+  /// The wall clock: timers stand still while the phone sleeps.
+  @visibleForTesting
+  DateTime Function() now = DateTime.now;
 
   /// Runs [action] (e.g. a system file picker or camera, which send the app
-  /// to the background) without auto-locking meanwhile.
+  /// to the background) without auto-locking meanwhile, for at most
+  /// [kAwayLimit]. After that the vault locks even if [action] still runs.
+  ///
+  /// If it locked, this returns only once the vault's screens are gone, so
+  /// checking `context.mounted` afterwards is enough.
   Future<T> whileAway<T>(Future<T> Function() action) async {
-    _autoLockSuspensions++;
+    final away = _Away(now());
+    _away.add(away);
+    final timer = Timer(kAwayLimit, () => unawaited(_endAway(away)));
     try {
       return await action();
     } finally {
-      _autoLockSuspensions--;
+      timer.cancel();
+      // Also when the phone slept through the timer.
+      await lockIfAwayTooLong();
+      if (!_away.remove(away)) {
+        await away.lock;
+        // One frame to show the lock screen, one to dispose of the others.
+        await SchedulerBinding.instance.endOfFrame;
+        await SchedulerBinding.instance.endOfFrame;
+      }
     }
+  }
+
+  /// Locks if a [whileAway] has passed its limit without its timer firing,
+  /// because Android had stopped the app. Called on return to the app.
+  Future<void> lockIfAwayTooLong() async {
+    final time = now();
+    for (final away in _away.toList()) {
+      if (time.difference(away.start) >= kAwayLimit) await _endAway(away);
+    }
+  }
+
+  Future<void> _endAway(_Away away) async {
+    if (!_away.remove(away) || autoLockSuspended) return;
+    await (away.lock = (onAwayTooLong ?? lock)());
   }
 
   /// Whether the idle lock should wait: while away, and while something runs

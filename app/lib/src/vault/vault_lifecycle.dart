@@ -14,7 +14,8 @@ const kPhraseIdleTimeout = Duration(minutes: 5);
 
 /// Locks the vault whenever the app is
 /// hidden or paused (sent to the background), unless the app is deliberately
-/// away for a picker or camera (see [VaultController.whileAway]).
+/// away for a picker or camera (see [VaultController.whileAway]). That only
+/// postpones the lock, for at most [kAwayLimit].
 ///
 /// Also locks after [idleTimeout] without input, and covers the iOS
 /// app-switcher snapshot (see [IdleLock]).
@@ -35,18 +36,26 @@ class VaultLifecycleGuard extends ConsumerStatefulWidget {
 
 class _VaultLifecycleGuardState extends ConsumerState<VaultLifecycleGuard> {
   late final AppLifecycleListener _listener;
+  late final VaultController _controller;
 
   @override
   void initState() {
     super.initState();
+    _controller = ref.read(vaultControllerProvider.notifier)
+      ..onAwayTooLong = _onBackground;
     _listener = AppLifecycleListener(
       onHide: _onBackground,
       onPause: _onBackground,
+      onShow: _onReturn,
+      onResume: _onReturn,
     );
   }
 
+  void _onReturn() => unawaited(_controller.lockIfAwayTooLong());
+
   @override
   void dispose() {
+    _controller.onAwayTooLong = null;
     _listener.dispose();
     super.dispose();
   }

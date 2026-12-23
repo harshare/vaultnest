@@ -171,6 +171,7 @@ Future<void> _withPicked(
     if (count == 0 || !context.mounted) return;
     await use(container, transfer, count, say);
   } on TransferException catch (e) {
+    if (!context.mounted) return; // locked
     say(
       e.reason == TransferFailure.unsupported
           ? "That isn't available on this device yet."

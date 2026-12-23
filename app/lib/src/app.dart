@@ -11,6 +11,8 @@ import 'package:vault/src/vault/vault_lifecycle.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
+final _messenger = GlobalKey<ScaffoldMessengerState>();
+
 class VaultApp extends ConsumerWidget {
   const VaultApp({super.key});
 
@@ -23,6 +25,8 @@ class VaultApp extends ConsumerWidget {
         PaintingBinding.instance.imageCache
           ..clear()
           ..clearLiveImages();
+        // A message about the vault must not stay up on the lock screen.
+        _messenger.currentState?.clearSnackBars();
       }
       // Locking sealed the changes for the backup; now they can be uploaded.
       if (previous is VaultUnlocked && next is VaultLocked) {
@@ -35,6 +39,7 @@ class VaultApp extends ConsumerWidget {
       // Reads what was bought, and checks it when a vault is opened.
       ..listen(proProvider, (previous, next) {});
     return MaterialApp.router(
+      scaffoldMessengerKey: _messenger,
       // Android shows it in the list of recent apps.
       title: ref.watch(disguisedProvider) ?? false ? 'Calculator' : 'Vault',
       theme: ThemeData(

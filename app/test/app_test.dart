@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/disguise/calculator_screen.dart';
+import 'package:vault/src/features/disguise/disguise.dart';
 import 'package:vault/src/features/entitlements/demo_store.dart';
 import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
@@ -19,7 +23,7 @@ void main() {
   late FakeMediaTransfer transfer;
   late ProviderContainer container;
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(WidgetTester tester, {bool disguised = false}) async {
     transfer = FakeMediaTransfer(repo);
     container = ProviderContainer(
       overrides: [
@@ -30,6 +34,7 @@ void main() {
           FakeBiometrics(availabilityValue: BiometricAvailability.unavailable),
         ),
         confirmPositionsProvider.overrideWithValue((_) => [1, 8, 23]),
+        disguisedProvider.overrideWithValue(disguised),
       ],
     );
     addTearDown(container.dispose);
@@ -118,6 +123,124 @@ void main() {
 
   group('existing vault', () {
     setUp(() => repo = FakeVaultRepository(thumbnail: tinyPng));
+
+    for (final slept in [false, true]) {
+      testWidgets(
+          'a pick that took too long is dropped'
+          '${slept ? ', also if the phone slept' : ''}', (tester) async {
+        await pumpApp(tester);
+        await unlock(tester);
+        await tester.tap(find.text('Photos & videos'));
+        await tester.pumpAndSettle();
+        final controller = container.read(vaultControllerProvider.notifier);
+        var time = DateTime(2026);
+        controller.now = () => time;
+        transfer
+          ..phone = [PhoneItem('beach.png')]
+          ..pickerGate = Completer();
+        await tester.tap(find.text('Import'));
+        await tester.pump();
+        [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ].forEach(tester.binding.handleAppLifecycleStateChanged);
+        if (slept) {
+          time = time.add(kAwayLimit);
+        } else {
+          await tester.pump(kAwayLimit);
+        }
+
+        // Android delivers the answer before the app is shown again.
+        transfer.pickerGate!.complete();
+        await tester.idle();
+        [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ].forEach(tester.binding.handleAppLifecycleStateChanged);
+        await tester.pumpAndSettle();
+        expect(find.text('Vault locked'), findsOneWidget);
+        expect(find.text('Importing'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(repo.importedNames, isEmpty);
+
+        // Everything works again after unlocking.
+        transfer.pickerGate = null;
+        await unlock(tester);
+        await tester.tap(find.text('Photos & videos'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Import'));
+        await tester.pumpAndSettle();
+        expect(repo.importedNames, ['beach.png']);
+      });
+    }
+
+    group('disguised', () {
+      Future<void> openPhotos(WidgetTester tester) async {
+        await pumpApp(tester, disguised: true);
+        await container
+            .read(vaultControllerProvider.notifier)
+            .unlock('correct horse');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Photos & videos'));
+        await tester.pumpAndSettle();
+        transfer.phone = [PhoneItem('beach.png')];
+      }
+
+      testWidgets('a picker left open ends on the calculator', (tester) async {
+        await openPhotos(tester);
+        transfer.pickerGate = Completer();
+        await tester.tap(find.text('Import'));
+        await tester.pump();
+        await tester.pump(kAwayLimit);
+        transfer.pickerGate!.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(CalculatorScreen), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(repo.importedNames, isEmpty);
+      });
+
+      for (final slept in [false, true]) {
+        testWidgets(
+            'a late answer to deleting originals says nothing'
+            '${slept ? ', also if the phone slept' : ''}', (tester) async {
+          await openPhotos(tester);
+          var time = DateTime(2026);
+          container.read(vaultControllerProvider.notifier).now = () => time;
+          await tester.tap(find.text('Import'));
+          await tester.pumpAndSettle();
+          transfer.deleteGate = Completer();
+          await tester.tap(find.text('Delete original'));
+          await tester.pumpAndSettle();
+          if (slept) {
+            time = time.add(kAwayLimit);
+          } else {
+            await tester.pump(kAwayLimit);
+          }
+          transfer.deleteGate!.complete();
+          for (var i = 0; i < 20; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          expect(transfer.deletedOriginals, ['beach.png']);
+          expect(find.byType(CalculatorScreen), findsOneWidget);
+          expect(find.byType(SnackBar), findsNothing);
+        });
+      }
+
+      testWidgets('locking takes down a message', (tester) async {
+        await openPhotos(tester);
+        transfer.phone = [PhoneItem('beach.png', inGallery: false)];
+        await tester.tap(find.text('Import'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 item imported'), findsOneWidget);
+        await tester.tap(find.byTooltip('Lock vault'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(CalculatorScreen), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+      });
+    });
 
     testWidgets('wrong passphrase stays locked, right one unlocks', (
       tester,

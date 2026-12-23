@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/vault_player.dart';
@@ -48,6 +50,12 @@ class FakeMediaTransfer implements MediaTransfer {
   bool Function()? autoLockSuspended;
   final List<bool> suspendedWhileAway = [];
 
+  /// Keeps the picker open until it completes.
+  Completer<void>? pickerGate;
+
+  /// Keeps Android's delete question open until it completes.
+  Completer<void>? deleteGate;
+
   /// Runs before each import; lets tests see it running.
   Future<void> Function(int index)? onImport;
 
@@ -63,6 +71,7 @@ class FakeMediaTransfer implements MediaTransfer {
   @override
   Future<int> pick(PickKind kind) async {
     _away();
+    await pickerGate?.future;
     _picked = phone;
     return _picked.length;
   }
@@ -125,6 +134,7 @@ class FakeMediaTransfer implements MediaTransfer {
   @override
   Future<bool> deleteOriginals(List<int> indexes) async {
     _away();
+    await deleteGate?.future;
     if (agreesToDelete) {
       deletedOriginals.addAll([for (final i in indexes) _picked[i].name]);
     }

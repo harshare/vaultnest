@@ -231,6 +231,9 @@ unlock, at most once a day while the user has Pro ──> "what does this user o
 - It also locks after **60 s without touches or key presses** (`IdleLock`, `app/lib/src/features/security/idle_lock.dart`).
 - `VaultController.whileBusy(action)` and `holdIdleLock()` pause only the idle lock, during an import, export, recording or playing video. Going to the background still locks at once, which stops an import. The screen is kept on meanwhile.
 - `VaultController.whileAway(action)` suspends the background lock while the app deliberately leaves the foreground, such as for a system picker or a permission question. The idle timer keeps counting, but if it fires while away it starts over instead of locking.
+  - **For at most 2 minutes** (`kAwayLimit`), counted from when the system screen opens. Then the vault locks, even if that screen is still open. Without a limit, leaving the app from a picker or question would keep the vault open for as long as it stays unanswered, because Android doesn't tell the app that the user went elsewhere.
+  - The time is also checked against the clock on return, because Android may have stopped the app's timers.
+  - What was picked is then dropped, and the user has to choose again after unlocking.
 - Lock calls `VaultStore::lock`, which zeroizes keys and metadata.
 - `MainActivity` sets `FLAG_SECURE` before the first frame: no screenshots, screen recording or app-switcher previews. On iOS, `IdleLock` paints an opaque cover whenever the app is not in the foreground.
 - `SecretTextField` is used for every secret. It is obscured, has no suggestions, autocorrect, IME personalised learning or autofill, and allows no selection or context menu, so nothing reaches the clipboard.
