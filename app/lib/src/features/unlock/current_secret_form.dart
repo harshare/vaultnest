@@ -54,6 +54,10 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
   bool _numberPad = false;
   bool _submitting = false;
 
+  /// Whether to draw a pattern from before the grid had 5x5 dots. Not kept
+  /// any longer than the form.
+  bool _oldGrid = false;
+
   /// Seconds left before another attempt is allowed. Rust enforces it; this
   /// only drives the countdown.
   int _wait = 0;
@@ -133,7 +137,10 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
 
   void _setDrawing({required bool drawing}) {
     _secret.clear();
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _oldGrid = false;
+    });
     ref.read(patternPreferenceProvider.notifier).set(drawing);
   }
 
@@ -175,6 +182,8 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
           Center(
             child: PatternPad(
               key: const Key('pattern'),
+              grid:
+                  _oldGrid ? PatternGrid.threeByThree : PatternGrid.fiveByFive,
               enabled: canTry,
               onDrawn: _submitPattern,
             ),
@@ -222,6 +231,22 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
           icon: Icon(drawing ? Icons.keyboard : Icons.pattern),
           label: Text(drawing ? 'Use PIN or passphrase' : 'Use pattern'),
         ),
+        // Patterns from before the grid had 5x5 dots still open their vault.
+        // Which grid it was is not remembered, not even in memory: with a
+        // decoy, two grids would show that there are two vaults.
+        if (drawing)
+          TextButton.icon(
+            onPressed: busy
+                ? null
+                : () => setState(() {
+                      _error = null;
+                      _oldGrid = !_oldGrid;
+                    }),
+            icon: const Icon(Icons.grid_view),
+            label: Text(
+              _oldGrid ? 'Use the 5 x 5 grid' : 'Use an older 3 x 3 pattern',
+            ),
+          ),
         ...widget.footer,
       ],
     );

@@ -134,21 +134,21 @@ void main() {
       findsNWidgets(2),
       reason: 'hint and error',
     );
-    await drawPattern(tester, [0, 1, 2, 4, 6, 7, 8]);
+    await drawPattern(tester, [0, 4, 20, 24]);
     expect(find.textContaining('That pattern is easy'), findsOneWidget);
 
-    await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
+    await drawPattern(tester, goodPattern);
     expect(find.text('Draw it again to confirm.'), findsOneWidget);
-    await drawPattern(tester, [1, 6, 5, 2, 8, 4]);
+    await drawPattern(tester, goodPattern.sublist(1));
     expect(find.textContaining("The patterns don't match"), findsOneWidget);
     expect(canCreate(), isFalse);
 
     await tapText(tester, 'Start over');
-    await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
-    await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
+    await drawPattern(tester, goodPattern);
+    await drawPattern(tester, goodPattern);
     expect(find.text('Pattern confirmed.'), findsOneWidget);
     await tapText(tester, 'Create vault');
-    expect(repo.passphrase, 'pattern:1652840');
+    expect(repo.passphrase, 'pattern5:bfgmlqr');
 
     // Relocking in the same run opens on the grid.
     await tester.tap(find.byTooltip('Lock vault'));

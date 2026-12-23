@@ -22,7 +22,7 @@ import '../test/fake_media.dart';
 
 const _pin = '839201';
 const _newPin = '471082';
-const _newPattern = [1, 6, 5, 2, 8, 4, 0];
+const _newPattern = [1, 5, 6, 12, 11, 16, 17];
 
 /// The whole app against the real Rust vault: create, recovery phrase,
 /// import, delete originals, album, viewer, delete, lock, backup settings.

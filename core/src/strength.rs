@@ -7,10 +7,14 @@
 //! does an unlock pattern, which has even fewer.
 //!
 //! A pattern reaches the vault as an ordinary passphrase of the form
-//! `pattern:0124678`: the prefix, then the dots of a 3x3 grid in drawing
-//! order, numbered 0 to 8 from the top left. The prefix keeps it distinct
-//! from a PIN with the same digits. This form must not change, or vaults
-//! with a pattern could no longer be opened that way.
+//! `pattern5:bfgmlqr`: the prefix, then the dots of a 5x5 grid in drawing
+//! order, lettered `a` to `y` from the top left, row by row. The prefix keeps
+//! it distinct from a passphrase of the same letters.
+//!
+//! Until December 2026 the grid had 3x3 dots, and a pattern had the form
+//! `pattern:1652840` with dots numbered 0 to 8. Vaults may still have one,
+//! but no new ones are accepted. Neither form may change, or vaults with a
+//! pattern could no longer be opened that way.
 //!
 //! This is advice at creation time, not a security boundary: `zxcvbn` keeps
 //! its own temporary copies of the input, which are freed but not zeroized.
@@ -23,7 +27,9 @@ pub const MIN_PASSPHRASE_LEN: usize = 8;
 /// Fewest dots accepted in an unlock pattern.
 pub const MIN_PATTERN_DOTS: usize = 6;
 
-const PATTERN_PREFIX: &str = "pattern:";
+const PATTERN_PREFIX: &str = "pattern5:";
+/// Dots along one side of the grid.
+const PATTERN_SIDE: i8 = 5;
 
 /// How well a new PIN or passphrase resists guessing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -114,7 +120,7 @@ pub fn check_passphrase(passphrase: &str) -> Strength {
     }
 }
 
-/// Rates an unlock pattern in the form described in the module docs. A
+/// Rates a new unlock pattern in the form described in the module docs. A
 /// pattern that cannot be drawn (repeated or skipped dots) or is not in that
 /// form counts as [`Strength::TooShort`].
 pub fn check_pattern(pattern: &str) -> Strength {
@@ -127,78 +133,117 @@ pub fn check_pattern(pattern: &str) -> Strength {
     if is_common_shape(dots) {
         Strength::Weak
     } else {
-        // There are only 380,336 patterns of 6 or more dots.
+        // There are 19 million of just 6 dots, but people draw
+        // only a small part of them.
         Strength::Fair
     }
 }
 
-/// Every dot is on the grid, used once, and no line jumps over an unused dot.
-fn is_drawable(dots: &[u8]) -> bool {
-    let mut used = [false; 9];
-    let mut previous: Option<usize> = None;
-    for &dot in dots {
-        let at = usize::from(dot.wrapping_sub(b'0'));
-        if at > 8 || used[at] {
-            return false;
-        }
-        if let Some(from) = previous {
-            let rows = (from / 3).abs_diff(at / 3);
-            let columns = (from % 3).abs_diff(at % 3);
-            if rows % 2 == 0 && columns % 2 == 0 && !used[(from + at) / 2] {
-                return false;
-            }
-        }
-        used[at] = true;
-        previous = Some(at);
-    }
-    true
+/// Row and column of a dot, or `None` if it is not on the grid.
+fn place(dot: u8) -> Option<(i8, i8)> {
+    let at = i8::try_from(dot.checked_sub(b'a')?).ok()?;
+    (at < PATTERN_SIDE * PATTERN_SIDE).then_some((at / PATTERN_SIDE, at % PATTERN_SIDE))
 }
 
-/// Letters and simple figures people draw most: Z, S, U, N, M, O, P, G, a
-/// snake and a spiral. Each is also caught rotated, mirrored or backwards.
-const COMMON_SHAPES: &[&[u8]] = &[
-    b"0124678",
-    b"210345876",
-    b"0367852",
-    b"6304852",
-    b"6304258",
-    b"6301258",
-    b"01258763",
-    b"012587634",
-    b"6301254",
-    b"63012543",
-    b"210367854",
-    b"012543678",
-    b"012543",
-    b"036785",
-    b"012587",
+/// Every dot is on the grid, used once, and no line jumps over an unused dot.
+fn is_drawable(dots: &[u8]) -> bool {
+    dots.iter().enumerate().all(|(i, &dot)| {
+        let used = &dots[..i];
+        place(dot).is_some()
+            && !used.contains(&dot)
+            && used.last().is_none_or(|&from| {
+                (b'a'..=b'y').all(|d| !is_between(d, from, dot) || used.contains(&d))
+            })
+    })
+}
+
+/// Whether the straight line between two dots passes over `dot`.
+fn is_between(dot: u8, from: u8, to: u8) -> bool {
+    let (Some(dot), Some(from), Some(to)) = (place(dot), place(from), place(to)) else {
+        return false;
+    };
+    let (a, b) = (
+        (dot.0 - from.0, dot.1 - from.1),
+        (to.0 - dot.0, to.1 - dot.1),
+    );
+    // The two halves point the same way, and neither is empty.
+    a.0 * b.1 == a.1 * b.0 && a.0 * b.0 + a.1 * b.1 > 0
+}
+
+/// Fewest strokes in a pattern that is not a simple shape. A stroke goes on
+/// until the line turns, so V, L, Z, N and U have at most three.
+const MIN_STROKES: usize = 4;
+
+/// Way a stroke goes: down or up (1 or -1), then right or left.
+type Way = (i8, i8);
+
+const UP: Way = (-1, 0);
+const DOWN: Way = (1, 0);
+const LEFT: Way = (0, -1);
+const RIGHT: Way = (0, 1);
+const UP_LEFT: Way = (-1, -1);
+const UP_RIGHT: Way = (-1, 1);
+const DOWN_LEFT: Way = (1, -1);
+const DOWN_RIGHT: Way = (1, 1);
+
+/// The strokes of figures people draw most, at any size. Any part of one with
+/// [`MIN_STROKES`] or more is caught, also rotated, mirrored or backwards.
+const COMMON_SHAPES: &[&[Way]] = &[
+    // Square, spiral, and the letters P, G and O.
+    &[
+        RIGHT, DOWN, LEFT, UP, RIGHT, DOWN, LEFT, UP, RIGHT, DOWN, LEFT, UP,
+    ],
+    // Snake and the letter S.
+    &[
+        RIGHT, DOWN, LEFT, DOWN, RIGHT, DOWN, LEFT, DOWN, RIGHT, DOWN, LEFT, DOWN,
+    ],
+    // Diamond.
+    &[
+        DOWN_RIGHT, DOWN_LEFT, UP_LEFT, UP_RIGHT, DOWN_RIGHT, DOWN_LEFT,
+    ],
+    // M and W.
+    &[UP, DOWN_RIGHT, UP_RIGHT, DOWN],
+    // R.
+    &[UP, RIGHT, DOWN, LEFT, DOWN_RIGHT],
 ];
 
 fn is_common_shape(dots: &[u8]) -> bool {
-    COMMON_SHAPES
-        .iter()
-        .filter(|shape| shape.len() == dots.len())
-        .any(|shape| {
-            (0..8).any(|symmetry| {
-                let turned = || shape.iter().map(move |&dot| transform(dot, symmetry));
-                turned().eq(dots.iter().copied()) || turned().rev().eq(dots.iter().copied())
+    let mut strokes = zeroize::Zeroizing::new(Vec::with_capacity(dots.len()));
+    for pair in dots.windows(2) {
+        let (Some(from), Some(to)) = (place(pair[0]), place(pair[1])) else {
+            continue;
+        };
+        let way = ((to.0 - from.0).signum(), (to.1 - from.1).signum());
+        if strokes.last() != Some(&way) {
+            strokes.push(way);
+        }
+    }
+    strokes.len() < MIN_STROKES
+        || COMMON_SHAPES.iter().any(|shape| {
+            shape.windows(strokes.len()).any(|part| {
+                (0..8).any(|symmetry| {
+                    let turned = || part.iter().map(move |&way| transform(way, symmetry));
+                    // Drawn backwards, each way is also the opposite one, but
+                    // that is one of the symmetries.
+                    turned().eq(strokes.iter().copied())
+                        || turned().rev().eq(strokes.iter().copied())
+                })
             })
         })
 }
 
-/// One of the 8 rotations and reflections of the grid.
-fn transform(dot: u8, symmetry: u8) -> u8 {
-    let (mut row, mut column) = ((dot - b'0') / 3, (dot - b'0') % 3);
+/// Applies one of the 8 rotations and reflections of the grid.
+fn transform((mut down, mut right): Way, symmetry: u8) -> Way {
     if symmetry & 1 != 0 {
-        row = 2 - row;
+        down = -down;
     }
     if symmetry & 2 != 0 {
-        column = 2 - column;
+        right = -right;
     }
     if symmetry & 4 != 0 {
-        (row, column) = (column, row);
+        (down, right) = (right, down);
     }
-    b'0' + row * 3 + column
+    (down, right)
 }
 
 /// `000000`, `121212`, `123123`: one block of up to half the length, repeated.
@@ -269,54 +314,102 @@ mod tests {
     fn patterns_must_be_long_enough_and_drawable() {
         for bad in [
             "",
-            "pattern:",
-            "pattern:01258",
-            "0124678",
-            "pattern:0124679",
-            "pattern:01246780",
-            "pattern:0246135",
-            "pattern:012 4678",
-            "Pattern:0413675",
+            "pattern5:",
+            "pattern5:bfgml",   // five dots
+            "bfgmlqr",          // no prefix
+            "pattern5:bfgmlqz", // not on the grid
+            "pattern5:bfgmlqb", // a dot twice
+            "pattern5:cagmlqr", // jumps over b
+            "pattern5:eagmlqr", // jumps over b, c and d
+            "pattern5:yagmlqr", // jumps along the diagonal
+            "pattern5:bfg lqr",
+            "Pattern5:bfgmlqr",
+            "pattern:1652840", // the old 3x3 form is not for new patterns
         ] {
             assert_eq!(check_pattern(bad), Strength::TooShort);
         }
-        // Passing over a dot is fine once that dot is used.
-        assert_eq!(check_pattern("pattern:1024678"), Strength::Fair);
+        assert_eq!(check_pattern("pattern5:bfgmlqr"), Strength::Fair);
+        // Passing over dots is fine once they are used.
+        assert_eq!(check_pattern("pattern5:dcbaejimr"), Strength::Fair);
     }
 
     #[test]
-    fn common_pattern_shapes_are_weak_in_every_direction() {
+    fn common_pattern_shapes_are_weak_at_any_size_and_in_every_direction() {
         for weak in [
-            "0124678",   // Z
-            "8764210",   // Z backwards
-            "0367852",   // U
-            "2587630",   // U backwards
-            "0125876",   // U on its side
-            "6304852",   // N
-            "210345876", // S
-            "012587634", // spiral
-            "678543012", // snake, upside down
+            "abcdef",                    // rows, as in reading
+            "abcdeimquvwxy",             // Z
+            "abcgklm",                   // small Z
+            "yxwvuqmiedcba",             // Z backwards
+            "afkpuvwxytoje",             // U
+            "ghimqrs",                   // small Z in the middle
+            "upkfagmsytoje",             // N
+            "upkfagmiejoty",             // M
+            "afkpuqmsytoje",             // W
+            "edcbafklmnotyxwvu",         // S
+            "abcdejihgfklmnotsrqpuvwxy", // snake
+            "abcdejotyxwvupkfghinsrqlm", // spiral
+            "abchmlk",                   // hook
+            "ghinsrql",                  // small square
+            "cimqkg",                    // diamond
+            "upkfabchml",                // P
+            "upkfabchmlr",               // R
         ] {
-            assert_eq!(check_pattern(&format!("pattern:{weak}")), Strength::Weak);
+            assert_eq!(
+                check_pattern(&format!("pattern5:{weak}")),
+                Strength::Weak,
+                "{weak}"
+            );
         }
-        assert_eq!(check_pattern("pattern:1652840"), Strength::Fair);
+        for fair in ["bfgmlqr", "gcimhnrqk", "snhglmiw"] {
+            assert_eq!(
+                check_pattern(&format!("pattern5:{fair}")),
+                Strength::Fair,
+                "{fair}"
+            );
+        }
     }
 
-    /// Counts what `is_drawable` allows against the known number of patterns.
+    /// Counts 4-dot patterns with `is_drawable` against a count that marks
+    /// the dots each line passes over in another way.
     #[test]
-    fn number_of_drawable_patterns_is_as_documented() {
-        fn count(dots: &mut Vec<u8>) -> usize {
-            let mut total = usize::from(dots.len() >= MIN_PATTERN_DOTS);
-            for dot in b'0'..=b'8' {
+    fn drawable_patterns_match_an_independent_count() {
+        fn count(dots: &mut Vec<u8>, length: usize, allowed: &dyn Fn(&[u8]) -> bool) -> usize {
+            if dots.len() == length {
+                return 1;
+            }
+            let mut total = 0;
+            for dot in b'a'..=b'y' {
                 dots.push(dot);
-                if is_drawable(dots) {
-                    total += count(dots);
+                if allowed(dots) {
+                    total += count(dots, length, allowed);
                 }
                 dots.pop();
             }
             total
         }
-        assert_eq!(count(&mut Vec::new()), 380_336);
+        /// Walks from the second last dot to the last in the smallest steps
+        /// that stay on the grid.
+        fn walk(dots: &[u8]) -> bool {
+            let (&to, used) = dots.split_last().expect("not empty");
+            if used.contains(&to) {
+                return false;
+            }
+            let Some(&from) = used.last() else {
+                return true;
+            };
+            let (from, to) = (i32::from(from - b'a'), i32::from(to - b'a'));
+            let (rows, columns) = (to / 5 - from / 5, to % 5 - from % 5);
+            let steps = (1..=4)
+                .rev()
+                .find(|n| rows % n == 0 && columns % n == 0)
+                .expect("1 divides both");
+            (1..steps).all(|i| {
+                let at = from + (rows * 5 + columns) / steps * i;
+                used.iter().any(|&d| i32::from(d - b'a') == at)
+            })
+        }
+        let mine = count(&mut Vec::new(), 4, &is_drawable);
+        assert_eq!(mine, count(&mut Vec::new(), 4, &walk));
     }
 
     #[test]

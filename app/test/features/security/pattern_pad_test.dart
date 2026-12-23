@@ -12,6 +12,8 @@ void main() {
   Future<ScrollController> pump(
     WidgetTester tester, {
     bool enabled = true,
+    PatternGrid grid = PatternGrid.fiveByFive,
+    double? width,
   }) async {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
@@ -24,7 +26,14 @@ void main() {
               height: 2000,
               child: Align(
                 alignment: Alignment.topCenter,
-                child: PatternPad(onDrawn: drawn.add, enabled: enabled),
+                child: SizedBox(
+                  width: width,
+                  child: PatternPad(
+                    onDrawn: drawn.add,
+                    enabled: enabled,
+                    grid: grid,
+                  ),
+                ),
               ),
             ),
           ),
@@ -36,23 +45,67 @@ void main() {
 
   testWidgets('one fast stroke catches every dot on the way', (tester) async {
     await pump(tester);
-    await drawPattern(tester, [0, 2, 8, 6]);
-    expect(drawn, ['pattern:0125876']);
+    await drawPattern(tester, [0, 4, 24, 20]);
+    expect(drawn, ['pattern5:abcdejotyxwvu']);
   });
 
   testWidgets('visits each dot once and can pass over used ones', (
     tester,
   ) async {
     await pump(tester);
-    await drawPattern(tester, [1, 0, 2]);
-    expect(drawn, ['pattern:102']);
+    await drawPattern(tester, [2, 1, 0, 4]);
+    expect(drawn, ['pattern5:cbade']);
+  });
+
+  testWidgets('a jump over several dots includes them in order', (
+    tester,
+  ) async {
+    await pump(tester);
+    // Dots 24 and 0 are at opposite corners. The
+    // finger goes around the grid, so it touches nothing on the way.
+    final origin = tester.getTopLeft(find.byType(PatternPad));
+    final gesture = await tester.startGesture(
+      origin + PatternPad.centerOf(24),
+    );
+    const outside = PatternPad.size + 10;
+    for (final way in [
+      const Offset(outside, outside),
+      const Offset(-10, outside),
+      const Offset(-10, -10),
+      PatternPad.centerOf(0),
+    ]) {
+      await gesture.moveTo(origin + way);
+    }
+    await gesture.up();
+    expect(drawn, ['pattern5:ysmga']);
+  });
+
+  testWidgets('the old grid keeps the form that existing vaults use', (
+    tester,
+  ) async {
+    await pump(tester, grid: PatternGrid.threeByThree);
+    await drawPattern(tester, [0, 2, 8, 6], grid: PatternGrid.threeByThree);
+    expect(drawn, ['pattern:0125876']);
+  });
+
+  testWidgets('shrinks on a narrow screen and still finds the dots', (
+    tester,
+  ) async {
+    await pump(tester, width: 240);
+    final origin = tester.getTopLeft(find.byType(PatternPad));
+    final gesture = await tester.startGesture(
+      origin + PatternPad.centerOf(0) * 0.8,
+    );
+    await gesture.moveTo(origin + PatternPad.centerOf(24) * 0.8);
+    await gesture.up();
+    expect(drawn, ['pattern5:agmsy']);
   });
 
   testWidgets('does not scroll the page while drawing', (tester) async {
     final scroll = await pump(tester);
-    await drawPattern(tester, [6, 3, 0]);
+    await drawPattern(tester, [10, 5, 0]);
     expect(scroll.offset, 0);
-    expect(drawn, ['pattern:630']);
+    expect(drawn, ['pattern5:kfa']);
   });
 
   testWidgets(
@@ -69,7 +122,7 @@ void main() {
     expect(drawn, isEmpty);
     await first.moveTo(origin + PatternPad.centerOf(1));
     await first.up();
-    expect(drawn, ['pattern:01']);
+    expect(drawn, ['pattern5:ab']);
 
     await pump(tester, enabled: false);
     await drawPattern(tester, [0, 1, 2]);

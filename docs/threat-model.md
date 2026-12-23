@@ -54,7 +54,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **Don't defend:**
   - That the app is installed, how large the store is, how many vaults it holds, roughly how large each file is (to within 1/8), and when it was modified.
   - Keys in RAM if the vault was open when the phone was seized.
-  - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed. **The hardware binding is not built yet**, so today a 6-digit PIN, or any unlock pattern, can be guessed in days from a copy of the files. There are fewer patterns than 6-digit PINs. The app says a passphrase protects far better. The delays after wrong attempts don't help here.
+  - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed. **The hardware binding is not built yet**, so today a 6-digit PIN, or any unlock pattern, can be guessed in days from a copy of the files. There are more patterns than 6-digit PINs, but people draw only a small part of them, and those made on the old 3x3 grid are fewer. The app says a passphrase protects far better. The delays after wrong attempts don't help here.
   - The number of recent wrong unlock attempts and the time of the last one.
   - Whether backup is on, and when the last one was.
   - With crash reports on, the days on which the app crashed and where in its code. Nothing about the content.
