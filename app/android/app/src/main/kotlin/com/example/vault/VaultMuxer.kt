@@ -21,6 +21,7 @@ import java.util.Locale
  */
 @SuppressLint("RestrictedApi")
 internal class VaultMuxer(
+    private val vault: Long,
     private val name: String,
     private val createdAt: Long,
     private val album: String?,
@@ -69,6 +70,7 @@ internal class VaultMuxer(
         val video = tracks.find { !it.audio }?.format ?: throw failure()
         val sound = tracks.find { it.audio }?.format
         val status = VaultNative.startRecording(
+            vault,
             name,
             createdAt,
             album,

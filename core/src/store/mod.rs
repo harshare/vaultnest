@@ -117,6 +117,9 @@ struct Session {
     /// Whether the passphrase may be changed: the user just proved they know
     /// the current one, or the recovery phrase.
     change_allowed: bool,
+    /// Whether this is the setup of a new vault: the user just entered its
+    /// passphrase, and has not confirmed the recovery phrase before.
+    in_setup: bool,
     /// Passphrase changes and decoys made since unlock, and when the last one was.
     changes: u32,
     last_change: i64,
@@ -245,7 +248,11 @@ impl VaultStore {
         let result = self.unlock_by(|h| h.unlock_with_passphrase(passphrase));
         match result {
             // This attempt was right, so it is not one of the failures.
-            Ok(_) => self.failed_before_unlock = failures,
+            Ok(_) => {
+                self.failed_before_unlock = failures;
+                let session = self.session_mut()?;
+                session.in_setup = !session.settings.recovery_confirmed;
+            }
             Err(CoreError::Decrypt) => {}
             Err(_) => self.attempts.restore(failures, last_failure),
         }
@@ -338,8 +345,17 @@ impl VaultStore {
     /// Replaces the unlocked vault's recovery phrase and returns the new one
     /// to show once. The old phrase stops working, and the new one is
     /// unconfirmed until [`VaultStore::confirm_recovery_phrase`].
+    ///
+    /// Allowed while the current one is unconfirmed, and once after
+    /// [`VaultStore::verify_passphrase`]; otherwise fails with
+    /// [`CoreError::NotVerified`]. A new phrase is a new way in, so having
+    /// the vault open is not enough.
     pub fn renew_recovery_phrase(&mut self) -> Result<RecoveryPhrase> {
         let s = self.session_mut()?;
+        if s.settings.recovery_confirmed && !s.change_allowed {
+            return Err(CoreError::NotVerified);
+        }
+        s.change_allowed = false;
         // Unconfirmed first: if we stop in between, the user is asked again.
         s.change_settings(|s| s.recovery_confirmed = false)?;
         s.update_header(VaultHeader::renew_recovery_phrase)
@@ -430,12 +446,24 @@ impl VaultStore {
     /// Enrols a platform key for the unlocked vault. Fails with
     /// [`CoreError::InvalidInput`] if it has a decoy (see
     /// [`VaultStore::create_decoy`]).
+    ///
+    /// Allowed once after [`VaultStore::verify_passphrase`], and once while a
+    /// new vault is being set up; otherwise fails with
+    /// [`CoreError::NotVerified`]. Without this, someone whose finger is
+    /// enrolled on the phone could pick it up unlocked and give themselves
+    /// lasting access.
     pub fn enroll_platform_key(&mut self, key: &PlatformKey) -> Result<()> {
         if self.has_decoy()? {
             return Err(CoreError::InvalidInput);
         }
-        self.session_mut()?
-            .update_header(|header, mk| header.set_platform_key(mk, key))
+        let session = self.session_mut()?;
+        if !session.change_allowed && !session.in_setup {
+            return Err(CoreError::NotVerified);
+        }
+        session.update_header(|header, mk| header.set_platform_key(mk, key))?;
+        session.change_allowed = false;
+        session.in_setup = false;
+        Ok(())
     }
 
     /// Whether the unlocked vault has a platform key slot. Only the open
@@ -858,6 +886,7 @@ impl Session {
             },
             skipped_records: 0,
             change_allowed: false,
+            in_setup: false,
             changes: 0,
             last_change: 0,
             serial: 0,

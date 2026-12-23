@@ -7,8 +7,8 @@
 //! phone. Parameters are stored in the vault header, so they can be raised
 //! later by re-wrapping (see `VaultHeader::change_passphrase`).
 
-use argon2::{Algorithm, Argon2, Params, Version};
-use zeroize::Zeroizing;
+use argon2::{Algorithm, Argon2, Block, Params, Version};
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::aead::{SecretKey, KEY_LEN};
 use crate::error::{CoreError, Result};
@@ -84,12 +84,14 @@ pub(crate) fn derive_kek(
         Some(KEY_LEN),
     )
     .map_err(|_| CoreError::Kdf)?;
+    // Argon2 doesn't wipe its working memory, from which the key follows.
+    let mut memory = vec![Block::default(); argon_params.block_count()];
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params);
 
     let mut out = Zeroizing::new([0u8; KEY_LEN]);
-    argon
-        .hash_password_into(passphrase, salt, out.as_mut())
-        .map_err(|_| CoreError::Kdf)?;
+    let result = argon.hash_password_into_with_memory(passphrase, salt, out.as_mut(), &mut memory);
+    memory.iter_mut().for_each(Zeroize::zeroize);
+    result.map_err(|_| CoreError::Kdf)?;
     Ok(SecretKey::from_bytes(*out))
 }
 
@@ -117,6 +119,18 @@ mod tests {
         assert_ne!(base.as_bytes(), other_pass.as_bytes());
         assert_ne!(base.as_bytes(), other_salt.as_bytes());
         assert_ne!(base.as_bytes(), other_params.as_bytes());
+    }
+
+    #[test]
+    fn matches_the_library_with_its_own_memory() {
+        let p = KdfParams::TEST;
+        let params = Params::new(p.memory_kib, p.iterations, p.parallelism, Some(KEY_LEN));
+        let mut expected = [0u8; KEY_LEN];
+        Argon2::new(Algorithm::Argon2id, Version::V0x13, params.expect("params"))
+            .hash_password_into(b"pass", &SALT, &mut expected)
+            .expect("hash");
+        let key = derive_kek(b"pass", &SALT, &p).expect("kdf");
+        assert!(key.as_bytes() == &expected);
     }
 
     #[test]

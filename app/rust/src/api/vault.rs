@@ -21,10 +21,32 @@ use crate::api::expiry::ExpirySettings;
 use crate::frb_generated::StreamSink;
 use crate::shared::SharedStore;
 
+/// `Debug` for types that hold names, text or secrets: says only the type.
+macro_rules! redacted_debug {
+    ($($name:ident),+ $(,)?) => {$(
+        impl core::fmt::Debug for $name {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str(concat!(stringify!($name), "([REDACTED])"))
+            }
+        }
+    )+};
+}
+
+redacted_debug!(
+    DocumentInfo,
+    VaultItem,
+    VaultAlbum,
+    ImportOptions,
+    CreatedVault,
+    ReadChunk,
+);
+
 /// Called once by the generated Dart `RustLib.init()`.
 #[frb(init)]
 pub fn init_app() {
-    flutter_rust_bridge::setup_default_user_utils();
+    // Not flutter_rust_bridge's defaults: they log every level and the text
+    // of panics, which can quote what was being worked on.
+    std::panic::set_hook(Box::new(|_| {}));
 }
 
 /// Version of `vault_core`, for the diagnostics screen.
@@ -181,7 +203,7 @@ impl From<ItemType> for ItemKind {
 }
 
 /// A document as lists show it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DocumentInfo {
     pub doc_type: String,
     pub holder: Option<String>,
@@ -197,7 +219,7 @@ pub struct DocumentInfo {
 }
 
 /// One item's metadata.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct VaultItem {
     pub id: String,
     pub kind: ItemKind,
@@ -213,7 +235,7 @@ pub struct VaultItem {
 }
 
 /// An album.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct VaultAlbum {
     pub id: String,
     pub name: String,
@@ -221,7 +243,7 @@ pub struct VaultAlbum {
 }
 
 /// What to import.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ImportOptions {
     pub name: String,
     pub kind: ItemKind,
@@ -234,7 +256,7 @@ pub struct ImportOptions {
 }
 
 /// Result of creating a vault.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CreatedVault {
     pub vault_id: String,
     /// The 24 words. Show once, never store.
@@ -476,7 +498,8 @@ impl VaultApi {
     /// Locks and zeroizes all keys, metadata and the search index. Running
     /// imports, exports and reads are stopped, not waited for.
     pub fn lock(&self) -> Result<(), VaultError> {
-        self.store.lock()
+        self.store.lock();
+        Ok(())
     }
 
     /// Whether a vault is unlocked. Cheap; runs on the calling isolate.
@@ -491,9 +514,10 @@ impl VaultApi {
         path: String,
         options: ImportOptions,
     ) -> Result<VaultItem, VaultError> {
+        let session = self.store.session()?;
         let request = to_request(options)?;
         let input = std::io::BufReader::new(File::open(path)?);
-        let id = self.store.import(input, request)?;
+        let id = self.store.import(session, input, request)?;
         Ok(to_item(&self.read()?.get(id)?))
     }
 
@@ -505,7 +529,8 @@ impl VaultApi {
     ) -> Result<VaultItem, VaultError> {
         let request = to_request(options);
         let result = request.and_then(|request| {
-            let id = self.store.import(&data[..], request)?;
+            let session = self.store.session()?;
+            let id = self.store.import(session, &data[..], request)?;
             Ok(to_item(&self.read()?.get(id)?))
         });
         data.zeroize();
@@ -714,7 +739,7 @@ impl VaultApi {
 }
 
 /// One event of [`VaultApi::read_stream`].
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ReadChunk {
     /// Plaintext bytes (empty in the final event).
     pub data: Vec<u8>,
@@ -783,5 +808,25 @@ pub(crate) fn to_item(m: &ItemMeta) -> VaultItem {
             unchecked: d.unchecked,
         }),
         ocr_text: m.ocr_text.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_output_says_nothing() {
+        let created = CreatedVault {
+            vault_id: "id".into(),
+            recovery_words: "abandon".into(),
+        };
+        assert!(format!("{created:?}") == "CreatedVault([REDACTED])");
+        let album = VaultAlbum {
+            id: "id".into(),
+            name: "Hospital".into(),
+            created_at: 0,
+        };
+        assert!(format!("{:?}", Some(album)) == "Some(VaultAlbum([REDACTED]))");
     }
 }

@@ -215,6 +215,7 @@ fn a_vault_with_a_decoy_has_no_biometric_unlock() {
         Err(CoreError::InvalidInput)
     );
     let decoy = f.store.unlock(DECOY).expect("decoy");
+    f.store.verify_passphrase(DECOY).expect("verify");
     f.store
         .enroll_platform_key(&key())
         .expect("enrol in the decoy");
@@ -222,6 +223,7 @@ fn a_vault_with_a_decoy_has_no_biometric_unlock() {
 
     f.store.unlock(REAL).expect("real");
     f.store.remove_decoy().expect("remove");
+    f.store.verify_passphrase(REAL).expect("verify");
     f.store.enroll_platform_key(&key()).expect("enrol again");
 }
 

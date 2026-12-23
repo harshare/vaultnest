@@ -14,7 +14,7 @@ use vault_core::store::{ImportRequest, ItemId};
 use vault_core::VaultStore;
 
 use crate::api::vault::VaultError;
-use crate::documents::Documents;
+use crate::documents::{Documents, Session};
 
 pub(crate) struct SharedStore {
     store: RwLock<VaultStore>,
@@ -53,15 +53,16 @@ impl SharedStore {
     }
 
     /// Stops running imports, exports and reads, then locks.
-    pub(crate) fn lock(&self) -> Result<(), VaultError> {
+    pub(crate) fn lock(&self) {
         self.locking.fetch_add(1, Ordering::SeqCst);
-        let result = self.write().map(|mut store| {
-            store.lock();
-            // Before anyone else gets the store.
-            self.documents.lock();
-        });
+        // Also after a panic elsewhere: the keys must go in any case.
+        let mut store = self.store.write().unwrap_or_else(PoisonError::into_inner);
+        // While nobody else can get the store.
+        self.documents.lock();
+        store.lock();
+        // Nothing of the vault is left that the panic could have broken.
+        self.store.clear_poison();
         self.locking.fetch_sub(1, Ordering::SeqCst);
-        result
     }
 
     /// Keeps an opened backup for the next steps of a restore.
@@ -108,16 +109,21 @@ impl SharedStore {
     }
 
     /// Encrypts `input` into the vault and returns the new item's id. The
-    /// vault stays readable meanwhile.
+    /// vault stays readable meanwhile. Fails if `session` has ended, so that
+    /// nothing ends in a vault opened later.
     pub(crate) fn import(
         &self,
+        session: Session,
         input: impl Read,
         request: ImportRequest,
     ) -> Result<ItemId, VaultError> {
-        let prepared = self
-            .read()?
+        let store = self.read()?;
+        // A session can't end while the store is borrowed.
+        self.documents.check(session)?;
+        let prepared = store
             .prepare_import(self.interruptible(input), request)
             .map_err(|e| self.reason(e))?;
+        drop(store);
         Ok(self.write()?.commit_import(prepared)?)
     }
 
@@ -230,7 +236,7 @@ mod tests {
             let shared = Arc::clone(&shared);
             move || {
                 let request = ImportRequest::new("clip.mp4", ItemType::Video, 0);
-                shared.import(Endless(Some(started)), request)
+                shared.import(shared.session()?, Endless(Some(started)), request)
             }
         });
         wait.recv().expect("import started");
@@ -242,11 +248,62 @@ mod tests {
             .expect("list")
             .is_empty());
 
-        shared.lock().expect("lock");
+        shared.lock();
         assert_eq!(importing.join().expect("join"), Err(VaultError::Locked));
         assert!(!shared.read().expect("read").is_unlocked());
         let blobs = dir.path().join("vaults").join(vault.to_hex()).join("blobs");
         assert_eq!(std::fs::read_dir(blobs).expect("blobs").count(), 0);
+    }
+
+    fn two_vaults() -> (tempfile::TempDir, Arc<SharedStore>) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut store = VaultStore::open(dir.path()).expect("open");
+        for passphrase in [&b"correct horse"[..], b"another horse"] {
+            store
+                .create_vault(passphrase, KdfParams::MOBILE)
+                .expect("create");
+        }
+        store.unlock(b"correct horse").expect("unlock");
+        (dir, Arc::new(SharedStore::new(store)))
+    }
+
+    #[test]
+    fn an_import_never_ends_in_a_vault_opened_later() {
+        let (_dir, shared) = two_vaults();
+        let request = || ImportRequest::new("a.jpg", ItemType::Photo, 0);
+        let session = shared.session().expect("session");
+        shared
+            .import(session, &b"photo"[..], request())
+            .expect("import");
+
+        shared.lock();
+        let unlock = |passphrase| shared.write().expect("write").unlock(passphrase);
+        unlock(b"another horse").expect("unlock");
+        assert_eq!(
+            shared.import(session, &b"photo"[..], request()),
+            Err(VaultError::Locked)
+        );
+        let items = shared.read().expect("read").list(ListFilter::default());
+        assert!(items.expect("list").is_empty());
+    }
+
+    #[test]
+    fn locking_works_after_a_panic() {
+        let (_dir, shared) = two_vaults();
+        let panicking = std::thread::spawn({
+            let shared = Arc::clone(&shared);
+            move || {
+                let _store = shared.write();
+                panic!("for this test");
+            }
+        });
+        assert!(panicking.join().is_err());
+        assert!(shared.read().is_err());
+
+        shared.lock();
+        let mut store = shared.write().expect("usable again");
+        assert!(!store.is_unlocked());
+        store.unlock(b"correct horse").expect("unlock");
     }
 
     #[test]

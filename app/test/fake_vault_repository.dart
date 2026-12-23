@@ -140,6 +140,7 @@ class FakeVaultRepository implements VaultRepository {
     _failuresBefore = failures;
     failures = 0;
     _changeAllowed = false;
+    _inSetup = false;
     _unlocked = true;
   }
 
@@ -179,6 +180,14 @@ class FakeVaultRepository implements VaultRepository {
 
   /// As in Rust: a change needs the current secret or the recovery phrase.
   bool _changeAllowed = false;
+  bool _inSetup = false;
+
+  /// As in Rust: needs the current secret, or a vault that is being set up.
+  bool enrollPlatformKey() {
+    if (!_changeAllowed && !_inSetup) return false;
+    _changeAllowed = _inSetup = false;
+    return platformKeyEnrolled = true;
+  }
 
   @override
   Future<void> verifyPassphrase(Uint8List passphrase) async {
@@ -234,6 +243,10 @@ class FakeVaultRepository implements VaultRepository {
   @override
   Future<String> renewRecoveryPhrase() async {
     _write();
+    if (phraseConfirmed && !_changeAllowed) {
+      throw const VaultException(VaultError.internal);
+    }
+    _changeAllowed = false;
     phraseConfirmed = false;
     return recoveryWords = fakeWords('fresh');
   }
@@ -276,6 +289,7 @@ class FakeVaultRepository implements VaultRepository {
       throw const VaultException(VaultError.wrongSecretOrCorrupted);
     }
     _opened(secret == passphrase ? 'v1' : 'decoy');
+    _inSetup = !phraseConfirmed;
     return _open;
   }
 

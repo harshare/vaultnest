@@ -113,7 +113,8 @@ impl From<ScanError> for VaultError {
 }
 
 impl Documents {
-    /// Wipes everything and ends the session. Call once the vault is locked.
+    /// Wipes everything and ends the session. Call while nobody
+    /// else can use the vault, which is locked with it.
     pub(crate) fn lock(&self) {
         let mut waiting = self.waiting();
         self.session.fetch_add(1, Ordering::SeqCst);
@@ -145,7 +146,8 @@ impl Documents {
         Ok(waiting)
     }
 
-    fn check(&self, session: Session) -> Result<(), VaultError> {
+    /// Fails if `session` has ended.
+    pub(crate) fn check(&self, session: Session) -> Result<(), VaultError> {
         if self.is_current(session) {
             Ok(())
         } else {
@@ -237,7 +239,7 @@ impl SharedStore {
         // The request zeroizes them.
         request.pages = pages.iter_mut().map(|p| std::mem::take(&mut **p)).collect();
         self.documents.check(session)?;
-        let id = self.import(&pdf[..], request)?;
+        let id = self.import(session, &pdf[..], request)?;
         if let Ok(mut waiting) = self.documents.waiting_in(session) {
             waiting.scan.clear();
         }
@@ -272,7 +274,7 @@ impl SharedStore {
             return Err(VaultError::InvalidInput);
         }
         request.pages = pages.iter_mut().map(|p| std::mem::take(&mut **p)).collect();
-        self.import(input, request)
+        self.import(session, input, request)
     }
 
     /// Reads the text of one page that hasn't been read yet and makes it
@@ -593,7 +595,7 @@ mod tests {
         let session = shared.session().expect("session");
         shared.add_scan_page(session, PHOTO).expect("add");
         shared.add_pdf_page(session, PHOTO).expect("add");
-        shared.lock().expect("lock");
+        shared.lock();
         assert!(shared.scan_pages().is_empty());
         assert!(shared.documents.waiting().pdf.is_empty());
         assert_eq!(shared.session(), Err(VaultError::Locked));
@@ -633,7 +635,7 @@ mod tests {
             while shared.documents.reader.try_lock().is_ok() {
                 std::thread::yield_now();
             }
-            shared.lock().expect("lock");
+            shared.lock();
             assert_eq!(reading.join().expect("join"), Err(VaultError::Locked));
         });
         assert!(shared.documents.reader.lock().expect("reader").is_none());

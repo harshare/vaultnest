@@ -50,24 +50,39 @@ fn with_store<T>(
     Ok(f(&mut *active()?.write()?)?)
 }
 
+/// The time until the next lock, which whatever adds something needs, so that
+/// it can't end in a vault opened later.
+pub(crate) fn session() -> Result<Session, VaultError> {
+    active()?.session()
+}
+
 /// Encrypts `input` into the open vault as a new item and returns its id.
-pub(crate) fn import(input: impl Read, request: ImportRequest) -> Result<String, VaultError> {
-    Ok(active()?.import(input, request)?.to_hex())
+pub(crate) fn import(
+    session: Session,
+    input: impl Read,
+    request: ImportRequest,
+) -> Result<String, VaultError> {
+    Ok(active()?.import(session, input, request)?.to_hex())
 }
 
 /// Same for a JPEG from the camera, leaving out where it was taken.
 pub(crate) fn import_without_location(
+    session: Session,
     input: impl Read,
     request: ImportRequest,
 ) -> Result<String, VaultError> {
-    import(WithoutLocation::new(input), request)
+    import(session, WithoutLocation::new(input), request)
 }
 
 /// Starts a video in the open vault. One that was still running is dropped.
-pub(crate) fn start_recording(request: ImportRequest, info: Mp4Info) -> Result<(), VaultError> {
+pub(crate) fn start_recording(
+    session: Session,
+    request: ImportRequest,
+    info: Mp4Info,
+) -> Result<(), VaultError> {
     let mut current = RECORDING.lock().unwrap_or_else(PoisonError::into_inner);
     *current = None;
-    *current = Some(Recording::start(active()?, request, info)?);
+    *current = Some(Recording::start(active()?, session, request, info)?);
     Ok(())
 }
 
@@ -95,12 +110,6 @@ pub(crate) fn finish_recording() -> Result<String, VaultError> {
 /// Drops it, if there is one. Nothing of it is kept.
 pub(crate) fn cancel_recording() {
     *RECORDING.lock().unwrap_or_else(PoisonError::into_inner) = None;
-}
-
-/// The time until the next lock, which the functions below need, so that a
-/// photo or PDF can't end in a vault opened later.
-pub(crate) fn document_session() -> Result<Session, VaultError> {
-    active()?.session()
 }
 
 /// Adds a photo (JPEG or PNG) to the scan and returns the new page's id.
@@ -278,30 +287,30 @@ mod tests {
         );
         let photo = ImportRequest::new("a.jpg", ItemType::Photo, 0);
         assert_eq!(
-            import_without_location(&b"not a jpeg"[..], photo),
+            import_without_location(session().expect("session"), &b"not a jpeg"[..], photo),
             Err(VaultError::Storage)
         );
 
         // And documents.
         assert_eq!(
-            document_session().and_then(|s| add_scan_page(s, b"not a photo")),
+            session().and_then(|s| add_scan_page(s, b"not a photo")),
             Err(VaultError::InvalidInput)
         );
-        let session = document_session().expect("session");
+        let vault = session().expect("session");
         let pdf = || ImportRequest::new("a.pdf", ItemType::Document, 0);
-        add_pdf_page(session, b"dropped").expect("page");
+        add_pdf_page(vault, b"dropped").expect("page");
         clear_pdf();
         assert_eq!(
-            import_pdf(session, &b"%PDF-"[..], pdf()),
+            import_pdf(vault, &b"%PDF-"[..], pdf()),
             Err(VaultError::InvalidInput)
         );
-        add_pdf_page(session, b"picture").expect("page");
-        let document = import_pdf(session, &b"%PDF-"[..], pdf()).expect("import");
+        add_pdf_page(vault, b"picture").expect("page");
+        let document = import_pdf(vault, &b"%PDF-"[..], pdf()).expect("import");
         assert_eq!(api.read_page(document, 0), Ok(b"picture".to_vec()));
 
         // Media goes the same way.
         let request = || ImportRequest::new("a.mp4", ItemType::Video, 0);
-        let item = import(&b"video bytes"[..], request()).expect("import");
+        let item = import(vault, &b"video bytes"[..], request()).expect("import");
         api.verify(item.clone()).expect("verify");
         assert_eq!(item_size(&item), Ok(11));
         assert_eq!(
@@ -328,7 +337,8 @@ mod tests {
 
         assert_eq!(read_at(&item, 0, &mut buf), Err(VaultError::Locked));
         assert_eq!(export(&item, &mut Vec::new()), Err(VaultError::Locked));
-        assert_eq!(import(&b"x"[..], request()), Err(VaultError::Locked));
+        assert_eq!(import(vault, &b"x"[..], request()), Err(VaultError::Locked));
+        assert_eq!(session(), Err(VaultError::Locked));
 
         // Restoring needs a backup that Dart opened, and a cancelled one is
         // gone.

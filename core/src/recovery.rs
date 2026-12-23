@@ -30,13 +30,14 @@ impl RecoveryPhrase {
     /// ignored. Fails with [`CoreError::InvalidRecoveryPhrase`] unless it is
     /// exactly 24 words from the English list with a valid checksum.
     pub fn parse(phrase: &str) -> Result<Self> {
-        let normalized = Zeroizing::new(
-            phrase
-                .split_whitespace()
-                .map(str::to_lowercase)
-                .collect::<Vec<_>>()
-                .join(" "),
-        );
+        // Large enough not to grow, which would leave copies behind.
+        let mut normalized = Zeroizing::new(String::with_capacity(2 * phrase.len()));
+        for word in phrase.split_whitespace() {
+            if !normalized.is_empty() {
+                normalized.push(' ');
+            }
+            normalized.extend(word.chars().flat_map(char::to_lowercase));
+        }
         let mnemonic = Mnemonic::parse_in_normalized(Language::English, &normalized)
             .map_err(|_| CoreError::InvalidRecoveryPhrase)?;
         if mnemonic.word_count() != RECOVERY_WORDS {

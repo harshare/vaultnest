@@ -17,6 +17,7 @@ use vault_core::store::ImportRequest;
 use zeroize::Zeroizing;
 
 use crate::api::vault::VaultError;
+use crate::documents::Session;
 use crate::shared::SharedStore;
 
 /// Writes waiting to be encrypted. The MP4 writer makes them up to 256 KiB
@@ -31,15 +32,14 @@ pub(crate) struct Recording {
 }
 
 impl Recording {
-    /// Starts importing a new video into the open vault.
+    /// Starts importing a new video into the vault that `session` is of.
     pub(crate) fn start(
         store: Arc<SharedStore>,
+        session: Session,
         request: ImportRequest,
         info: Mp4Info,
     ) -> Result<Self, VaultError> {
-        if !store.read()?.is_unlocked() {
-            return Err(VaultError::Locked);
-        }
+        store.documents.check(session)?;
         let (sender, receiver) = mpsc::sync_channel(QUEUE);
         let mp4 = Mp4Writer::new(Sender(sender), info).map_err(|_| VaultError::InvalidInput)?;
         let import = thread::Builder::new()
@@ -50,7 +50,7 @@ impl Recording {
                     position: 0,
                     ended: false,
                 };
-                store.import(input, request).map(|id| id.to_hex())
+                store.import(session, input, request).map(|id| id.to_hex())
             })
             .map_err(|_| VaultError::Internal)?;
         Ok(Self { mp4, import })
@@ -165,6 +165,7 @@ mod tests {
     fn start(store: &Arc<SharedStore>) -> Result<Recording, VaultError> {
         Recording::start(
             Arc::clone(store),
+            store.session()?,
             ImportRequest::new("clip.mp4", ItemType::Video, 0),
             Mp4Info {
                 created_at: 0,
@@ -226,7 +227,7 @@ mod tests {
         // Locked meanwhile, while no frames arrive.
         let mut recording = start(&store).expect("start");
         frame(&mut recording, 0).expect("frame");
-        store.lock().expect("lock doesn't wait for the camera");
+        store.lock();
         assert_eq!(recording.finish(), Err(VaultError::Locked));
         assert_eq!(count(&blobs), 1);
         assert_eq!(start(&store).err(), Some(VaultError::Locked));
