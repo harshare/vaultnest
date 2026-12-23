@@ -210,6 +210,7 @@ void main() {
       await tapText(tester, 'Save');
       expect(find.textContaining("Couldn't read or write"), findsOneWidget);
       expect(container.read(setupProvider), isA<SetupNewSecret>());
+      expect(find.textContaining('will no longer work'), findsOneWidget);
 
       repo.failWrites = false;
       await enter(tester, 'passphrase', '471082');

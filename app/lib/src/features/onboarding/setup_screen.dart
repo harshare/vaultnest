@@ -130,8 +130,8 @@ class _NewSecretStepState extends ConsumerState<_NewSecretStep> {
       children: [
         NewSecretForm(
           title: 'Choose a new PIN, pattern or passphrase',
-          message: 'It replaces the one you forgot. Your recovery phrase '
-              'stays the same.',
+          message: 'It replaces your old PIN, pattern or passphrase, which '
+              'will no longer work. Your recovery phrase stays the same.',
           submitLabel: 'Save',
           busy: _busy,
           error: _error,
