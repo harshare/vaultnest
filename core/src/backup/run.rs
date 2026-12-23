@@ -123,7 +123,12 @@ pub fn run(root: &Path, metered: bool, remote: &mut dyn Remote) -> Result<RunRep
         let mine = files.iter().filter(|f| belongs_to(&f.name, id));
         let mine: Vec<&RemoteFile> = mine.collect();
         let result = if state.deleting {
-            delete_all(&backup, &state, &mine, remote).map(|()| Outcome::Completed)
+            delete_all(&backup, &state, &mine, remote).map(|()| {
+                // Of a removed decoy, only the backup's state was left. This
+                // fails for any other vault, whose directory isn't empty.
+                let _ = fs::remove_dir(&dir);
+                Outcome::Completed
+            })
         } else {
             Run {
                 vault: id,

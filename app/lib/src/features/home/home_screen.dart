@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/backup/backup_screen.dart';
+import 'package:vault/src/features/decoy/decoy_screen.dart';
+import 'package:vault/src/features/disguise/disguise_screen.dart';
 import 'package:vault/src/features/home/failed_attempts_notice.dart';
 import 'package:vault/src/features/security/biometric_widgets.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
@@ -49,6 +51,8 @@ class HomeScreen extends StatelessWidget {
             title: const Text('Change PIN, pattern or passphrase'),
             onTap: () => context.push('/change-secret'),
           ),
+          const DecoyTile(),
+          const DisguiseTile(),
         ],
       ),
     );

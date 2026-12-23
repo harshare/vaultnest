@@ -143,6 +143,7 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 - **New biometric enrolled:** the Keystore throws `KeyPermanentlyInvalidatedException`. The app deletes the key and the wrapped blob, turns biometrics off and asks for the passphrase.
 - **Disable:** removes the open vault's platform slot (`removePlatformKey`) and deletes the Keystore key and blob.
 - **Not backed up:** the wrapped key sits in `noBackupFilesDir`, since the Keystore key can't leave the device.
+- **Not in a vault that has a decoy** (see [The decoy](#the-decoy)).
 - **One per install:** enabling from another vault replaces the stored key. The first vault's slot stays in its header, but its key is gone, so the slot can't be used.
 - **Android 11+ only:** per-use `AUTH_BIOMETRIC_STRONG` keys need API 30. Older devices use the passphrase.
 - **Dart sees only status strings** over the `vaultnest/security` channel. `hasPlatformKey` reports only the open vault, so a decoy reveals nothing about another vault's settings.
@@ -167,6 +168,19 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 - **Camera** (`camera/`): opened from the home screen, Photos & videos or an album, which then gets what is captured. Photo or video, flash, front or back, and the location switch. Back ends a recording before it leaves.
 - **Viewer** (`viewer_screen.dart`): swipe between items, pinch or double-tap to zoom, and videos play when tapped. Photos are decoded at up to 4096 px a side, so a very large one can't exhaust memory.
 - **Deleting items** (`delete_items.dart`): from the viewer, or several at once by selecting them. Always confirmed first, because there is no trash or undo. It calls `VaultRepository.delete` for each item (see [Delete](#delete)) and then clears Flutter's image cache, so decoded copies don't stay there until lock.
+
+### Calculator disguise (`features/disguise/`, Android)
+
+- **Icon and name:** `Disguise.kt` enables one of two launcher activities: `MainActivity` or `CalculatorActivity`, an empty subclass with a calculator icon and the name "Calculator". The plan asked for `activity-alias` entries. Those would work for users, but `flutter run` and the integration tests only find a launcher entry on a real `<activity>`.
+- Android ends the activity whose entry is disabled. So the app locks the vault, switches and closes itself, which also takes the old card off the list of recent apps.
+- **What still says "vault":** the name of the app as a whole (`android:label` on `<application>`), which can't change at runtime. Android uses it in its app settings and permission prompts. In recent apps, the card shows the calculator icon, but Android's own launcher titles the menu behind that icon with the app's name and has TalkBack read "vault Calculator" ([`TaskUtils.getTitle`](https://android.googlesource.com/platform/packages/apps/Launcher3/+/master/quickstep/src/com/android/quickstep/TaskUtils.java)). A neutral name would fix that, but the undisguised app would then ask for the camera under a name its user doesn't know.
+- Android remembers the choice, even if the app's data is cleared. `main()` reads it before the first frame.
+- **The calculator** (`calculator.dart`) works like any other: operator precedence, percent, decimals, sign, backspace. While the app is disguised, the router shows it wherever it would show `/unlock`.
+- **Opening the vault:** at least 6 digits, nothing else, then `=`. The number is shown at once and the PIN is tried in the background. A wrong one is not reported, but counts for the [delays](#wrong-attempt-delays), so typing five long numbers and `=` in a row starts a wait.
+- **Holding `=`** shows the real unlock screen, for patterns, passphrases, biometrics, the recovery phrase and the countdown. Leaving the app or opening a vault puts the calculator back. This is not a secret: it is in the public source.
+- The disguise belongs to the phone, so every vault shows the same setting.
+- The PIN is visible while it is typed, and is an ordinary Dart string, as in `SecretTextField`.
+- With the disguise on, `flutter run` can't start the app. Turn it off first, or run `adb shell pm enable com.example.vault/.MainActivity`.
 
 ### Large vaults
 
@@ -285,7 +299,12 @@ What each protection relies on:
 - There are no names, extensions or dates on disk. Every file's modification time is set to 2000-01-01 (best effort).
 - Each record is bound to its own file name and vault, so swapping records between items or vaults makes them fail to decrypt.
 - Blobs are bound to their vault and blob id, so they can't be swapped either.
-- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed, whether the camera keeps the location and whether the passphrase opens the backup (the last two missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id, document fields (type, expiry date, masked number) and OCR text.
+- **Sizes are padded** before encryption (`core/src/store/padding.rs`), so that a file's size doesn't show which original it is, or which vault it belongs to.
+  - Blobs: zeros up to the next of 8 steps between powers of two, and at least 16 KiB. That costs at most 1/8 for files over 16 KiB, about 6% on average. Most thumbnails end up the same size.
+  - Records: trailing spaces, which JSON allows, with the same steps and at least 1 KiB. Settings records all have the same size, with or without a decoy.
+  - The backup manifest is padded like a blob.
+  - No format changed: the padding is part of the plaintext, and the real size is in the item's sealed record. Items imported before padding stay as they are and can still be read.
+- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed, whether the camera keeps the location, whether the passphrase opens the backup and the id of the vault's decoy (the last three missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id and size, document fields (type, expiry date, masked number) and OCR text.
 - Writes are atomic (temp file, fsync, rename).
 - **Crash cleanup at unlock:** leftover `.tmp` files are deleted. Blobs no record refers to are deleted too, but only if every record decrypted, so a corrupted record never causes data loss.
 - **Records that fail to decrypt** are skipped and counted (`skipped_records()`), not deleted.
@@ -293,9 +312,35 @@ What each protection relies on:
 ### Multiple vaults and the decoy
 
 - Each vault is an independent directory with its own master key.
-- `unlock(passphrase)` runs the KDF against **every** vault, with no early exit, and opens the one that matches. Real and decoy vaults share one unlock screen, and unlock time doesn't depend on which one opened.
+- `unlock(passphrase)` runs the KDF against **every** vault, with no early exit, and opens the one that matches. Real and decoy vaults share one unlock screen.
+- **Unlock time:** loading a vault takes longer the more it holds. With more than one vault, loading is stretched to at least 0.5 s, so a nearly empty decoy doesn't open faster. A vault that needs longer than that to load is still slower. On a 4-core server, 10,000 items with 300 words of OCR text each load in under 0.2 s; phones are slower, and that hasn't been measured. Each extra vault adds one key derivation to every unlock, right or wrong, so someone who times it can tell how many there are.
 - `create_vault` refuses a passphrase that already opens another vault.
 - **Not hidden:** the number of vault directories and their sizes are visible on disk. A decoy resists casual coercion only, as the threat model says.
+
+### The decoy
+
+`core/src/store/decoy.rs`, `app/lib/src/features/decoy/`. A decoy is an ordinary vault. The only link to it is its id in the sealed settings of the vault it was made from.
+
+**Inside the decoy, everything looks as in a vault without one:**
+
+| What | How |
+|---|---|
+| "Decoy vault" on the home screen | There in every vault. In the decoy it says "Off", and making another decoy from there works |
+| Setup | The decoy's recovery phrase is shown once when it is made, and counts as confirmed. Otherwise the decoy would ask about it when first opened |
+| Choosing a PIN that opens another vault | "Choose a different PIN, pattern or passphrase", the same as for the vault's own PIN. Someone who suspects why has a guess confirmed, but could have tried it on the unlock screen. Each decoy made or PIN changed counts for the same delays |
+| Biometric unlock | The unlock screen offers it for the whole install. If it opened the real vault, the switch inside the decoy would say "Off" and contradict that. So making a decoy turns it off for the real vault, and Rust refuses to turn it on again. It can be turned on in the decoy |
+| Backup | Settings and status are per vault. The upload bar only shows while the open vault itself has something to upload |
+| Calculator disguise | One setting for the phone, the same in every vault |
+
+**Making one** needs the current PIN, pattern or passphrase first. **Deleting it** from the real vault overwrites its key slots, which makes the rest unreadable, and then deletes the files. If it was backed up, only its backup state stays until the next run has deleted the backup.
+
+**With backup and restore:**
+
+- Each vault has its own backup, off by default. The storage shows how many vaults are backed up, so the app advises against turning it on in a decoy.
+- A restore opens only the backup whose words were typed and never mentions others. The app offers a restore only when it has no vault yet, so on a new phone the decoy has to be made again. The link in the restored vault then points to nothing, which counts as no decoy.
+- **Known gap:** if the user gave Google permission for one vault's backup, turning on backup in the other doesn't ask again. Asking anyway would let the account change for both.
+
+If a decoy that has its own decoy is deleted, that third vault stays and can only be opened with its own PIN.
 
 ### Wrong-attempt delays
 
@@ -328,7 +373,7 @@ What each protection relies on:
 
 ### Search
 
-- At unlock, the decrypted records feed an in-memory inverted index of names, OCR text and document types.
+- The first search after an unlock builds an in-memory inverted index of names, OCR text and document types from the decrypted records. Not the unlock itself: with a lot of OCR text the index takes far longer than loading, which would tell a full vault from a nearly empty decoy.
 - Tokens are runs of letters or digits, lower-cased. A query matches when every query word is a prefix of some token.
 - No file content is decrypted to search, and the index is never written to disk.
 - **No searchable encryption on disk:** we deliberately avoid on-disk schemes such as blind indexes, which leak query and access patterns.
@@ -355,7 +400,8 @@ What each protection relies on:
 
 ### Known leaks
 
-- Blob sizes reveal approximate file sizes; no padding yet.
+- Padded blob sizes still reveal roughly how large files are, to within 1/8. Blobs from before padding show it exactly.
+- The number of vaults, and how much each holds.
 - The number of items is visible.
 - Directory modification times change.
 - The wrong-attempt counter is readable.
@@ -481,3 +527,4 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-21 | `VaultStore::change_passphrase` now needs `verify_passphrase` (current passphrase) or an unlock with the recovery phrase first, once per change. Wrong current passphrases use the wrong-attempt counter; repeated changes are delayed as well. No change to algorithms, parameters or file formats | `core/src/store/tests.rs`: refused when only unlocked (passphrase or platform key), after a wrong, empty or other vault's passphrase, after a re-lock and for a second change; other slots keep working; delays for wrong ones and for repeated changes; locked error |
 | 2026-12-21 | In-vault camera. No change to algorithms, keys or file formats: photos and videos go through the existing import. The sealed `settings` record gains `camera_keeps_location` (defaults to no). `VaultStore::set_thumbnail` replaces a thumbnail blob. A recording is imported while it is made, and must end with an explicit marker, so a cut-off one is never stored as complete | `core/src/store/tests.rs`: setting is sealed, survives a restart, locked errors, old records still load; thumbnail replaced without leftovers, bad image, locked. `core/src/media/`: location removed in both byte orders, unparseable Exif and XMP blanked; every MP4 sample found through the index. `app/rust/src/recording.rs`: read back in full, dropped, empty and locked recordings leave nothing |
 | 2026-12-22 | Encrypted backup and restore. New backup head format v1: a copy of the vault header and a manifest in encrypted file format v1 under MK, bound to vault id, generation and key slots. `VaultHeader::for_backup` leaves out the platform slot and, unless the user allows it, replaces the salt and passphrase slot with random bytes. The sealed `settings` record gains `backup_passphrase` (defaults to no). `secure_delete` renames before overwriting. No change to algorithms, keys, KDF parameters or existing formats | `core/tests/backup_restore.rs`: back up, wipe, restore, every file byte for byte. `core/src/backup/tests.rs`: head round trip, wrong key, tampering, truncation, head under another name, exchanged key slots; PIN refused by default; incremental, interrupted and stale runs; other phone, rollback, damaged vault; damaged, missing and swapped blobs on restore; no plaintext or names in the storage |
+| 2026-12-22 | Decoy vault and size padding. No change to algorithms, keys, KDF parameters or formats. Content, thumbnails and the backup manifest are padded with zeros or spaces before encryption, records with spaces. The sealed item record gains `thumbnail_size` and the sealed `settings` record gains `decoy`. `create_decoy` needs `verify_passphrase`, counts for the change delays and removes the platform slot; `enroll_platform_key` is refused in a vault that has a decoy. `remove_decoy` overwrites the key slots first. With several vaults, loading after unlock takes at least 0.5 s | `core/src/store/decoy_tests.rs`: neither vault sees the other's items, albums or search results, even by id; nothing in the decoy differs from a vault without one; delays; biometrics; removal with and without a backup; load time; same file sizes in both vaults; content of every size around the steps reads back exactly; unpadded items still read, too short ones fail. `core/src/store/padding.rs` unit tests. Existing tampering, truncation and wrong-key tests cover padded files |

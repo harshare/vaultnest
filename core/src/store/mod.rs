@@ -15,13 +15,17 @@
 //! stopping early, so a decoy vault and a real vault share one unlock
 //! screen and unlock time does not reveal which one opened.
 //!
+//! Sizes are padded (see [`padding`]), so they say little about the content.
+//!
 //! While a vault is unlocked, its master key, metadata and search index
 //! are held in memory; [`VaultStore::lock`] drops and zeroizes all of them.
 
 mod attempts;
 mod backup;
+mod decoy;
 pub(crate) mod fsutil;
 pub mod model;
+pub(crate) mod padding;
 mod search;
 mod thumbnail;
 
@@ -29,8 +33,8 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use zeroize::Zeroizing;
 
@@ -51,6 +55,7 @@ pub use thumbnail::THUMBNAIL_MAX_SIDE;
 
 use attempts::Attempts;
 use model::{Record, RecordFile, VaultSettings, RECORD_VERSION};
+use padding::{pad_json, padded_record_len, Padded, Unpadded};
 use search::SearchIndex;
 
 pub(crate) const VAULTS_DIR: &str = "vaults";
@@ -62,6 +67,9 @@ const LABEL_RECORD: &[u8] = b"vaultnest/v1/record";
 /// Photos up to this size are held in memory at import to make a thumbnail.
 /// Larger ones are streamed and get no generated thumbnail.
 const MAX_PHOTO_IN_MEMORY: u64 = 64 * 1024 * 1024;
+/// With several vaults, loading the one that was unlocked takes at least this
+/// long. Otherwise a nearly empty decoy would open faster than a full vault.
+const MIN_LOAD_TIME: Duration = Duration::from_millis(500);
 
 /// Result of [`VaultStore::create_vault`].
 #[derive(Debug)]
@@ -100,13 +108,15 @@ struct Session {
     master_key: MasterKey,
     items: HashMap<ItemId, ItemMeta>,
     albums: HashMap<AlbumId, Album>,
-    index: SearchIndex,
+    /// Built by the first search: doing it at unlock would make a vault with
+    /// a lot of OCR text open noticeably slower than a nearly empty decoy.
+    index: OnceLock<SearchIndex>,
     settings: VaultSettings,
     skipped_records: usize,
     /// Whether the passphrase may be changed: the user just proved they know
     /// the current one, or the recovery phrase.
     change_allowed: bool,
-    /// Passphrase changes since unlock, and when the last one was.
+    /// Passphrase changes and decoys made since unlock, and when the last one was.
     changes: u32,
     last_change: i64,
     /// Tells this session apart from any other, including a later one of the
@@ -171,16 +181,30 @@ impl VaultStore {
         self.check_passphrase_unused(passphrase, None)?;
         // Starting afresh instead of finishing a restore.
         self.discard_restore();
+        // The recovery phrase starts unconfirmed.
+        self.write_new_vault(VaultId::random(), passphrase, params, false)
+    }
 
+    fn write_new_vault(
+        &self,
+        vault_id: VaultId,
+        passphrase: &[u8],
+        params: KdfParams,
+        recovery_confirmed: bool,
+    ) -> Result<CreatedVault> {
         let created = VaultHeader::create(passphrase, params)?;
-        let vault_id = VaultId::random();
         let dir = self.vault_dir(vault_id);
         fs::create_dir(&dir)?;
         fs::create_dir(dir.join(RECORDS_DIR))?;
         fs::create_dir(dir.join(BLOBS_DIR))?;
-        // The recovery phrase starts unconfirmed. The header goes last: the
-        // vault only exists once it is there.
-        let session = Session::empty(vault_id, dir, created.header, created.master_key, false);
+        // The header goes last: the vault only exists once it is there.
+        let session = Session::empty(
+            vault_id,
+            dir,
+            created.header,
+            created.master_key,
+            recovery_confirmed,
+        );
         session.write_settings()?;
         session.write_header(&session.header)?;
         Ok(CreatedVault {
@@ -306,9 +330,7 @@ impl VaultStore {
         self.check_passphrase_unused(new_passphrase, Some(session.vault_id))?;
         let session = self.session_mut()?;
         session.update_header(|header, mk| header.change_passphrase(mk, new_passphrase, params))?;
-        session.change_allowed = false;
-        session.changes = session.changes.saturating_add(1);
-        session.last_change = now();
+        session.spend_change();
         Ok(())
     }
 
@@ -387,8 +409,13 @@ impl VaultStore {
         Ok(self.session()?.skipped_records)
     }
 
-    /// Enrols a platform key for the unlocked vault.
+    /// Enrols a platform key for the unlocked vault. Fails with
+    /// [`CoreError::InvalidInput`] if it has a decoy (see
+    /// [`VaultStore::create_decoy`]).
     pub fn enroll_platform_key(&mut self, key: &PlatformKey) -> Result<()> {
+        if self.has_decoy()? {
+            return Err(CoreError::InvalidInput);
+        }
         self.session_mut()?
             .update_header(|header, mk| header.set_platform_key(mk, key))
     }
@@ -454,12 +481,17 @@ impl VaultStore {
         let s = self.session()?;
         let meta = s.items.get(&id).ok_or(CoreError::NotFound)?;
         let file = File::open(s.blob_path(meta.content_blob))?;
+        let mut output = Unpadded::new(output, meta.size);
         decrypt_file(
             &s.master_key,
             &s.blob_file_id(meta.content_blob),
             BufReader::new(file),
-            output,
-        )
+            &mut output,
+        )?;
+        if !output.is_complete() {
+            return Err(CoreError::Decrypt);
+        }
+        Ok(meta.size)
     }
 
     /// Reads part of an item's plaintext, starting at `offset`, for video
@@ -470,7 +502,11 @@ impl VaultStore {
     /// the vault locks.
     pub fn read_at(&self, id: ItemId, offset: u64, buf: &mut [u8]) -> Result<usize> {
         let s = self.session()?;
-        let blob = s.items.get(&id).ok_or(CoreError::NotFound)?.content_blob;
+        let meta = s.items.get(&id).ok_or(CoreError::NotFound)?;
+        let blob = meta.content_blob;
+        // Not into the padding.
+        let left = meta.size.saturating_sub(offset).min(buf.len() as u64);
+        let buf = &mut buf[..left as usize];
         let mut open = s.reader.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((current, reader)) = open.as_mut() {
             if *current == blob {
@@ -488,11 +524,7 @@ impl VaultStore {
     /// original. The plaintext goes to `output`, normally
     /// [`std::io::sink`]; one that fails stops the check early.
     pub fn verify<W: Write>(&self, id: ItemId, output: W) -> Result<()> {
-        let size = self.get(id)?.size;
-        if self.read_stream(id, output)? != size {
-            return Err(CoreError::Decrypt);
-        }
-        Ok(())
+        self.read_stream(id, output).map(|_| ())
     }
 
     /// The decrypted thumbnail (JPEG), if the item has one.
@@ -503,7 +535,15 @@ impl VaultStore {
             None => Ok(None),
             Some(blob) => {
                 let sealed = fs::read(s.blob_path(blob))?;
-                decrypt_bytes(&s.master_key, &s.blob_file_id(blob), &sealed).map(Some)
+                let mut thumbnail = decrypt_bytes(&s.master_key, &s.blob_file_id(blob), &sealed)?;
+                if let Some(size) = meta.thumbnail_size {
+                    let size = usize::try_from(size).map_err(|_| CoreError::Malformed)?;
+                    if thumbnail.len() < size {
+                        return Err(CoreError::Decrypt);
+                    }
+                    thumbnail.truncate(size);
+                }
+                Ok(Some(thumbnail))
             }
         }
     }
@@ -518,7 +558,7 @@ impl VaultStore {
         let thumbnail = thumbnail::make_thumbnail(source).ok_or(CoreError::InvalidInput)?;
         let blob = BlobId::random();
         let pending = PendingBlobs(vec![s.blob_path(blob)]);
-        s.write_blob(blob, &thumbnail[..])?;
+        meta.thumbnail_size = Some(s.write_blob(blob, &thumbnail[..])?);
         let old = meta.thumbnail_blob.replace(blob);
         s.save_item(meta)?;
         pending.keep();
@@ -552,7 +592,8 @@ impl VaultStore {
     /// file content is decrypted.
     pub fn search(&self, query: &str) -> Result<Vec<ItemMeta>> {
         let s = self.session()?;
-        let ids = s.index.search(query);
+        let index = s.index.get_or_init(|| SearchIndex::new(s.items.values()));
+        let ids = index.search(query);
         Ok(sorted(ids.iter().filter_map(|id| s.items.get(id))))
     }
 
@@ -566,7 +607,9 @@ impl VaultStore {
         // are removed at the next unlock.
         fsutil::secure_delete(&s.record_path(id.as_bytes()))?;
         s.items.remove(&id);
-        s.index.remove(&meta);
+        if let Some(index) = s.index.get_mut() {
+            index.remove(&meta);
+        }
         *s.reader.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
         fsutil::secure_delete(&s.blob_path(meta.content_blob))?;
         if let Some(thumb) = meta.thumbnail_blob {
@@ -689,8 +732,10 @@ impl VaultStore {
     {
         self.lock();
         let mut found = None;
+        let headers = self.vault_headers()?;
+        let several = headers.len() > 1;
         // No early exit: try every vault so timing does not show which matched.
-        for (id, header) in self.vault_headers()? {
+        for (id, header) in headers {
             if let Ok(master_key) = try_unlock(&header) {
                 if found.is_none() {
                     found = Some((id, header, master_key));
@@ -698,7 +743,11 @@ impl VaultStore {
             }
         }
         let (vault_id, header, master_key) = found.ok_or(CoreError::Decrypt)?;
+        let started = Instant::now();
         let session = Session::load(vault_id, self.vault_dir(vault_id), header, master_key)?;
+        if several {
+            std::thread::sleep(MIN_LOAD_TIME.saturating_sub(started.elapsed()));
+        }
         self.open_session(session);
         Ok(vault_id)
     }
@@ -727,12 +776,13 @@ impl Session {
             master_key,
             items: HashMap::new(),
             albums: HashMap::new(),
-            index: SearchIndex::default(),
+            index: OnceLock::new(),
             settings: VaultSettings {
                 id: ItemId::random(),
                 recovery_confirmed,
                 camera_keeps_location: false,
                 backup_passphrase: false,
+                decoy: None,
             },
             skipped_records: 0,
             change_allowed: false,
@@ -769,7 +819,6 @@ impl Session {
             };
             match session.read_record(&path, record_id.as_bytes()) {
                 Ok(Record::Item(meta)) if meta.id == record_id => {
-                    session.index.insert(&meta);
                     session.items.insert(meta.id, meta);
                 }
                 Ok(Record::Album(album)) if album.id.as_bytes() == record_id.as_bytes() => {
@@ -823,14 +872,13 @@ impl Session {
             self.write_blob(content_blob, input)?
         };
 
-        let thumbnail_blob = match thumbnail {
+        let (thumbnail_blob, thumbnail_size) = match thumbnail {
             Some(thumb) => {
                 let blob = BlobId::random();
                 blobs.0.push(self.blob_path(blob));
-                self.write_blob(blob, &thumb[..])?;
-                Some(blob)
+                (Some(blob), Some(self.write_blob(blob, &thumb[..])?))
             }
-            None => None,
+            None => (None, None),
         };
 
         Ok(PreparedImport {
@@ -844,6 +892,7 @@ impl Session {
                 size,
                 content_blob,
                 thumbnail_blob,
+                thumbnail_size,
                 document: request.document.take(),
                 ocr_text: request.ocr_text.take(),
             },
@@ -851,23 +900,25 @@ impl Session {
         })
     }
 
-    /// Encrypts `input` into a new blob file. Returns plaintext size.
+    /// Encrypts `input`, padded, into a new blob file. Returns the size of
+    /// `input`.
     fn write_blob<R: Read>(&self, blob: BlobId, input: R) -> Result<u64> {
         let path = self.blob_path(blob);
         let (file, tmp) = fsutil::create_tmp(&path)?;
         let mut writer = BufWriter::new(file);
+        let mut input = Padded::new(input);
         let written = encrypt_file(
             &self.master_key,
             &self.blob_file_id(blob),
-            input,
+            &mut input,
             &mut writer,
         )
-        .and_then(|size| {
+        .and_then(|_| {
             let file = writer
                 .into_inner()
                 .map_err(|e| CoreError::from(e.into_error()))?;
             fsutil::commit_tmp(file, &tmp, &path)?;
-            Ok(size)
+            Ok(input.content_len())
         });
         if written.is_err() {
             let _ = fsutil::secure_delete(&tmp);
@@ -878,10 +929,13 @@ impl Session {
     /// Writes an item record and updates the in-memory state and index.
     fn save_item(&mut self, meta: ItemMeta) -> Result<()> {
         self.write_record(meta.id.as_bytes(), &RecordRef::Item(&meta))?;
-        if let Some(old) = self.items.remove(&meta.id) {
-            self.index.remove(&old);
+        let old = self.items.remove(&meta.id);
+        if let Some(index) = self.index.get_mut() {
+            if let Some(old) = old {
+                index.remove(&old);
+            }
+            index.insert(&meta);
         }
-        self.index.insert(&meta);
         self.items.insert(meta.id, meta);
         Ok(())
     }
@@ -890,6 +944,14 @@ impl Session {
         self.write_record(album.id.as_bytes(), &RecordRef::Album(&album))?;
         self.albums.insert(album.id, album);
         Ok(())
+    }
+
+    /// Uses up what [`VaultStore::verify_passphrase`] allowed, and counts it
+    /// for the delay.
+    fn spend_change(&mut self) {
+        self.change_allowed = false;
+        self.changes = self.changes.saturating_add(1);
+        self.last_change = now();
     }
 
     fn change_settings(&mut self, change: impl FnOnce(&mut VaultSettings)) -> Result<()> {
@@ -939,7 +1001,8 @@ impl Session {
             v: RECORD_VERSION,
             record,
         };
-        let plaintext = Zeroizing::new(serde_json::to_vec(&file).map_err(|_| CoreError::Encrypt)?);
+        let json = Zeroizing::new(serde_json::to_vec(&file).map_err(|_| CoreError::Encrypt)?);
+        let plaintext = pad_json(&json, padded_record_len);
         let sealed = aead::seal(
             self.master_key.secret(),
             &plaintext,
@@ -1056,5 +1119,7 @@ pub(crate) fn now() -> i64 {
         .unwrap_or(0)
 }
 
+#[cfg(test)]
+mod decoy_tests;
 #[cfg(test)]
 mod tests;

@@ -140,6 +140,10 @@ pub struct ItemMeta {
     /// Blob holding the encrypted thumbnail, if one was made.
     #[zeroize(skip)]
     pub thumbnail_blob: Option<BlobId>,
+    /// Plaintext size of the thumbnail. Missing in records written before
+    /// thumbnails were padded.
+    #[serde(default)]
+    pub thumbnail_size: Option<u64>,
     /// Document fields, for documents.
     pub document: Option<DocumentFields>,
     /// Text recognised in the item (OCR), searchable.
@@ -277,6 +281,10 @@ pub(crate) struct VaultSettings {
     /// backup existed.
     #[serde(default)]
     pub backup_passphrase: bool,
+    /// The decoy made from this vault. A decoy itself has none, unless one
+    /// was made from inside it.
+    #[serde(default)]
+    pub decoy: Option<VaultId>,
 }
 
 pub(crate) const RECORD_VERSION: u8 = 1;

@@ -388,6 +388,27 @@ impl VaultApi {
         result
     }
 
+    /// Creates a decoy for the open vault and returns its own 24 words. Show
+    /// once, never store. Needs [`VaultApi::verify_passphrase`] first. Turns
+    /// biometric unlock off for the open vault.
+    pub fn create_decoy(&self, mut passphrase: Vec<u8>) -> Result<String, VaultError> {
+        let result = self
+            .write()
+            .and_then(|mut s| Ok(s.create_decoy(&passphrase, KdfParams::MOBILE)?));
+        passphrase.zeroize();
+        Ok(result?.to_words().to_string())
+    }
+
+    /// Whether the open vault has a decoy. In the decoy this is false.
+    pub fn has_decoy(&self) -> Result<bool, VaultError> {
+        Ok(self.read()?.has_decoy()?)
+    }
+
+    /// Deletes the open vault's decoy, everything in it and its backup.
+    pub fn remove_decoy(&self) -> Result<(), VaultError> {
+        Ok(self.write()?.remove_decoy()?)
+    }
+
     /// Replaces the open vault's recovery phrase and returns the new 24
     /// words. Show once, never store. The old phrase stops working.
     pub fn renew_recovery_phrase(&self) -> Result<String, VaultError> {

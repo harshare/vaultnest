@@ -1,6 +1,6 @@
 # Threat model
 
-Status: v0.3. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
+Status: v0.4. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
 
 The app is a private photo/video vault and document hub (scan, OCR, expiry reminders, redacted sharing) for Android and iOS. No accounts, no ads, no tracking. Content is encrypted on the device before it is stored, backed up or shared.
 
@@ -24,7 +24,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
 
 ### 1. Someone who picks up an unlocked phone
 
-- **Defend:** a locked vault. With the vault locked, they see the app and nothing inside it.
+- **Defend:** a locked vault. With the vault locked, they see the app and nothing inside it. With the calculator disguise on, they see a working calculator.
 - **Don't defend:** a vault that is open on screen when the phone is taken. They see whatever is open until auto-lock fires.
 - **How:** separate vault secret. Lock immediately on backgrounding and after a short idle timeout. Keys are zeroized on lock. App-switcher snapshots are hidden (`FLAG_SECURE`, iOS snapshot blur). Notifications are generic ("A document needs attention"). Changing the PIN, pattern or passphrase needs the current one first, so someone holding an open vault can't replace it.
 
@@ -32,11 +32,11 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
 
 - **Defend:** vault contents, even with full device access, as long as they don't know the vault secret.
 - **Don't defend:**
-  - The fact that the app is installed, or deletion of the app and its data (availability).
+  - The fact that the app is installed, even with the calculator disguise (see 5), or deletion of the app and its data (availability).
   - Stalkerware they install, or an observed or guessed vault secret. An unlock pattern is the easiest to see over a shoulder or read from smudges on the screen.
   - Biometric unlock with their own enrolled fingerprint or face.
 - **How:** the vault secret is never the device PIN and the app refuses to reuse it where it can tell. Biometric unlock is opt-in, warns about shared enrolments, and its key is invalidated when a new biometric is enrolled. Failed attempts are shown to the user on the next unlock, and after 5 in a row the app makes them wait, up to an hour. Someone who can change the phone's clock can skip the wait.
-- **Limit:** biometric unlock opens whichever vault it was enabled from. Someone who can force your finger opens that vault, not a decoy. The enable screen says so.
+- **Limit:** biometric unlock opens whichever vault it was enabled from. Someone who can force your finger opens that vault, not a decoy. The enable screen says so. A vault that has a decoy can't have biometric unlock, but the decoy can.
 
 ### 3. A thief with a locked phone
 
@@ -50,7 +50,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 
 - **Defend:** content and metadata of a locked vault. No plaintext, names or thumbnails on disk.
 - **Don't defend:**
-  - That the app is installed, how large the store is, and when it was modified.
+  - That the app is installed, how large the store is, how many vaults it holds, roughly how large each file is (to within 1/8), and when it was modified.
   - Keys in RAM if the vault was open when the phone was seized.
   - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed. **The hardware binding is not built yet**, so today a 6-digit PIN, or any unlock pattern, can be guessed in days from a copy of the files. There are fewer patterns than 6-digit PINs. The app says a passphrase protects far better. The delays after wrong attempts don't help here.
   - The number of recent wrong unlock attempts and the time of the last one.
@@ -63,12 +63,20 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 
 ### 5. A coercer forcing an unlock
 
-- **Defend:** casual coercion only, such as an abusive partner or a quick check at a border. A decoy vault opens with a second secret and shows content the user chose.
+- **Defend:** casual coercion only, such as an abusive partner or a quick check at a border.
+  - A decoy vault opens with a second secret and shows content the user chose. Neither vault can read, list or search the other.
+  - Both open from the same screen, in the same way and in about the same time. Nothing shown inside the decoy says that there is another vault, or that it is a decoy.
+  - The calculator disguise hides the app from someone who glances at the home screen, the recent apps or the opened app. In recent apps, only until they tap the card's icon (see below).
 - **Don't defend:**
   - Anyone who knows the feature exists, which anyone can learn from the public source.
-  - Forensic analysis. Storage size, write patterns and app state can show that more data exists than the decoy explains.
+  - Forensic analysis. The number of vaults, their size, write patterns and app state show that more data exists than the decoy explains. Padding only keeps single files from being matched.
+  - Someone who suspects a decoy and looks for signs: an empty or implausible one, few recent items, or an unlock that takes one key derivation longer than on a phone with a single vault.
+  - Someone inside the decoy who guesses the real PIN. Choosing it as a new PIN is refused, which confirms the guess. The delays are those of the unlock screen.
+  - Anyone who can see the backup account, if both vaults are backed up (see 6).
+  - Turning on backup in the decoy, if the real vault is backed up already: Google doesn't ask for permission again, which someone may notice.
+  - **The disguise, on a closer look.** Android's app settings, the app store and its install history show the real name. So does the menu that opens when someone taps the calculator's icon in recent apps, and TalkBack reads the real name out there. So do permissions a calculator doesn't need, and its screenshots are black. Holding `=` shows the unlock screen. The PIN is readable on the calculator's display while it is typed.
   - Repeated or physical coercion. We do not claim deniability.
-- **How:** the decoy has its own keys and looks the same in the UI. A quick lock gesture closes the vault. The app and its docs never call decoys undetectable.
+- **How:** the decoy has its own keys and looks the same in the UI. A quick lock gesture closes the vault. The app and its docs never call decoys undetectable, and the screens that set up a decoy and the disguise state these limits.
 
 ### 6. A compromised backup account (Google or iCloud)
 
@@ -129,7 +137,7 @@ Every later change must meet these. A change that cannot meet one must say so an
 3. **R3 Separate vault secret.** Use a memory-hard KDF (Argon2id) plus a hardware-backed key where available, with parameters in `architecture.md`.
 4. **R4 Biometrics opt-in.** Release keys only through the keystore with user authentication. Invalidate on new enrolment. Never make biometrics the only factor.
 5. **R5 Lock on background and idle.** (Idle is 60 seconds, or 5 minutes while the recovery phrase is being written down. It waits during imports, exports, recording and playback. Going to the background locks at once, except that a photo or video being captured is saved first, for at most 3 seconds.) Zeroize keys on lock. Use `FLAG_SECURE` or snapshot blur, no secrets on the clipboard, and no keyboard learning on secret fields.
-6. **R6 Decoy vaults.** Use separate keys and the same UI. Make no claims of undetectability in the app, store listing or docs.
+6. **R6 Decoy vaults.** Use separate keys and the same UI. Whatever a vault shows must be the same in a decoy as in a vault that has none, including new settings that belong to the whole phone. Make no claims of undetectability in the app, store listing or docs.
 7. **R7 Backups are ciphertext only.** The backup key is never in the backup. An authenticated, versioned manifest detects rollback on the phone that made the backup. A PIN, pattern or passphrase opens a backup only if the user allows it after a warning. The end-to-end restore test must pass before every release.
 8. **R8 Share links.** Encrypt on the client with a per-share key in the URL fragment. The server holds ciphertext only and keeps no user accounts and minimal logs with short retention. Expiry goes inside the payload. Offer an optional link passphrase. Any web viewer is static and pinned with SRI.
 9. **R9 Real redaction.** Redacted exports are re-rendered and stripped of EXIF, hidden layers and OCR text.

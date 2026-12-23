@@ -4,6 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/backup/backup_screen.dart';
 import 'package:vault/src/features/backup/restore_screen.dart';
 import 'package:vault/src/features/camera/camera_screen.dart';
+import 'package:vault/src/features/decoy/decoy_screen.dart';
+import 'package:vault/src/features/disguise/calculator_screen.dart';
+import 'package:vault/src/features/disguise/disguise.dart';
+import 'package:vault/src/features/disguise/disguise_screen.dart';
 import 'package:vault/src/features/home/home_screen.dart';
 import 'package:vault/src/features/media/albums_screen.dart';
 import 'package:vault/src/features/media/items_screen.dart';
@@ -19,14 +23,16 @@ import 'package:vault/src/vault/vault_state.dart';
 
 /// Every vault screen is behind the unlock screen: whenever the vault is not
 /// unlocked, the router sends the user to `/unlock`, which also drops the
-/// vault screens and the decrypted images they hold.
+/// vault screens and the decrypted images they hold. While the app is
+/// disguised, the calculator takes the place of `/unlock`.
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   void bump() => refresh.value++;
   ref
     // Setup first, so its state is up to date when the vault's changes.
     ..listen(setupProvider, (previous, next) => bump())
-    ..listen(vaultControllerProvider, (previous, next) => bump());
+    ..listen(vaultControllerProvider, (previous, next) => bump())
+    ..listen(calculatorCoverProvider, (previous, next) => bump());
 
   final router = GoRouter(
     initialLocation: '/unlock',
@@ -37,9 +43,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       final location = state.matchedLocation;
       final onUnlock = location == '/unlock' || location.startsWith('/unlock/');
       final target = switch ((unlocked, settingUp)) {
+        (false, _) when ref.read(calculatorCoverProvider) => '/calculator',
         (false, _) => onUnlock ? null : '/unlock',
         (true, true) => '/setup',
-        (true, false) => onUnlock || location == '/setup' ? '/' : null,
+        (true, false) =>
+          onUnlock || location == '/setup' || location == '/calculator'
+              ? '/'
+              : null,
       };
       return target == location ? null : target;
     },
@@ -62,6 +72,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
+        path: '/calculator',
+        // Without a transition, which would still show the vault screen for a
+        // moment when the app is opened again after locking.
+        pageBuilder: (context, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const CalculatorScreen(),
+        ),
+      ),
+      GoRoute(
         path: '/setup',
         builder: (context, state) => const SetupScreen(),
       ),
@@ -77,6 +96,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/backup',
         builder: (context, state) => const BackupScreen(),
+      ),
+      GoRoute(
+        path: '/decoy',
+        builder: (context, state) => const DecoyScreen(),
+      ),
+      GoRoute(
+        path: '/disguise',
+        builder: (context, state) => const DisguiseScreen(),
       ),
       GoRoute(
         path: '/change-secret',

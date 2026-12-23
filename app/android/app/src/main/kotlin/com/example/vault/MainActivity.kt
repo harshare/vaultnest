@@ -14,7 +14,7 @@ import io.flutter.plugin.common.MethodChannel
  * FlutterFragmentActivity (not FlutterActivity) because BiometricPrompt needs
  * a FragmentActivity.
  */
-class MainActivity : FlutterFragmentActivity() {
+open class MainActivity : FlutterFragmentActivity() {
     private lateinit var biometrics: BiometricVault
     private lateinit var media: MediaTransfer
     private lateinit var player: VaultPlayer
@@ -65,6 +65,14 @@ class MainActivity : FlutterFragmentActivity() {
                         call.argument<String>("title").orEmpty(),
                         call.argument<String>("cancel").orEmpty(),
                     ) { result.success(it) }
+                    "isDisguised" -> result.success(Disguise.isOn(this))
+                    "setDisguised" -> {
+                        Disguise.set(this, call.arguments == true)
+                        result.success(null)
+                        // Also takes it off the list of recent apps, where it
+                        // would keep the old name.
+                        finishAndRemoveTask()
+                    }
                     "disable" -> {
                         biometrics.disable()
                         result.success(null)

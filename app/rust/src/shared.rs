@@ -175,6 +175,7 @@ impl<W: Write> Write for Interruptible<'_, W> {
     }
 
     fn flush(&mut self) -> io::Result<()> {
+        self.check()?;
         self.inner.flush()
     }
 }

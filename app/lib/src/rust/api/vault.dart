@@ -54,6 +54,11 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Creates an album and returns its id.
   Future<String> createAlbum({required String name});
 
+  /// Creates a decoy for the open vault and returns its own 24 words. Show
+  /// once, never store. Needs [`VaultApi::verify_passphrase`] first. Turns
+  /// biometric unlock off for the open vault.
+  Future<String> createDecoy({required List<int> passphrase});
+
   /// Creates a locked vault. `passphrase` is zeroized here; the caller
   /// should also clear its copy.
   Future<CreatedVault> createVault({required List<int> passphrase});
@@ -90,6 +95,9 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// One item.
   Future<VaultItem> get_({required String id});
+
+  /// Whether the open vault has a decoy. In the decoy this is false.
+  Future<bool> hasDecoy();
 
   /// Whether the open vault has biometric unlock enrolled. Only the open
   /// vault is reported, so a decoy reveals nothing about other vaults.
@@ -154,6 +162,9 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Whether the user confirmed writing down the open vault's current
   /// recovery phrase.
   Future<bool> recoveryPhraseConfirmed();
+
+  /// Deletes the open vault's decoy, everything in it and its backup.
+  Future<void> removeDecoy();
 
   /// Removes the platform key slot.
   Future<void> removePlatformKey();

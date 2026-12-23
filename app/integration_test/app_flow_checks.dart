@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
+import 'package:vault/src/features/disguise/calculator_screen.dart';
+import 'package:vault/src/features/disguise/disguise.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/features/security/secret_text_field.dart';
+import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
@@ -209,6 +212,15 @@ void appFlowChecks() {
     await _tap(tester, find.text('Turn on backup'));
     await _waitFor(tester, find.text('Back up now'));
     await _tap(tester, find.text('Only on Wi-Fi'));
+    await _waitFor(
+      tester,
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SwitchListTile &&
+            !widget.value &&
+            (widget.title! as Text).data == 'Only on Wi-Fi',
+      ),
+    );
     expect(backup.schedules.last, isFalse);
     await tester.runAsync(repository.lock);
     await tester.runAsync(
@@ -223,6 +235,85 @@ void appFlowChecks() {
     await tester.tap(find.text('Turn off and delete'));
     await _settle(tester);
     await _waitFor(tester, find.text('Turn on backup'));
+  });
+
+  testWidgets(
+      'a decoy made in the app is a separate vault, also through the '
+      'calculator', (tester) async {
+    final textInput = tester.testTextInput;
+    if (!textInput.isRegistered) {
+      textInput.register();
+      addTearDown(textInput.unregister);
+    }
+    Uint8List bytes(String secret) => Uint8List.fromList(secret.codeUnits);
+    final repository = (await tester.runAsync(() async {
+      final repository = await BridgeVaultRepository.open(
+        root: Directory('${root.path}/vaults'),
+      );
+      await repository.createVault(bytes(_pin));
+      await repository.unlock(bytes(_pin));
+      await repository.confirmRecoveryPhrase();
+      await repository.importBytes(
+        bytes('secret'),
+        const ImportOptions(
+          name: 'secret.txt',
+          kind: ItemKind.file,
+          createdAt: 0,
+        ),
+      );
+      await repository.lock();
+      return repository;
+    }))!;
+    addTearDown(() => tester.runAsync(repository.lock));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          vaultRepositoryProvider.overrideWithValue(repository),
+          backupServiceProvider.overrideWithValue(FakeBackupService()),
+          disguisedProvider.overrideWithValue(true),
+        ],
+        child: const VaultApp(),
+      ),
+    );
+    await _settle(tester);
+
+    Future<void> typePin(String pin) async {
+      for (final key in ['AC', ...pin.split(''), '=']) {
+        await tester.tap(find.byKey(Key('key $key')));
+        await tester.pump();
+      }
+    }
+
+    await typePin(_pin);
+    await _waitFor(tester, find.text('Photos & videos'));
+    await _tap(tester, find.text('Decoy vault'));
+    await _tap(tester, find.text('Set up a decoy vault'));
+    await _enter(tester, 'passphrase', _pin);
+    await _tap(tester, find.text('Continue'));
+    await _enter(tester, 'passphrase', _newPin);
+    await _enter(tester, 'confirm', _newPin);
+    await _tap(tester, find.text('Create decoy vault'));
+    await _waitFor(tester, find.text("Decoy's recovery phrase"));
+    await _tap(tester, find.text('Done'));
+    expect(await tester.runAsync(repository.hasDecoy), isTrue);
+
+    await tester.tap(find.byTooltip('Lock vault'));
+    await _waitFor(tester, find.byType(CalculatorScreen));
+    await typePin(_newPin);
+    await _waitFor(tester, find.text('Photos & videos'));
+    expect(await tester.runAsync(repository.list), isEmpty);
+    expect(await tester.runAsync(repository.hasDecoy), isFalse);
+
+    await tester.tap(find.byTooltip('Lock vault'));
+    await _waitFor(tester, find.byType(CalculatorScreen));
+    await typePin(_pin);
+    await _waitFor(tester, find.text('Photos & videos'));
+    expect(await tester.runAsync(repository.list), hasLength(1));
+    await _tap(tester, find.text('Decoy vault'));
+    await _tap(tester, find.text('Delete the decoy vault'));
+    await tester.tap(find.text('Delete'));
+    await _waitFor(tester, find.text('Set up a decoy vault'));
+    expect(await tester.runAsync(repository.vaultCount), 1);
   });
 }
 

@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1410526020;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -809162597;
 
 // Section: executor
 
@@ -343,6 +343,59 @@ fn wire__crate__api__vault__VaultApi_create_album_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok =
                         crate::api::vault::VaultApi::create_album(&*api_that_guard, api_name)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__vault__VaultApi_create_decoy_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "VaultApi_create_decoy",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>,
+            >>::sse_decode(&mut deserializer);
+            let api_passphrase = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::vault::VaultApi::create_decoy(
+                        &*api_that_guard,
+                        api_passphrase,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -853,6 +906,55 @@ fn wire__crate__api__vault__VaultApi_get_impl(
                     }
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::vault::VaultApi::get(&*api_that_guard, api_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__vault__VaultApi_has_decoy_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "VaultApi_has_decoy",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::vault::VaultApi::has_decoy(&*api_that_guard)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1560,6 +1662,55 @@ fn wire__crate__api__vault__VaultApi_recovery_phrase_confirmed_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok =
                         crate::api::vault::VaultApi::recovery_phrase_confirmed(&*api_that_guard)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__vault__VaultApi_remove_decoy_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "VaultApi_remove_decoy",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::vault::VaultError>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::vault::VaultApi::remove_decoy(&*api_that_guard)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -2934,126 +3085,131 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         6 => wire__crate__api__vault__VaultApi_create_album_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__vault__VaultApi_create_vault_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__vault__VaultApi_delete_impl(port, ptr, rust_vec_len, data_len),
-        10 => {
+        7 => wire__crate__api__vault__VaultApi_create_decoy_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__vault__VaultApi_create_vault_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__vault__VaultApi_delete_impl(port, ptr, rust_vec_len, data_len),
+        11 => {
             wire__crate__api__vault__VaultApi_delete_album_impl(port, ptr, rust_vec_len, data_len)
         }
-        11 => {
+        12 => {
             wire__crate__api__vault__VaultApi_disable_backup_impl(port, ptr, rust_vec_len, data_len)
         }
-        12 => wire__crate__api__vault__VaultApi_dismiss_backup_warning_impl(
+        13 => wire__crate__api__vault__VaultApi_dismiss_backup_warning_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        13 => {
+        14 => {
             wire__crate__api__vault__VaultApi_enable_backup_impl(port, ptr, rust_vec_len, data_len)
         }
-        14 => wire__crate__api__vault__VaultApi_failed_attempts_before_unlock_impl(
+        15 => wire__crate__api__vault__VaultApi_failed_attempts_before_unlock_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        15 => {
+        16 => {
             wire__crate__api__vault__VaultApi_finish_restore_impl(port, ptr, rust_vec_len, data_len)
         }
-        16 => wire__crate__api__vault__VaultApi_get_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__vault__VaultApi_has_platform_key_impl(
+        17 => wire__crate__api__vault__VaultApi_get_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__vault__VaultApi_has_decoy_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__vault__VaultApi_has_platform_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        18 => {
+        20 => {
             wire__crate__api__vault__VaultApi_import_bytes_impl(port, ptr, rust_vec_len, data_len)
         }
-        19 => wire__crate__api__vault__VaultApi_import_file_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__vault__VaultApi_list_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__vault__VaultApi_list_albums_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__vault__VaultApi_lock_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__vault__VaultApi_open_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__vault__VaultApi_open_backup_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__vault__VaultApi_open_backup_with_recovery_phrase_impl(
+        21 => wire__crate__api__vault__VaultApi_import_file_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__vault__VaultApi_list_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__vault__VaultApi_list_albums_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__vault__VaultApi_lock_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__vault__VaultApi_open_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__vault__VaultApi_open_backup_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__vault__VaultApi_open_backup_with_recovery_phrase_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        27 => {
+        29 => {
             wire__crate__api__vault__VaultApi_prepare_backup_impl(port, ptr, rust_vec_len, data_len)
         }
-        28 => wire__crate__api__vault__VaultApi_read_stream_impl(port, ptr, rust_vec_len, data_len),
-        29 => {
+        30 => wire__crate__api__vault__VaultApi_read_stream_impl(port, ptr, rust_vec_len, data_len),
+        31 => {
             wire__crate__api__vault__VaultApi_read_thumbnail_impl(port, ptr, rust_vec_len, data_len)
         }
-        30 => wire__crate__api__vault__VaultApi_recovery_phrase_confirmed_impl(
+        32 => wire__crate__api__vault__VaultApi_recovery_phrase_confirmed_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        31 => wire__crate__api__vault__VaultApi_remove_platform_key_impl(
+        33 => {
+            wire__crate__api__vault__VaultApi_remove_decoy_impl(port, ptr, rust_vec_len, data_len)
+        }
+        34 => wire__crate__api__vault__VaultApi_remove_platform_key_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        32 => {
+        35 => {
             wire__crate__api__vault__VaultApi_rename_album_impl(port, ptr, rust_vec_len, data_len)
         }
-        33 => wire__crate__api__vault__VaultApi_renew_recovery_phrase_impl(
+        36 => wire__crate__api__vault__VaultApi_renew_recovery_phrase_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        34 => wire__crate__api__vault__VaultApi_search_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__vault__VaultApi_set_backup_passphrase_impl(
+        37 => wire__crate__api__vault__VaultApi_search_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__vault__VaultApi_set_backup_passphrase_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        36 => wire__crate__api__vault__VaultApi_set_camera_keeps_location_impl(
+        39 => wire__crate__api__vault__VaultApi_set_camera_keeps_location_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        37 => {
+        40 => {
             wire__crate__api__vault__VaultApi_set_item_album_impl(port, ptr, rust_vec_len, data_len)
         }
-        38 => wire__crate__api__vault__VaultApi_take_over_backup_impl(
+        41 => wire__crate__api__vault__VaultApi_take_over_backup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        39 => wire__crate__api__vault__VaultApi_unlock_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__vault__VaultApi_unlock_delay_seconds_impl(
+        42 => wire__crate__api__vault__VaultApi_unlock_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__vault__VaultApi_unlock_delay_seconds_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => wire__crate__api__vault__VaultApi_unlock_with_recovery_phrase_impl(
+        44 => wire__crate__api__vault__VaultApi_unlock_with_recovery_phrase_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        42 => wire__crate__api__vault__VaultApi_vault_count_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__vault__VaultApi_verify_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__vault__VaultApi_verify_passphrase_impl(
+        45 => wire__crate__api__vault__VaultApi_vault_count_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__vault__VaultApi_verify_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__vault__VaultApi_verify_passphrase_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__vault__init_app_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__vault__init_app_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3067,13 +3223,13 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         3 => wire__crate__api__vault__VaultApi_cancel_restore_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__vault__VaultApi_current_vault_id_impl(ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__vault__VaultApi_is_unlocked_impl(ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__vault__check_passphrase_impl(ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__vault__check_pattern_impl(ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__vault__check_pin_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__vault__core_version_impl(ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__vault__mask_number_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__vault__VaultApi_current_vault_id_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__vault__VaultApi_is_unlocked_impl(ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__vault__check_passphrase_impl(ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__vault__check_pattern_impl(ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__vault__check_pin_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__vault__core_version_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__vault__mask_number_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

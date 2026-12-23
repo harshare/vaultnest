@@ -63,6 +63,18 @@ abstract interface class VaultRepository {
   /// recovery phrase. Zeroes [passphrase] afterwards.
   Future<void> changePassphrase(Uint8List passphrase);
 
+  /// Creates a decoy for the open vault and returns its own 24 words (show
+  /// once). Rust refuses unless [verifyPassphrase] succeeded, and turns
+  /// biometric unlock off for the open vault. Zeroes [passphrase] afterwards.
+  Future<String> createDecoy(Uint8List passphrase);
+
+  /// Whether the open vault has a decoy. In the decoy itself this is false.
+  Future<bool> hasDecoy();
+
+  /// Deletes the open vault's decoy with everything in it. The next
+  /// background run deletes its backup.
+  Future<void> removeDecoy();
+
   /// Replaces the open vault's recovery phrase and returns the new 24 words
   /// (show once). The old phrase stops working.
   Future<String> renewRecoveryPhrase();
@@ -256,6 +268,21 @@ class BridgeVaultRepository implements VaultRepository {
       _zero(passphrase);
     }
   }
+
+  @override
+  Future<String> createDecoy(Uint8List passphrase) async {
+    try {
+      return await _guard(_api.createDecoy(passphrase: passphrase));
+    } finally {
+      _zero(passphrase);
+    }
+  }
+
+  @override
+  Future<bool> hasDecoy() => _guard(_api.hasDecoy());
+
+  @override
+  Future<void> removeDecoy() => _guard(_api.removeDecoy());
 
   @override
   Future<String> renewRecoveryPhrase() => _guard(_api.renewRecoveryPhrase());

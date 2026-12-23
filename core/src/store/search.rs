@@ -1,7 +1,7 @@
 //! In-memory full-text index over item names and OCR text.
 //!
-//! Built from the decrypted metadata records when a vault is unlocked, and
-//! wiped when it is locked. Nothing about it is ever written to disk, so the
+//! Built from the decrypted metadata records by the first search after an
+//! unlock, and wiped when the vault is locked. Nothing about it is ever written to disk, so the
 //! index itself never needs to be encrypted, and searching never decrypts
 //! file content.
 //!
@@ -38,6 +38,14 @@ fn item_tokens(item: &ItemMeta) -> BTreeSet<String> {
 }
 
 impl SearchIndex {
+    pub(crate) fn new<'a>(items: impl Iterator<Item = &'a ItemMeta>) -> Self {
+        let mut index = Self::default();
+        for item in items {
+            index.insert(item);
+        }
+        index
+    }
+
     pub(crate) fn insert(&mut self, item: &ItemMeta) {
         for token in item_tokens(item) {
             self.tokens.entry(token).or_default().insert(item.id);
@@ -103,6 +111,7 @@ mod tests {
             size: 0,
             content_blob: BlobId::random(),
             thumbnail_blob: None,
+            thumbnail_size: None,
             document: None,
             ocr_text: ocr.map(Into::into),
         }
