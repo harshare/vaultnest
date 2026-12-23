@@ -29,9 +29,29 @@ pub(crate) fn tokenize(text: &str) -> impl Iterator<Item = String> + '_ {
             t.nfd()
                 .filter(|c| !is_combining_mark(*c))
                 .flat_map(char::to_lowercase)
+                .flat_map(plain)
                 .collect::<String>()
         })
         .filter(|t| !t.is_empty())
+}
+
+/// Letters that people type without their stroke or as two letters, but that
+/// Unicode doesn't take apart. The same as in `scan/src/recognise/text.rs`.
+fn plain(c: char) -> impl Iterator<Item = char> {
+    let (first, second) = match c {
+        'ł' => ('l', None),
+        'ø' => ('o', None),
+        'đ' | 'ð' => ('d', None),
+        'ħ' => ('h', None),
+        'ŧ' => ('t', None),
+        'ı' => ('i', None),
+        'ß' => ('s', Some('s')),
+        'æ' => ('a', Some('e')),
+        'œ' => ('o', Some('e')),
+        'þ' => ('t', Some('h')),
+        c => (c, None),
+    };
+    std::iter::once(first).chain(second)
 }
 
 fn item_tokens(item: &ItemMeta) -> BTreeSet<String> {
@@ -110,7 +130,7 @@ fn without_number(text: &str, number: Option<&str>) -> Zeroizing<String> {
 
 /// What a letter or digit looks like to text recognition. `None` for signs.
 fn look(c: char) -> Option<char> {
-    let c = c.nfd().next()?.to_lowercase().next()?;
+    let c = c.nfd().next()?.to_lowercase().flat_map(plain).next()?;
     c.is_alphanumeric().then_some(match c {
         'o' | 'q' => '0',
         'i' | 'l' => '1',
@@ -236,6 +256,22 @@ mod tests {
             assert_eq!(index.search(query), BTreeSet::from([letter.id]), "{query}");
         }
         index.remove(&letter);
+        assert!(index.tokens.is_empty());
+    }
+
+    #[test]
+    fn letters_with_strokes_and_double_letters_are_found_either_way() {
+        let mut index = SearchIndex::default();
+        let text = "Łukasz Bjørn Đorđe Strauß Ægir Œuvre Þóra Guðrún Ħal IŞIK ışık";
+        let page = item("page", Some(text));
+        index.insert(&page);
+        for query in [
+            "lukasz", "ŁUKASZ", "łuk", "bjorn", "Bjørn", "dorde", "strauss", "STRAUẞ", "strauß",
+            "aegir", "ægir", "oeuvre", "thora", "gudrun", "hal", "isik",
+        ] {
+            assert_eq!(index.search(query), BTreeSet::from([page.id]), "{query}");
+        }
+        index.remove(&page);
         assert!(index.tokens.is_empty());
     }
 

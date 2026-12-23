@@ -13,6 +13,7 @@ import 'package:vault/src/features/media/delete_items.dart';
 import 'package:vault/src/features/media/export_items.dart';
 import 'package:vault/src/features/media/vault_image.dart';
 import 'package:vault/src/features/media/zoomable_image.dart';
+import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 import 'package:vault/src/rust/api/documents.dart';
 import 'package:vault/src/rust/api/vault.dart';
@@ -177,6 +178,7 @@ class _DocumentScreenState extends ConsumerState<DocumentScreen> {
     String day(int? seconds) =>
         seconds == null ? '' : formatDay(context, seconds);
     final isReading = (item.document?.unreadPages ?? 0) > 0;
+    final isExpired = (daysLeft(item, ref.watch(clockProvider)()) ?? 0) < 0;
     final isUnknown = details.docType == DocumentType.unknown;
     final type = DocumentType.of(details.docType);
     return [
@@ -211,8 +213,13 @@ class _DocumentScreenState extends ConsumerState<DocumentScreen> {
         )
       else if (details.unchecked)
         _Note(
-          title: 'Check these details',
-          text: 'They were read from the pages, and reading makes mistakes.',
+          title: isExpired ? 'Has it expired?' : 'Check these details',
+          text: isExpired
+              ? 'The page seems to say that it expired on '
+                  '${day(details.expiryDate)}. The year may have been '
+                  'misread, and then you would get no reminder. Compare it, '
+                  'and the other details, with the page.'
+              : 'They were read from the pages, and reading makes mistakes.',
           actions: [
             TextButton(
               onPressed: _busy ? null : () => _edit(item),
