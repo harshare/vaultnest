@@ -30,6 +30,17 @@ SecretStrength checkPassphrase({required List<int> passphrase}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>>
 abstract class VaultApi implements RustOpaqueInterface {
+  /// Adds a page of a document to the copy. What is `black`, and the stamp,
+  /// become part of the picture; nothing of what was under a black part is
+  /// in it. Fails if that copy was dropped, or a black part isn't on the
+  /// page.
+  Future<void> addSafePage(
+      {required int copy,
+      required String id,
+      required int page,
+      required List<PageArea> black,
+      StampPicture? stamp});
+
   /// Changes how a page is cut out. Fails if the corners don't form one.
   void adjustScanPage(
       {required int id,
@@ -51,6 +62,9 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// [`VaultApi::verify_passphrase`] or an unlock with the recovery phrase
   /// first.
   Future<void> changePassphrase({required List<int> passphrase});
+
+  /// Drops the copy. What was shared already isn't affected.
+  void clearSafeCopy();
 
   /// Drops the scan.
   void clearScan();
@@ -202,6 +216,10 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// words. Show once, never store. The old phrase stops working.
   Future<String> renewRecoveryPhrase();
 
+  /// A finished page of the copy (JPEG), counted from 0: exactly what is
+  /// shared.
+  Future<Uint8List> safePage({required int copy, required int page});
+
   /// Saves the scan as a document: an encrypted PDF and pictures of its
   /// pages. The scan stays if that fails. Without a name, it gets one when
   /// it is recognised.
@@ -224,6 +242,11 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// holders.
   Future<List<VaultItem>> search({required String query});
 
+  /// Where a document's pages show its number, its machine-readable zone,
+  /// a date of birth or a signature. Pages whose text hasn't been read have
+  /// none.
+  Future<List<SensitiveArea>> sensitiveAreas({required String id});
+
   /// Whether the PIN, pattern or passphrase should open the backup too.
   Future<void> setBackupPassphrase({required bool opens});
 
@@ -236,6 +259,11 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Moves an item into an album, or out with `None`.
   Future<void> setItemAlbum({required String id, String? albumId});
+
+  /// Starts a copy of a document to hand out, in place of the last one, and
+  /// returns its id. It is only in memory, and locking wipes it. Kotlin
+  /// shares it (`crate::platform::share_copy`).
+  Future<int> startSafeCopy();
 
   /// Lets this phone replace what another phone backed up.
   Future<void> takeOverBackup();

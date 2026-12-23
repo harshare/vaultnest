@@ -13,15 +13,17 @@ mod page;
 mod pdf;
 mod pixels;
 mod recognise;
+mod redact;
 mod text;
 
 pub use detect::find_page;
 pub use page::{render_page, Corners, Source, MAX_SIDE};
 pub use pdf::write_pdf;
 pub use recognise::{
-    recognise, Classifier, DateField, DateQuestion, Day, DocumentKind, Layout, Mrz, Recognised,
-    Rules,
+    recognise, sensitive_areas, Classifier, DateField, DateQuestion, Day, DocumentKind, Layout,
+    Mrz, Recognised, Rules, SensitiveArea, SensitiveKind,
 };
+pub use redact::{safe_page, Area, Stamp};
 pub use text::{joined_text, TextLine, TextReader};
 
 use thiserror::Error;
@@ -35,6 +37,9 @@ pub enum ScanError {
     /// The corners don't form a page.
     #[error("corners don't form a page")]
     Corners,
+    /// Something to black out isn't on the page.
+    #[error("area isn't on the page")]
+    Area,
     /// A PDF needs at least one page.
     #[error("no pages")]
     NoPages,

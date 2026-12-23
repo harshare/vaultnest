@@ -86,6 +86,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ItemKind dco_decode_box_autoadd_item_kind(dynamic raw);
 
   @protected
+  StampPicture dco_decode_box_autoadd_stamp_picture(dynamic raw);
+
+  @protected
   VaultError dco_decode_box_autoadd_vault_error(dynamic raw);
 
   @protected
@@ -128,6 +131,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DateQuestion> dco_decode_list_date_question(dynamic raw);
 
   @protected
+  List<PageArea> dco_decode_list_page_area(dynamic raw);
+
+  @protected
   List<double> dco_decode_list_prim_f_64_loose(dynamic raw);
 
   @protected
@@ -144,6 +150,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ScannedPage> dco_decode_list_scanned_page(dynamic raw);
+
+  @protected
+  List<SensitiveArea> dco_decode_list_sensitive_area(dynamic raw);
 
   @protected
   List<VaultAlbum> dco_decode_list_vault_album(dynamic raw);
@@ -170,10 +179,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ItemKind? dco_decode_opt_box_autoadd_item_kind(dynamic raw);
 
   @protected
+  StampPicture? dco_decode_opt_box_autoadd_stamp_picture(dynamic raw);
+
+  @protected
   VaultError? dco_decode_opt_box_autoadd_vault_error(dynamic raw);
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  PageArea dco_decode_page_area(dynamic raw);
 
   @protected
   ReadChunk dco_decode_read_chunk(dynamic raw);
@@ -183,6 +198,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SecretStrength dco_decode_secret_strength(dynamic raw);
+
+  @protected
+  SensitiveArea dco_decode_sensitive_area(dynamic raw);
+
+  @protected
+  SensitiveKind dco_decode_sensitive_kind(dynamic raw);
+
+  @protected
+  StampPicture dco_decode_stamp_picture(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -276,6 +300,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ItemKind sse_decode_box_autoadd_item_kind(SseDeserializer deserializer);
 
   @protected
+  StampPicture sse_decode_box_autoadd_stamp_picture(
+      SseDeserializer deserializer);
+
+  @protected
   VaultError sse_decode_box_autoadd_vault_error(SseDeserializer deserializer);
 
   @protected
@@ -319,6 +347,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       SseDeserializer deserializer);
 
   @protected
+  List<PageArea> sse_decode_list_page_area(SseDeserializer deserializer);
+
+  @protected
   List<double> sse_decode_list_prim_f_64_loose(SseDeserializer deserializer);
 
   @protected
@@ -335,6 +366,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ScannedPage> sse_decode_list_scanned_page(SseDeserializer deserializer);
+
+  @protected
+  List<SensitiveArea> sse_decode_list_sensitive_area(
+      SseDeserializer deserializer);
 
   @protected
   List<VaultAlbum> sse_decode_list_vault_album(SseDeserializer deserializer);
@@ -364,11 +399,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ItemKind? sse_decode_opt_box_autoadd_item_kind(SseDeserializer deserializer);
 
   @protected
+  StampPicture? sse_decode_opt_box_autoadd_stamp_picture(
+      SseDeserializer deserializer);
+
+  @protected
   VaultError? sse_decode_opt_box_autoadd_vault_error(
       SseDeserializer deserializer);
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  PageArea sse_decode_page_area(SseDeserializer deserializer);
 
   @protected
   ReadChunk sse_decode_read_chunk(SseDeserializer deserializer);
@@ -378,6 +420,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SecretStrength sse_decode_secret_strength(SseDeserializer deserializer);
+
+  @protected
+  SensitiveArea sse_decode_sensitive_area(SseDeserializer deserializer);
+
+  @protected
+  SensitiveKind sse_decode_sensitive_kind(SseDeserializer deserializer);
+
+  @protected
+  StampPicture sse_decode_stamp_picture(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -474,6 +525,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       ItemKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_stamp_picture(
+      StampPicture self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_vault_error(
       VaultError self, SseSerializer serializer);
 
@@ -520,6 +575,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       List<DateQuestion> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_page_area(List<PageArea> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_prim_f_64_loose(
       List<double> self, SseSerializer serializer);
 
@@ -541,6 +599,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_scanned_page(
       List<ScannedPage> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_sensitive_area(
+      List<SensitiveArea> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_vault_album(
@@ -574,12 +636,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       ItemKind? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_stamp_picture(
+      StampPicture? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_vault_error(
       VaultError? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
       Uint8List? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_page_area(PageArea self, SseSerializer serializer);
 
   @protected
   void sse_encode_read_chunk(ReadChunk self, SseSerializer serializer);
@@ -590,6 +659,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_secret_strength(
       SecretStrength self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sensitive_area(SensitiveArea self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sensitive_kind(SensitiveKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stamp_picture(StampPicture self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

@@ -192,6 +192,31 @@ abstract interface class VaultRepository {
   /// or null if every page is done. [lock] stops it.
   Future<String?> readNextText();
 
+  /// Where a document's pages show its number, its machine-readable zone, a
+  /// date of birth or a signature. Pages that haven't been read have none.
+  Future<List<SensitiveArea>> sensitiveAreas(String id);
+
+  /// Starts a copy of a document to hand out, in place of the last one, and
+  /// returns its id. It is only in memory, and [lock] wipes it. `SafeShare`
+  /// shares it.
+  Future<int> startSafeCopy();
+
+  /// Adds a page of a document to the copy. What is [black], and the [stamp],
+  /// become part of the picture. Throws if that copy was dropped meanwhile.
+  Future<void> addSafePage(
+    int copy,
+    String id,
+    int page, {
+    required List<PageArea> black,
+    StampPicture? stamp,
+  });
+
+  /// A finished page of the copy (JPEG), exactly as it is shared.
+  Future<Uint8List> safePage(int copy, int page);
+
+  /// Drops the copy. What was shared already isn't affected.
+  void clearSafeCopy();
+
   /// Turns encrypted backup on for the open vault, or changes whether it
   /// waits for Wi-Fi. `BackupService` does the uploading.
   Future<void> enableBackup({required bool wifiOnly});
@@ -516,6 +541,38 @@ class BridgeVaultRepository implements VaultRepository {
 
   @override
   Future<String?> readNextText() => _guard(_api.readNextText());
+
+  @override
+  Future<List<SensitiveArea>> sensitiveAreas(String id) =>
+      _guard(_api.sensitiveAreas(id: id));
+
+  @override
+  Future<int> startSafeCopy() => _guard(_api.startSafeCopy());
+
+  @override
+  Future<void> addSafePage(
+    int copy,
+    String id,
+    int page, {
+    required List<PageArea> black,
+    StampPicture? stamp,
+  }) =>
+      _guard(
+        _api.addSafePage(
+          copy: copy,
+          id: id,
+          page: page,
+          black: black,
+          stamp: stamp,
+        ),
+      );
+
+  @override
+  Future<Uint8List> safePage(int copy, int page) =>
+      _guard(_api.safePage(copy: copy, page: page));
+
+  @override
+  void clearSafeCopy() => _api.clearSafeCopy();
 
   @override
   Future<void> enableBackup({required bool wifiOnly}) =>

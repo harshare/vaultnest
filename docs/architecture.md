@@ -6,7 +6,7 @@ Status: draft v0.1.
 
 ```
 /core        Rust crate `vault_core`: all crypto and encrypted storage. No UI, no platform code.
-/scan        Rust crate `vault_scan`: finds pages in photos, reads their text, recognises documents, writes PDFs. In memory only: no files, no network, no crypto.
+/scan        Rust crate `vault_scan`: finds pages in photos, reads their text, recognises documents, blacks out parts of pages, writes PDFs. In memory only: no files, no network, no crypto.
 /app         Flutter app (Android first, iOS later)
   /rust      Rust crate `vault_bridge`: flutter_rust_bridge glue over vault_core and vault_scan. No crypto logic.
   /lib       Dart code (riverpod for state, go_router for navigation)
@@ -156,7 +156,28 @@ Besides what the camera table above lists:
 | Pictures of a PDF being imported (Rust) | Up to 100 pages as JPEG | Until imported, stopped or locked; zeroed |
 | Pixels while finding, straightening or reading a page (Rust) | One page | A few seconds; zeroed |
 | Inside the text models (Rust) | What they compute from a page, such as its letters | Until the page is done. Freed, not wiped: `rten` has no way to do that |
+| Safe copy being made (Rust) | Its finished pages | Until the screen is left, or locked; zeroed |
+| Shared safe copy (Rust) | One file, without what was blacked out | **Also while locked:** until 10 minutes after it was last read, or the next one; zeroed |
 | Page pictures on screen (Dart) | Decoded pages | In Flutter's image cache; emptied on lock and when a scan is discarded or a document deleted |
+
+### Safe copies (`features/safe_copy/`, `redact.rs`, `safe_copy.rs`, `SafeCopy.kt`)
+
+```
+page picture ──decrypted──> purpose printed ──> parts black ──> new JPEG in Rust memory ──user checks it──> PDF or JPEG in Rust memory
+the app that the user chose ──content URI──> SafeCopyProvider ──JNI──> that memory
+```
+
+"Share a safe copy" on a document's screen. The document itself doesn't change.
+
+- **Real redaction (R9).** A copy is made from the pictures of the pages, never from an imported PDF, so there is no text layer, form or attachment to forget. Black pixels replace the page's before it is encoded, so nothing of what was there is in the file. The new JPEG has no metadata, and the PDF around it only says where the picture goes.
+- **Black means 0, 0, 0** in the finished file. A JPEG is made of blocks of up to 16 pixels, and one that is only partly black would get grey smudges. So a box grows to whole blocks. That also covers the smudges that an earlier compression left around letters. A box that isn't on the page is an error, not skipped.
+- **Suggestions** (`recognise/sensitive.rs`): the document's number and date of birth wherever they are written, also inside the machine-readable zone, that zone as a whole, and the free space next to a label such as "Signature". They come from the stored text and its places, and the fields in the vault, so a number that the user corrected is found as well. The user is told that not everything is found.
+- **The purpose** is printed in grey all over the page, such as "For tenancy application, 22 Dec 2026". Flutter draws that line of text, because the phone has fonts for every script, and Rust prints it. Black boxes go on top. It makes a copy less useful for something else; it can't stop someone who edits the picture.
+- **The user checks the finished pages**, which are read back from Rust exactly as they will be shared, then gets a warning that the copy isn't encrypted.
+- **A copy has an id.** A page that finishes after its copy was dropped is refused, so it can't end up in the next one. If a page fails, there is no copy.
+- **No file, not even in the cache.** `FileProvider` and the sharing plugins need one. Instead `SafeCopyProvider` serves the copy from memory, through `StorageManager.openProxyFileDescriptor`, which other apps can use like a file (a pipe before Android 8). The provider isn't exported: only the app that the user chooses may read, and only this one address, which has a random number in it. The name is always "Document.pdf" or "Document.jpg".
+- **The shared copy outlives the lock.** Choosing an app sends this one to the background, which locks the vault, and the other app reads only after that. So the finished file is kept outside of the vault's session until 10 minutes after it was last read, until another copy is shared, or until Android ends the app. An app that reads it later than that gets an error.
+- iOS has no sharing yet. It needs `UIActivityViewController` with an item provider.
 
 ### Reminders and the widget (`features/reminders/`, `Expiry*.kt`, Android)
 

@@ -10,12 +10,14 @@ mod fields;
 mod kind;
 mod layout;
 mod mrz;
+mod sensitive;
 mod text;
 
 pub use dates::{DateField, Day};
 pub use kind::{Classifier, DocumentKind, Rules};
 pub use layout::Layout;
 pub use mrz::Mrz;
+pub use sensitive::{sensitive_areas, SensitiveArea, SensitiveKind};
 
 use zeroize::{Zeroize, ZeroizeOnDrop};
 

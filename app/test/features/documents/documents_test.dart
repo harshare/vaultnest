@@ -252,14 +252,19 @@ void main() {
     expect(find.textContaining('Empty fields are filled in'), findsNothing);
     expect(find.widgetWithText(AppBar, 'Passport'), findsOneWidget);
     expect(find.text('Check these details'), findsOneWidget);
-    for (final text in ['Alex Doe', 'X4471882', 'UTO', 'Aug 12, 1974']) {
-      expect(find.text(text), findsOneWidget);
+    for (final text in [
+      'Alex Doe',
+      'X4471882',
+      'UTO',
+      'Aug 12, 1974',
+      'Apr 15, 2032',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.text(text),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
     }
-    await tester.scrollUntilVisible(
-      find.text('Apr 15, 2032'),
-      100,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(

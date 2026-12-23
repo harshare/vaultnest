@@ -8,7 +8,7 @@ No accounts, no ads, no third-party tracking SDKs. All content is encrypted on d
 ## Repo layout
 
 - `/core`: Rust crate `vault_core`. All crypto and encrypted storage. No UI, no platform code.
-- `/scan`: Rust crate `vault_scan`. Finds pages in photos, reads their text, recognises documents by it and writes PDFs. In memory only: no files, no network, no crypto.
+- `/scan`: Rust crate `vault_scan`. Finds pages in photos, reads their text, recognises documents by it, blacks out parts of pages and writes PDFs. In memory only: no files, no network, no crypto.
 - `/app`: Flutter app (Android first, iOS later). `/app/rust` is the `vault_bridge` crate that exposes `/core` and `/scan` to Dart through flutter_rust_bridge.
 - `/docs`: `threat-model.md`, `architecture.md`.
 
@@ -81,6 +81,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - **Documents:** no network anywhere in scanning, importing, reading or searching. `scan/tests/no_network.rs` and `app/test/no_network_test.dart` enforce it; don't loosen their lists. No ML Kit: it sends usage data to Google.
 - Unsaved scans live in `app/rust/src/documents.rs` and are wiped on lock. Anything slow there must take a `Session` first and check it before it stores a result, and must not hold the store's lock while it computes.
 - **Recognising documents** (`scan/src/recognise/`) works on `TextLine`s only, never on what read them. Document kinds are in `kind.rs` and `document_type.dart`; a test keeps them the same. Test with made-up documents, never real ones. A date that could be read in two ways is a question for the user, not a guess.
+- **Safe copies** (`features/safe_copy/`, `scan/src/redact.rs`): black out pixels before encoding, never draw over a finished file or PDF. Share only through `SafeCopyProvider`, from memory: `FileProvider` and sharing plugins need a plaintext file. Show the user the finished pages before they are shared.
 - Limits of the free version come from `entitlementsProvider`. They only stop things from being added.
 - Backup logic lives in `core/src/backup/` behind the `Remote` trait; `DriveRemote.kt` only moves ciphertext. Uploads run while the vault is locked, so they must never need a key. `core/tests/backup_restore.rs` must pass before every release.
 - Whatever shows outside the app while it is locked (notifications, widget) goes through `Expiry.kt`: generic text, nothing in plain preferences, nothing for a vault that has a decoy, nothing while disguised. Don't use notification or widget plugins; they store what they show unencrypted.
