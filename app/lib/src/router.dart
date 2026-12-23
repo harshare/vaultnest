@@ -5,6 +5,7 @@ import 'package:vault/src/features/backup/allow_backup_pin_screen.dart';
 import 'package:vault/src/features/backup/backup_screen.dart';
 import 'package:vault/src/features/backup/restore_screen.dart';
 import 'package:vault/src/features/camera/camera_screen.dart';
+import 'package:vault/src/features/crash_reports/crash_reports_screen.dart';
 import 'package:vault/src/features/decoy/decoy_screen.dart';
 import 'package:vault/src/features/disguise/calculator_screen.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
@@ -108,6 +109,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/backup',
         builder: (context, state) => const BackupScreen(),
+      ),
+      GoRoute(
+        path: '/crash-reports',
+        builder: (context, state) => const CrashReportsScreen(),
       ),
       GoRoute(
         path: '/decoy',

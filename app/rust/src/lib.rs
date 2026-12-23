@@ -7,6 +7,7 @@
 mod android;
 pub mod api;
 mod documents;
+mod panics;
 mod platform;
 mod recording;
 mod safe_copy;

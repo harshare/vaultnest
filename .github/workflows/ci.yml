@@ -84,7 +84,7 @@ jobs:
       - name: flutter pub get
         run: flutter pub get
       - name: dart format
-        run: dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features lib/src/vault test integration_test
+        run: dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features lib/src/vault test integration_test tool
       - name: flutter analyze
         run: flutter analyze --fatal-infos
       - name: flutter test
@@ -113,3 +113,28 @@ jobs:
       - name: Kotlin unit tests
         run: ./gradlew :app:testDebugUnitTest
         working-directory: app/android
+
+  # R8 and the obfuscation only run here. The APK is signed with the debug key.
+  release-build:
+    name: Android release build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      # Also checks the app's permissions.
+      - name: Build the release APK
+        run: tool/release.sh --apk

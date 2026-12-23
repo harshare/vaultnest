@@ -21,8 +21,8 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 | 9 | Low | Typed recovery words left copies in memory | Fixed |
 | 10 | Low | Other apps could ask for a screen of this one | Fixed |
 | 11 | Low | The album name field offered autofill | Fixed |
-| 12–17 | Low | See [Open, low](#open-low) | Open |
-| 18 | Low | Release builds could break what Rust calls in Kotlin | Fixed, to be tested in a release build |
+| 12–18 | Low | See [Open, low](#open-low) | Open |
+| 19 | Low | Release builds could break what Rust calls in Kotlin | Fixed |
 
 ### High
 
@@ -60,7 +60,7 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 - **10. Flutter's deep links were on** by default, so another app could start this one on a screen of its choice. The lock screen still came first. They are off now.
 - **11. The album name field** didn't refuse Android's autofill, which can send what it sees to the autofill service.
 
-- **18. In release builds, Android's code shrinker could rename or drop what Rust calls by name.** Backup would have failed there, and the phone's key (finding 1) would silently not have been used. Found while fixing finding 1, by reading the build scripts: no release build has been run yet. `app/android/app/proguard-rules.pro` keeps them, which `app/test/release_build_test.dart` checks.
+- **19. In release builds, Android's code shrinker could rename or drop what Rust calls by name.** Backup would have failed there, and the phone's key (finding 1) would silently not have been used. Found while fixing finding 1, by reading the build scripts. A release build with the fix used the phone's key on an emulator; a backup from one hasn't been tried. `app/android/app/proguard-rules.pro` keeps them, which `app/test/release_build_test.dart` checks.
 
 ### Open, low
 
@@ -69,7 +69,8 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 - **14. Overlays.** Another app with permission to draw over others could cover the PIN screen. Android 12 and later block touches through such windows; older versions don't.
 - **15. `VaultApi::import_file`** takes any path and nothing uses it. It can go when the bridge is next changed.
 - **16. The timing floor for decoys** (0.5 s) may be too short for a very large vault on a slow phone. See below.
-- **17. Release builds are signed with the debug key** and the application id is a placeholder. Both belong to the release preparation (Prompt 17), and nothing may be published before.
+- **17. Release builds are signed with the debug key** and the application id is a placeholder. *Since fixed* in the release preparation: Gradle refuses to make a bundle for Google Play without the upload key.
+- **18. If the app crashes in Kotlin or Java, Android writes the exception's text to the phone's log.** Found on the emulator after this review. Android does it before any handler that an app can set, so `Crashes.kt` only keeps the text out of our reports and Android's stored ones. Other apps can't read the log; someone with debugging on and a computer, or whoever gets a bug report, can. Our own code puts no names or content in exceptions, but one from Android could quote the address of a picked file. Catching everything on the main thread's loop and in every background thread could avoid it, but libraries have their own threads and it would be fragile, so we don't.
 
 ## What was checked
 
@@ -101,7 +102,7 @@ The 21 ms between the medians is within the spread of the runs, though 7 runs ar
 
 ### Dependencies
 
-- **Rust:** `cargo audit` found no known vulnerabilities in `core`, `scan` or `app/rust` (advisory database of 2026-12-22). CI doesn't run it yet, and should before the release.
+- **Rust:** `cargo audit` found no known vulnerabilities in `core`, `scan` or `app/rust` (advisory database of 2026-12-22). CI doesn't run it; `app/tool/release.sh` does.
 - **Flutter:** 63 packages from pub.dev, most of them only for development. Their Dart and Android sources were searched for network and tracking code. Matches were in Flutter itself (`Image.network`, which the app doesn't use and a test forbids), in development tools and in comments. No tracking code.
 - **Android:** two Google libraries can cause traffic, and neither opens a connection for us. Play services hands out the permission for Google Drive, and only for backup. The billing library talks to the Play Store app. Its usage reports are cut off in the manifest, which a test checks. These two are closed source and were not inspected.
 

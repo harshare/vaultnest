@@ -38,6 +38,7 @@ use zeroize::Zeroizing;
 
 use crate::api::vault::{parse_album, VaultError};
 use crate::documents::Session;
+use crate::panics;
 use crate::platform;
 use crate::safe_copy;
 
@@ -1060,4 +1061,18 @@ pub extern "system" fn Java_com_example_vault_VaultNative_downloadBackup<'caller
         })
     })
     .resolve::<ThrowPlainly>()
+}
+
+/// `static native long takePanic()`
+///
+/// Where Rust last panicked, for crash reports: a hash of the source file's
+/// path in the upper 32 bits, the line in the lower. 0 if it hasn't since the
+/// last call.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_takePanic<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> jlong {
+    panics::take().cast_signed()
 }

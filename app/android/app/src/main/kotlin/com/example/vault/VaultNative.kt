@@ -186,4 +186,11 @@ internal object VaultNative {
      * of damaged items, or a negated [BackupStatus].
      */
     @JvmStatic external fun downloadBackup(remote: BackupRemote): Int
+
+    /**
+     * Where Rust last panicked, for [Crashes]: a hash of the source file's
+     * path in the upper 32 bits, the line in the lower. 0 if it hasn't since
+     * the last call.
+     */
+    @JvmStatic external fun takePanic(): Long
 }
