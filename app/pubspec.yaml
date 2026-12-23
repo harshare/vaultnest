@@ -28,3 +28,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # A copy of docs/privacy-policy.md, which a test compares.
+    - assets/privacy-policy.md
+  # Shown in the app with those of the Dart packages, which Flutter finds by
+  # itself. Made by tool/licences.dart.
+  licenses:
+    - licences/libraries.txt
