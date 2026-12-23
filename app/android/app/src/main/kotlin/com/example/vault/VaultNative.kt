@@ -33,12 +33,21 @@ internal object VaultNative {
     @JvmStatic external fun enrollPlatformKey(key: ByteArray): Int
 
     /**
+     * What the functions that add something need, or a negated status code. It
+     * is good until the vault locks, so that nothing ends in a vault opened
+     * later. Ask for it as soon as the user does something, not when the slow
+     * work is done.
+     */
+    @JvmStatic external fun session(): Long
+
+    /**
      * Encrypts everything from [input] into the open vault. [kind] is 0
      * photo, 1 video, 2 file. [stripLocation] leaves out where a JPEG was
      * taken; anything but a JPEG then fails. Returns the new item's id (see
      * [isId]), or a status code as a decimal string.
      */
     @JvmStatic external fun importStream(
+        session: Long,
         input: InputStream,
         name: String,
         kind: Int,
@@ -72,6 +81,7 @@ internal object VaultNative {
      * sound. Returns a status code.
      */
     @JvmStatic external fun startRecording(
+        session: Long,
         name: String,
         createdAt: Long,
         albumId: String?,
@@ -100,13 +110,6 @@ internal object VaultNative {
 
     /** Drops an unfinished video, if there is one. Nothing of it is kept. */
     @JvmStatic external fun cancelRecording()
-
-    /**
-     * What the functions for documents need, or a negated status code. It is
-     * good until the vault locks, so that nothing ends in a vault opened
-     * later.
-     */
-    @JvmStatic external fun documentSession(): Long
 
     /**
      * Adds a photo (JPEG or PNG) to the scan that is being made, which is

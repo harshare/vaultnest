@@ -1,6 +1,6 @@
 # Threat model
 
-Status: v0.6. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
+Status: v0.7. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
 
 The app is a private photo/video vault and document hub (scan, OCR, expiry reminders, redacted sharing) for Android and iOS. No accounts, no ads, no tracking. Content is encrypted on the device before it is stored, backed up or shared.
 
@@ -28,7 +28,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
 - **Don't defend:** a vault that is open on screen when the phone is taken. They see whatever is open until auto-lock fires.
   - A safe copy that was just shared. It stays in memory for the app that gets it, also after the lock. There is no way to open it from this app again.
   - What the user lets out: a reminder says that some document expires, the widget how many do, and their names if the user turns that on. Whoever holds the phone can read it, and Android keeps past notifications in its history for a day.
-- **How:** separate vault secret. Lock immediately on backgrounding and after a short idle timeout. Keys are zeroized on lock. App-switcher snapshots are hidden (`FLAG_SECURE`, iOS snapshot blur). Notifications are generic ("A document expires in 30 days"), and never say which one or what kind. The widget shows nothing about the vault until the user chooses so inside it. Changing the PIN, pattern or passphrase needs the current one first, so someone holding an open vault can't replace it.
+- **How:** separate vault secret. Lock immediately on backgrounding and after a short idle timeout. Keys are zeroized on lock. App-switcher snapshots are hidden (`FLAG_SECURE`, iOS snapshot blur). Notifications are generic ("A document expires in 30 days"), and never say which one or what kind. The widget shows nothing about the vault until the user chooses so inside it. Changing the PIN, pattern or passphrase, turning on biometric unlock and getting a new recovery phrase need the current one first, so someone holding an open vault can't replace it or add a way in for later.
 
 ### 2. A partner or family member who knows the device PIN
 
@@ -37,7 +37,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
   - The fact that the app is installed, even with the calculator disguise (see 5), or deletion of the app and its data (availability).
   - Stalkerware they install, or an observed or guessed vault secret. An unlock pattern is the easiest to see over a shoulder or read from smudges on the screen.
   - Biometric unlock with their own enrolled fingerprint or face.
-- **How:** the vault secret is never the device PIN and the app refuses to reuse it where it can tell. Biometric unlock is opt-in, warns about shared enrolments, and its key is invalidated when a new biometric is enrolled. Failed attempts are shown to the user on the next unlock, and after 5 in a row the app makes them wait, up to an hour. Someone who can change the phone's clock can skip the wait.
+- **How:** the vault secret is never the device PIN and the app refuses to reuse it where it can tell. Biometric unlock is opt-in, needs the vault secret to turn on, warns about shared enrolments, and its key is invalidated when a new biometric is enrolled. Failed attempts are shown to the user on the next unlock, and after 5 in a row the app makes them wait, up to an hour. Someone who can change the phone's clock can skip the wait.
 - **Limit:** biometric unlock opens whichever vault it was enabled from. Someone who can force your finger opens that vault, not a decoy. The enable screen says so. A vault that has a decoy can't have biometric unlock, but the decoy can.
 
 ### 3. A thief with a locked phone
@@ -129,7 +129,7 @@ The share service is the only server we run, and it has no accounts.
 For these we make a best effort only: short key lifetime and zeroization.
 
 Also in scope, though not listed above:
-- **Other apps on the device:** nothing goes in shared storage unless the user exports it, and secrets never go on the clipboard. An app that gets a safe copy can read that copy and nothing else, but learns which app it came from, also while that is disguised as a calculator.
+- **Other apps on the device:** nothing goes in shared storage unless the user exports it, and secrets never go on the clipboard. Other apps can start this one, but not on a screen of their choice. An app that gets a safe copy can read that copy and nothing else, but learns which app it came from, also while that is disguised as a calculator.
 - **Network observers:** the only traffic is share-link ciphertext and, if the user turns it on, backup to Google Drive, both over HTTPS. Observers can see when and how much is backed up.
 - **Supply chain:** pinned lockfiles, minimal dependencies and audited crypto.
 
@@ -146,12 +146,12 @@ Every later change must meet these. A change that cannot meet one must say so an
 2. **R2 Metadata encrypted.** Names, albums, tags, dates, sizes where possible, and reminders. Use random ids on disk and generic notification text.
    - **Exception, off by default:** expiry dates for reminders and the widget, and names if the widget shows them, are encrypted with a Keystore key instead of the vault's (see 4). Nothing else may use this.
 3. **R3 Separate vault secret.** Use a memory-hard KDF (Argon2id) plus a hardware-backed key where available, with parameters in `architecture.md`.
-4. **R4 Biometrics opt-in.** Release keys only through the keystore with user authentication. Invalidate on new enrolment. Never make biometrics the only factor.
+4. **R4 Biometrics opt-in.** Release keys only through the keystore with user authentication. Invalidate on new enrolment. Never make biometrics the only factor. Turning them on needs the vault secret.
 5. **R5 Lock on background and idle.** (Idle is 60 seconds, or 5 minutes while the recovery phrase is being written down. It waits during imports, exports, recording and playback. Going to the background locks at once, except that a photo or video being captured is saved first, for at most 3 seconds.) Zeroize keys on lock. Use `FLAG_SECURE` or snapshot blur, no secrets on the clipboard, and no keyboard learning on secret fields.
 6. **R6 Decoy vaults.** Use separate keys and the same UI. Whatever a vault shows must be the same in a decoy as in a vault that has none, including new settings that belong to the whole phone. What shows outside the app, such as reminders, must not be about a vault that has a decoy, nor show the app's name while it is disguised. Make no claims of undetectability in the app, store listing or docs.
 7. **R7 Backups are ciphertext only.** The backup key is never in the backup. An authenticated, versioned manifest detects rollback on the phone that made the backup. A PIN, pattern or passphrase opens a backup only if the user allows it after a warning. The end-to-end restore test must pass before every release.
 8. **R8 Share links.** Encrypt on the client with a per-share key in the URL fragment. The server holds ciphertext only and keeps no user accounts and minimal logs with short retention. Expiry goes inside the payload. Offer an optional link passphrase. Any web viewer is static and pinned with SRI.
 9. **R9 Real redaction.** Redacted exports are re-rendered and stripped of EXIF, hidden layers and OCR text. What is blacked out is overwritten before the copy is encoded, and tests check the pixels of the finished file. The app must not claim to find everything that should be hidden: the user checks the finished copy.
-10. **R10 No leaks.** Never log plaintext, keys or file names. No analytics, crash-reporting or ad SDKs, nor libraries that send usage data, such as ML Kit or RevenueCat. Buying Pro goes through the Play Store app and tells Google only that: no vault data or ids, and nothing before the user opens the paywall. No network access except the share service and, once the user turns it on or restores, their own backup storage (Google Drive).
+10. **R10 No leaks.** Never log plaintext, keys or file names. Release builds print nothing, not even errors. No analytics, crash-reporting or ad SDKs, nor libraries that send usage data, such as ML Kit or RevenueCat. Buying Pro goes through the Play Store app and tells Google only that: no vault data or ids, and nothing before the user opens the paywall. No network access except the share service and, once the user turns it on or restores, their own backup storage (Google Drive).
 11. **R11 Audited crypto only.** Never write our own primitives. Every crypto change needs unit tests and a change-log entry in `architecture.md`.
 12. **R12 Honest UI.** Lock state is always visible. Show failed unlock attempts. Never imply protections from this out-of-scope list.

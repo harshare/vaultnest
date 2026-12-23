@@ -111,12 +111,10 @@ internal class MediaTransfer(
             }
             "import" -> {
                 val album = call.argument<String>("albumId")
-                withPicked(call, result) { import(it, album) }
+                withPicked(call, result) { item, vault -> import(item, vault, album) }
             }
-            "scan" -> withPicked(call, result) { scan(it, VaultNative.documentSession()) }
-            "importPdf" -> withPicked(call, result) {
-                importPdf(it, VaultNative.documentSession())
-            }
+            "scan" -> withPicked(call, result, ::scan)
+            "importPdf" -> withPicked(call, result, ::importPdf)
             "cancelImport" -> {
                 cancelled = true
                 result.success(null)
@@ -144,15 +142,23 @@ internal class MediaTransfer(
         }
     }
 
-    /** Runs [work] in the background on the picked item that [call] names. */
-    private fun withPicked(call: MethodCall, result: MethodChannel.Result, work: (Picked) -> Any) {
+    /**
+     * Runs [work] in the background on the picked item that [call] names, for
+     * the vault that is open now.
+     */
+    private fun withPicked(
+        call: MethodCall,
+        result: MethodChannel.Result,
+        work: (Picked, Long) -> Any,
+    ) {
         val item = picked.getOrNull(call.argument<Int>("index") ?: -1)
         if (item == null) {
             result.error("unreadable", null, null)
             return
         }
         cancelled = false
-        inBackground(result) { work(item) }
+        val vault = VaultNative.session()
+        inBackground(result) { work(item, vault) }
     }
 
     /** Runs [launch], which opens a system screen; [answer] replies later. */
@@ -206,7 +212,7 @@ internal class MediaTransfer(
     }
 
     /** Returns the new item's id, and whether its original can be deleted. */
-    private fun import(item: Picked, album: String?): Map<String, Any> {
+    private fun import(item: Picked, vault: Long, album: String?): Map<String, Any> {
         val details = details(item)
         val preview = preview(item)
         val input = resolver.openInputStream(item.uri) ?: throw TransferException("unreadable")
@@ -214,7 +220,7 @@ internal class MediaTransfer(
         val reply = try {
             stream.use {
                 VaultNative.importStream(
-                    it, details.name, item.kind, details.createdAt, album, preview,
+                    vault, it, details.name, item.kind, details.createdAt, album, preview,
                     stripLocation = false, // the photo picker already did
                 )
             }

@@ -18,9 +18,11 @@
 //! is the only reason `unsafe_code` is allowed on them. There are no
 //! `unsafe` blocks in this module.
 
+use std::any::Any;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+use jni::errors::ErrorPolicy;
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jint, jlong};
 use jni::{jni_sig, jni_str, Env, EnvUnowned};
@@ -48,6 +50,34 @@ fn status(result: Result<(), VaultError>) -> jint {
         Err(VaultError::WrongSecretOrCorrupted | VaultError::InvalidInput) => STATUS_WRONG_KEY,
         Err(VaultError::Locked) => STATUS_LOCKED,
         Err(_) => STATUS_ERROR,
+    }
+}
+
+/// Turns an error or panic in a native method into a Java exception that
+/// doesn't say what happened. `jni`'s own policy passes on the text, which can
+/// quote what was being worked on, and Android logs uncaught exceptions.
+struct ThrowPlainly;
+
+impl<T: Default, E> ErrorPolicy<T, E> for ThrowPlainly {
+    type Captures<'local: 'method, 'method> = ();
+
+    fn on_error<'local: 'method, 'method>(
+        env: &mut Env<'local>,
+        _: &mut Self::Captures<'local, 'method>,
+        _: E,
+    ) -> jni::errors::Result<T> {
+        env.exception_clear();
+        // `Err` only says that an exception is pending now.
+        let _ = env.throw("native method failed");
+        Ok(T::default())
+    }
+
+    fn on_panic<'local: 'method, 'method>(
+        env: &mut Env<'local>,
+        captures: &mut Self::Captures<'local, 'method>,
+        _: Box<dyn Any + Send + 'static>,
+    ) -> jni::errors::Result<T> {
+        Self::on_error(env, captures, ())
     }
 }
 
@@ -81,7 +111,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_unlockWithPlatformKey<
     key: JByteArray<'caller>,
 ) -> jint {
     env.with_env(|env| with_key(env, &key, platform::unlock_with_platform_key))
-        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+        .resolve::<ThrowPlainly>()
 }
 
 /// `static native int enrollPlatformKey(byte[] key)`
@@ -93,7 +123,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_enrollPlatformKey<'cal
     key: JByteArray<'caller>,
 ) -> jint {
     env.with_env(|env| with_key(env, &key, platform::enroll_platform_key))
-        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+        .resolve::<ThrowPlainly>()
 }
 
 /// Bytes copied between Java and Rust at a time.
@@ -240,8 +270,24 @@ impl Write for JavaOutput<'_, '_> {
     }
 }
 
-/// `static native String importStream(InputStream input, String name,
-/// int kind, long createdAt, String albumId, byte[] thumbnail,
+/// `static native long session()`
+///
+/// Returns what the functions that add something need, or a negated status
+/// code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_session<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> jlong {
+    match platform::session() {
+        Ok(session) => session.to_raw(),
+        Err(e) => -jlong::from(status(Err(e))),
+    }
+}
+
+/// `static native String importStream(long session, InputStream input,
+/// String name, int kind, long createdAt, String albumId, byte[] thumbnail,
 /// boolean stripLocation)`
 ///
 /// `kind` is 0 photo, 1 video, 2 file. `albumId` and `thumbnail` may be
@@ -251,6 +297,7 @@ impl Write for JavaOutput<'_, '_> {
 pub extern "system" fn Java_com_example_vault_VaultNative_importStream<'caller>(
     mut env: EnvUnowned<'caller>,
     _class: JClass<'caller>,
+    session: jlong,
     input: JObject<'caller>,
     name: JString<'caller>,
     kind: jint,
@@ -279,10 +326,11 @@ pub extern "system" fn Java_com_example_vault_VaultNative_importStream<'caller>(
             stream: &input,
             buffer: &mut buffer,
         };
+        let session = Session::from_raw(session);
         let result = if strip_location {
-            platform::import_without_location(input, request)
+            platform::import_without_location(session, input, request)
         } else {
-            platform::import(input, request)
+            platform::import(session, input, request)
         };
         buffer.wipe(env);
         match result {
@@ -290,7 +338,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_importStream<'caller>(
             Err(e) => env.new_string(status(Err(e)).to_string()),
         }
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native int exportStream(String id, OutputStream output)`
@@ -318,7 +366,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_exportStream<'caller>(
         buffer.wipe(env);
         Ok(status(result))
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native int readAt(String id, long position, byte[] buffer,
@@ -353,10 +401,10 @@ pub extern "system" fn Java_com_example_vault_VaultNative_readAt<'caller>(
         buffer.set_region(env, offset, &signed)?;
         Ok(n as jint)
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
-/// `static native int startRecording(String name, long createdAt,
+/// `static native int startRecording(long session, String name, long createdAt,
 /// String albumId, int rotation, String location, int width, int height,
 /// byte[] sps, byte[] pps, int sampleRate, int channels, byte[] audioConfig)`
 ///
@@ -367,6 +415,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_readAt<'caller>(
 pub extern "system" fn Java_com_example_vault_VaultNative_startRecording<'caller>(
     mut env: EnvUnowned<'caller>,
     _class: JClass<'caller>,
+    session: jlong,
     name: JString<'caller>,
     created_at: jlong,
     album_id: JString<'caller>,
@@ -419,9 +468,13 @@ pub extern "system" fn Java_com_example_vault_VaultNative_startRecording<'caller
                 })
             },
         };
-        Ok(status(platform::start_recording(request, info)))
+        Ok(status(platform::start_recording(
+            Session::from_raw(session),
+            request,
+            info,
+        )))
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native int recordSample(boolean audio, byte[] data, int size,
@@ -450,7 +503,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_recordSample<'caller>(
             track, &bytes, time_us, keyframe,
         )))
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native String finishRecording()`
@@ -468,7 +521,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_finishRecording<'calle
             Err(e) => env.new_string(status(Err(e)).to_string()),
         }
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native void cancelRecording()`
@@ -479,21 +532,6 @@ pub extern "system" fn Java_com_example_vault_VaultNative_cancelRecording<'calle
     _class: JClass<'caller>,
 ) {
     platform::cancel_recording();
-}
-
-/// `static native long documentSession()`
-///
-/// Returns what the next functions need, or a negated status code.
-#[allow(unsafe_code)]
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_example_vault_VaultNative_documentSession<'caller>(
-    _env: EnvUnowned<'caller>,
-    _class: JClass<'caller>,
-) -> jlong {
-    match platform::document_session() {
-        Ok(session) => session.to_raw(),
-        Err(e) => -jlong::from(status(Err(e))),
-    }
 }
 
 /// `static native int addScanPage(long session, byte[] photo)`
@@ -516,7 +554,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_addScanPage<'caller>(
             },
         )
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native int addPdfPage(long session, byte[] jpeg)`
@@ -535,7 +573,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_addPdfPage<'caller>(
         let result = platform::add_pdf_page(Session::from_raw(session), &bytes);
         Ok(status(result))
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native String importPdf(long session, InputStream input,
@@ -568,7 +606,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_importPdf<'caller>(
             Err(e) => env.new_string(status(Err(e)).to_string()),
         }
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native void clearPdf()`
@@ -631,7 +669,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_readShared<'caller>(
         buffer.set_region(env, offset, &signed)?;
         Ok(n as jint)
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native void withdrawCopy(long token)`
@@ -661,7 +699,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_setThumbnail<'caller>(
         let id = id.try_to_string(env)?;
         Ok(status(platform::set_thumbnail(&id, &bytes)))
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native long itemSize(String id)`
@@ -680,7 +718,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_itemSize<'caller>(
             Err(e) => -jlong::from(status(Err(e))),
         })
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 // Results of the backup functions. They must match `VaultNative.kt`.
@@ -864,7 +902,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_backupNeeds<'caller>(
         let pending = platform::backup_pending(&root).unwrap_or(true);
         Ok(needs + if pending { 4 } else { 0 })
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native int runBackup(String root, boolean metered,
@@ -889,7 +927,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_runBackup<'caller>(
             Err(e) => backup_status(e),
         })
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native int fetchBackups(String root, BackupRemote remote)`
@@ -912,7 +950,7 @@ pub extern "system" fn Java_com_example_vault_VaultNative_fetchBackups<'caller>(
             Err(e) => backup_status(e),
         })
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }
 
 /// `static native int downloadBackup(BackupRemote remote)`
@@ -935,5 +973,5 @@ pub extern "system" fn Java_com_example_vault_VaultNative_downloadBackup<'caller
             Err(e) => -backup_status(e),
         })
     })
-    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+    .resolve::<ThrowPlainly>()
 }

@@ -10,7 +10,7 @@ No accounts, no ads, no third-party tracking SDKs. All content is encrypted on d
 - `/core`: Rust crate `vault_core`. All crypto and encrypted storage. No UI, no platform code.
 - `/scan`: Rust crate `vault_scan`. Finds pages in photos, reads their text, recognises documents by it, blacks out parts of pages and writes PDFs. In memory only: no files, no network, no crypto.
 - `/app`: Flutter app (Android first, iOS later). `/app/rust` is the `vault_bridge` crate that exposes `/core` and `/scan` to Dart through flutter_rust_bridge.
-- `/docs`: `threat-model.md`, `architecture.md`.
+- `/docs`: `threat-model.md`, `architecture.md`, `security-review.md` (findings, and what is still open).
 
 ## Security rules (non-negotiable)
 
@@ -75,6 +75,9 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - All vault access from Dart goes through `VaultRepository` (`app/lib/src/vault/`); widgets never call the generated bindings directly. Lock state comes from `vaultControllerProvider`.
 - Steps the user must finish before reaching an open vault (recovery phrase, new PIN after recovery) are `SetupStep`s in `lib/src/features/onboarding/setup.dart`; the router keeps them on `/setup`.
 - Screens shown while locked (`/unlock`, `/calculator`) use `NoTransitionPage`: a transition would still show the vault screen when the app is opened again. Keep page snapshots off in `app.dart`.
+- Errors and panics must not reach the system log: keep the silent panic hook in `init_app`, `guardBridgeCall`, `ThrowPlainly` in `android.rs` and `silenceLogs`. `app/test/no_leaks_test.dart` checks it. Bridge types that hold names, text or secrets go in `redacted_debug!`, not `derive(Debug)`.
+- Whatever adds something to the vault takes a `Session` (`VaultNative.session()` in Kotlin) when the user acts, before slow work, so it can't end in a vault opened later.
+- A new way into an open vault (secret, platform key, recovery phrase) needs `verify_passphrase` first, enforced in `/core`.
 - Bridge streams report failure in-stream (final event with `end`/`error`), never by returning `Err` from a stream function.
 - Never write plaintext to disk. The only exception is an export the user confirmed. Media goes between Android and Rust through `MediaTransfer.kt`, `VaultPlayer.kt` and `VaultCamera.kt`, never through Dart or a temp file.
 - CameraX is pinned: `VaultMuxer.kt` uses a hook that isn't public API. Check it when raising the version, and run `integration_test/camera_test.dart` on a device.

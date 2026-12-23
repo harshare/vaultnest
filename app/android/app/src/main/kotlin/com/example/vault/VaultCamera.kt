@@ -386,12 +386,14 @@ internal class VaultCamera(
     // ---- photo ----
 
     /** Replies with the new item's id. */
-    private fun takePhoto(flash: String?, result: MethodChannel.Result) =
-        capture(flash, result, ::store) { reply(result, it) }
+    private fun takePhoto(flash: String?, result: MethodChannel.Result) {
+        val vault = VaultNative.session()
+        capture(flash, result, { image, s -> store(image, s, vault) }) { reply(result, it) }
+    }
 
     /** Replies with the new page's id. */
     private fun scanPage(flash: String?, result: MethodChannel.Result) {
-        val vault = VaultNative.documentSession()
+        val vault = VaultNative.session()
         capture(flash, result, { image, _ -> addPage(image, vault) }) { reply ->
             when {
                 reply != null && reply >= 0 -> result.success(reply)
@@ -432,13 +434,14 @@ internal class VaultCamera(
         })
     }
 
-    private fun store(image: ImageProxy, s: Session): String {
+    private fun store(image: ImageProxy, s: Session, vault: Long): String {
         val jpeg = image.planes[0].buffer
         jpeg.rewind()
         val preview = Previews.ofPhoto { ImageDecoder.createSource(jpeg.duplicate()) }
         try {
             val now = System.currentTimeMillis()
             return VaultNative.importStream(
+                vault,
                 BufferInput(jpeg),
                 name("IMG", now, "jpg"),
                 VaultNative.KIND_PHOTO,
@@ -517,7 +520,7 @@ internal class VaultCamera(
             return
         }
         val now = System.currentTimeMillis()
-        val muxer = VaultMuxer(name("VID", now, "mp4"), now / 1000, s.album)
+        val muxer = VaultMuxer(VaultNative.session(), name("VID", now, "mp4"), now / 1000, s.album)
         s.muxer = muxer
         // The recorder wants a file. VaultMuxer never creates it; the path
         // only tells the recorder which disk to check for free space.

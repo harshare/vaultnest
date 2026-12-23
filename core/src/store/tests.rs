@@ -408,10 +408,57 @@ fn recovery_phrase_stays_unconfirmed_until_confirmed_and_can_be_renewed() {
     assert!(store.recovery_phrase_confirmed().expect("flag"));
     assert_eq!(store.skipped_records().expect("skipped"), 0);
 
-    // Renewing a confirmed phrase needs confirming again.
+    // Renewing a confirmed phrase needs confirming again. The old phrase
+    // allowed it.
     store.renew_recovery_phrase().expect("renew");
     store.unlock(REAL).expect("unlock");
     assert!(!store.recovery_phrase_confirmed().expect("flag"));
+}
+
+#[test]
+fn a_new_way_in_needs_the_passphrase_again() {
+    let mut f = fixture();
+    let pk = PlatformKey::from_bytes([9; 32]);
+    let refused = |store: &mut VaultStore| {
+        let had = store.has_platform_key();
+        assert_eq!(store.enroll_platform_key(&pk), Err(CoreError::NotVerified));
+        assert_eq!(store.has_platform_key(), had);
+        assert_eq!(
+            store.renew_recovery_phrase().unwrap_err(),
+            CoreError::NotVerified
+        );
+        assert_eq!(store.recovery_phrase_confirmed(), Ok(true));
+    };
+
+    // Setup offers biometrics after the phrase is confirmed, once.
+    f.store.confirm_recovery_phrase().expect("confirm");
+    f.store.enroll_platform_key(&pk).expect("in setup");
+    refused(&mut f.store);
+
+    // Later, having the vault open is not enough, however it was opened.
+    f.store.unlock(REAL).expect("unlock");
+    refused(&mut f.store);
+    f.store.unlock_with_platform_key(&pk).expect("platform");
+    refused(&mut f.store);
+    assert_eq!(
+        f.store.verify_passphrase(b"wrong").unwrap_err(),
+        CoreError::Decrypt
+    );
+    refused(&mut f.store);
+
+    // The passphrase allows one of them, once.
+    f.store.verify_passphrase(REAL).expect("verify");
+    f.store.enroll_platform_key(&pk).expect("verified");
+    refused(&mut f.store);
+    f.store.verify_passphrase(REAL).expect("verify");
+    f.store.renew_recovery_phrase().expect("verified");
+    f.store.confirm_recovery_phrase().expect("confirm");
+    refused(&mut f.store);
+
+    // Locking forgets it.
+    f.store.verify_passphrase(REAL).expect("verify");
+    f.store.unlock(REAL).expect("unlock");
+    refused(&mut f.store);
 }
 
 #[test]

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -70,33 +71,11 @@ class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
       _busy = true;
       _message = null;
     });
-    final biometrics = ref.read(biometricUnlockProvider);
     if (on) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Turn on biometric unlock?'),
-          content: const Text(kBiometricWarning),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Turn on'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed ?? false) {
-        final result = await biometrics.enable(
-          title: 'Turn on biometric unlock',
-          cancel: 'Cancel',
-        );
-        _message = biometricEnableError(result);
-      }
+      final result = await context.push<BiometricResult>('/biometrics');
+      _message = result == null ? null : biometricEnableError(result);
     } else {
+      final biometrics = ref.read(biometricUnlockProvider);
       try {
         await ref.read(vaultRepositoryProvider).removePlatformKey();
       } on Object {
@@ -105,6 +84,7 @@ class _BiometricSettingTileState extends ConsumerState<BiometricSettingTile> {
       }
       await biometrics.disable();
     }
+    if (!mounted) return; // locked
     await _load();
     if (mounted) setState(() => _busy = false);
   }

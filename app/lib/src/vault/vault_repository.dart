@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:vault/src/rust/api/documents.dart';
 import 'package:vault/src/rust/api/documents.dart' as rust;
 import 'package:vault/src/rust/api/expiry.dart';
@@ -620,12 +622,19 @@ class BridgeVaultRepository implements VaultRepository {
 
   static void _zero(Uint8List bytes) => bytes.fillRange(0, bytes.length, 0);
 
-  /// Converts the bridge's error enum into a [VaultException].
-  static Future<T> _guard<T>(Future<T> call) async {
-    try {
-      return await call;
-    } on VaultError catch (error) {
-      throw VaultException(error);
-    }
+  static Future<T> _guard<T>(Future<T> call) => guardBridgeCall(call);
+}
+
+/// Converts what a call into Rust fails with into a [VaultException]. The text
+/// of a panic is dropped: it can quote what was being worked on, and Flutter
+/// logs exceptions that nobody catches.
+@visibleForTesting
+Future<T> guardBridgeCall<T>(Future<T> call) async {
+  try {
+    return await call;
+  } on VaultError catch (error) {
+    throw VaultException(error);
+  } on FrbException {
+    throw const VaultException(VaultError.internal);
   }
 }

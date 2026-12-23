@@ -59,40 +59,6 @@ void main() {
       expect(tile.onChanged, isNull);
     });
 
-    testWidgets('warns before turning on and does nothing if cancelled', (
-      tester,
-    ) async {
-      final fake = FakeBiometrics();
-      await tester.pumpWidget(harness(fake, const BiometricSettingTile()));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(SwitchListTile));
-      await tester.pumpAndSettle();
-      expect(find.text(kBiometricWarning), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(fake.calls, isEmpty);
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isFalse,
-      );
-    });
-
-    testWidgets('turns on after the warning', (tester) async {
-      final fake = FakeBiometrics();
-      await tester.pumpWidget(harness(fake, const BiometricSettingTile()));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(SwitchListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Turn on'));
-      await tester.pumpAndSettle();
-      expect(fake.calls, ['enable']);
-      expect(repository.platformKeyEnrolled, isTrue);
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isTrue,
-      );
-    });
-
     testWidgets('a decoy vault does not show another vault as enrolled', (
       tester,
     ) async {

@@ -257,7 +257,7 @@ mod tests {
         assert!(!pdf.windows(8).any(|w| w == NUMBER.as_bytes()));
 
         // The other app reads it while the vault is locked.
-        shared.lock().expect("lock");
+        shared.lock();
         assert!(shared.safe_pages(copy).is_err());
         assert_eq!(read_all(2).as_deref(), Ok(&pdf[..]));
         assert_eq!(share(&shared, copy, 3, true), Err(VaultError::Locked));
@@ -294,7 +294,7 @@ mod tests {
         shared.clear_safe_copy();
         assert_eq!(add(new), Err(VaultError::Locked));
         let last = shared.start_safe_copy().expect("start");
-        shared.lock().expect("lock");
+        shared.lock();
         assert_eq!(add(last), Err(VaultError::Locked));
         assert_eq!(shared.start_safe_copy(), Err(VaultError::Locked));
         let unlock = |store: &SharedStore| {

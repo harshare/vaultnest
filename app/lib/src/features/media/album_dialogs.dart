@@ -206,6 +206,7 @@ class _NameDialogState extends State<_NameDialog> {
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
+        autofillHints: null,
         maxLength: 60,
         textCapitalization: TextCapitalization.sentences,
         decoration: const InputDecoration(labelText: 'Name'),

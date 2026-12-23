@@ -29,11 +29,9 @@ class FakeBiometrics extends BiometricUnlock {
     required String cancel,
   }) async {
     calls.add('enable');
-    if (nextResult == BiometricResult.ok) {
-      enabled = true;
-      repository.platformKeyEnrolled = true;
-    }
-    return nextResult;
+    if (nextResult != BiometricResult.ok) return nextResult;
+    enabled = repository.enrollPlatformKey();
+    return enabled ? BiometricResult.ok : BiometricResult.failed;
   }
 
   @override
