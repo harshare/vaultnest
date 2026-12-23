@@ -158,14 +158,16 @@ impl VaultHeader {
         Ok(())
     }
 
-    /// Replaces the recovery phrase with a new random one, which is
-    /// returned to show once. The old phrase stops working. Other slots are
-    /// untouched. `master_key` must belong to this vault.
-    pub fn renew_recovery_phrase(&mut self, master_key: &MasterKey) -> Result<RecoveryPhrase> {
+    /// Replaces the recovery phrase. The old one stops working. Other slots
+    /// are untouched. `master_key` must belong to this vault.
+    pub fn set_recovery_phrase(
+        &mut self,
+        master_key: &MasterKey,
+        phrase: &RecoveryPhrase,
+    ) -> Result<()> {
         self.verify(master_key)?;
-        let phrase = RecoveryPhrase::generate()?;
-        self.recovery_slot = wrap_recovery_slot(master_key, &phrase)?;
-        Ok(phrase)
+        self.recovery_slot = wrap_recovery_slot(master_key, phrase)?;
+        Ok(())
     }
 
     /// The header to put in a backup. The platform slot is left out: its key
@@ -460,7 +462,7 @@ mod tests {
     }
 
     #[test]
-    fn renew_recovery_phrase_replaces_only_the_recovery_slot() {
+    fn set_recovery_phrase_replaces_only_the_recovery_slot() {
         let mut v = new_vault();
         let other = new_vault();
         let pk = PlatformKey::from_bytes([5; 32]);
@@ -469,19 +471,19 @@ mod tests {
             .expect("enrol");
 
         // Another vault's master key is refused and changes nothing.
+        let new = RecoveryPhrase::generate().expect("generate");
         let before = v.header.clone();
         assert_eq!(
             v.header
-                .renew_recovery_phrase(&other.master_key)
+                .set_recovery_phrase(&other.master_key, &new)
                 .unwrap_err(),
             CoreError::Decrypt
         );
         assert_eq!(v.header, before);
 
-        let new = v
-            .header
-            .renew_recovery_phrase(&v.master_key)
-            .expect("renew");
+        v.header
+            .set_recovery_phrase(&v.master_key, &new)
+            .expect("set");
         assert_eq!(
             v.header
                 .unlock_with_recovery_phrase(&v.recovery_phrase)

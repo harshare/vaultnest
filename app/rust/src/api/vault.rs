@@ -165,6 +165,15 @@ pub fn check_passphrase(passphrase: Vec<u8>) -> SecretStrength {
     rate(passphrase, strength::check_passphrase)
 }
 
+/// Which of the typed recovery words are not on the list, counted from 0. The
+/// list is public, so this says nothing about any vault.
+#[frb(sync)]
+pub fn unknown_recovery_words(mut words: String) -> Vec<u32> {
+    let unknown = RecoveryPhrase::unknown_words(&words);
+    words.zeroize();
+    unknown.into_iter().map(|i| i as u32).collect()
+}
+
 fn rate(mut secret: Vec<u8>, check: fn(&str) -> Strength) -> SecretStrength {
     let rating = std::str::from_utf8(&secret).map_or(Strength::TooShort, check);
     secret.zeroize();
@@ -429,11 +438,17 @@ impl VaultApi {
         Ok(self.write()?.remove_decoy()?)
     }
 
-    /// Replaces the open vault's recovery phrase and returns the new 24
-    /// words. Show once, never store. The old phrase stops working.
+    /// Makes a new recovery phrase for the open vault and returns its 24
+    /// words. Show once, never store. The old phrase works until
+    /// [`VaultApi::confirm_recovery_phrase`].
     pub fn renew_recovery_phrase(&self) -> Result<String, VaultError> {
         let phrase = self.write()?.renew_recovery_phrase()?;
         Ok(phrase.to_words().to_string())
+    }
+
+    /// Forgets that new phrase. The old one stays.
+    pub fn cancel_recovery_phrase(&self) -> Result<(), VaultError> {
+        Ok(self.write()?.cancel_recovery_phrase()?)
     }
 
     /// Whether the user confirmed writing down the open vault's current
@@ -442,7 +457,8 @@ impl VaultApi {
         Ok(self.read()?.recovery_phrase_confirmed()?)
     }
 
-    /// Records that the user wrote down the current recovery phrase.
+    /// Records that the user wrote down the recovery phrase. A new one from
+    /// [`VaultApi::renew_recovery_phrase`] replaces the old one now.
     pub fn confirm_recovery_phrase(&self) -> Result<(), VaultError> {
         Ok(self.write()?.confirm_recovery_phrase()?)
     }

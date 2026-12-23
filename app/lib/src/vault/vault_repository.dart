@@ -41,6 +41,10 @@ abstract interface class VaultRepository {
   /// Unlocks with the 24-word recovery phrase.
   Future<String> unlockWithRecoveryPhrase(String words);
 
+  /// Which of the typed recovery words are not on the public list, counted
+  /// from 0. Says nothing about any vault.
+  List<int> unknownRecoveryWords(String words);
+
   /// How long until [unlock] or [verifyPassphrase] accepts another attempt;
   /// zero if it does now.
   Future<Duration> unlockDelay();
@@ -80,14 +84,20 @@ abstract interface class VaultRepository {
   /// background run deletes its backup.
   Future<void> removeDecoy();
 
-  /// Replaces the open vault's recovery phrase and returns the new 24 words
-  /// (show once). The old phrase stops working.
+  /// Makes a new recovery phrase for the open vault and returns its 24 words
+  /// (show once). The old phrase works until [confirmRecoveryPhrase]. Rust
+  /// refuses unless [verifyPassphrase] succeeded or the current phrase was
+  /// never confirmed.
   Future<String> renewRecoveryPhrase();
+
+  /// Forgets that new phrase. The old one stays.
+  Future<void> cancelRecoveryPhrase();
 
   /// Whether the user confirmed writing down the current recovery phrase.
   Future<bool> recoveryPhraseConfirmed();
 
-  /// Records that they did.
+  /// Records that they did. A new phrase from [renewRecoveryPhrase] replaces
+  /// the old one now.
   Future<void> confirmRecoveryPhrase();
 
   /// Whether the in-vault camera notes where photos and videos were taken.
@@ -300,6 +310,10 @@ class BridgeVaultRepository implements VaultRepository {
       _guard(_api.unlockWithRecoveryPhrase(words: words));
 
   @override
+  List<int> unknownRecoveryWords(String words) =>
+      rust.unknownRecoveryWords(words: words);
+
+  @override
   Future<Duration> unlockDelay() async =>
       Duration(seconds: await _guard(_api.unlockDelaySeconds()));
 
@@ -369,6 +383,9 @@ class BridgeVaultRepository implements VaultRepository {
 
   @override
   Future<String> renewRecoveryPhrase() => _guard(_api.renewRecoveryPhrase());
+
+  @override
+  Future<void> cancelRecoveryPhrase() => _guard(_api.cancelRecoveryPhrase());
 
   @override
   Future<bool> recoveryPhraseConfirmed() =>

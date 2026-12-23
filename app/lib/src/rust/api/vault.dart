@@ -28,6 +28,11 @@ SecretStrength checkPattern({required List<int> pattern}) =>
 SecretStrength checkPassphrase({required List<int> passphrase}) =>
     RustLib.instance.api.crateApiVaultCheckPassphrase(passphrase: passphrase);
 
+/// Which of the typed recovery words are not on the list, counted from 0. The
+/// list is public, so this says nothing about any vault.
+Uint32List unknownRecoveryWords({required String words}) =>
+    RustLib.instance.api.crateApiVaultUnknownRecoveryWords(words: words);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>>
 abstract class VaultApi implements RustOpaqueInterface {
   /// Adds a page of a document to the copy. What is `black`, and the stamp,
@@ -54,6 +59,9 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Off unless the user turned it on.
   Future<bool> cameraKeepsLocation();
 
+  /// Forgets that new phrase. The old one stays.
+  Future<void> cancelRecoveryPhrase();
+
   /// Stops a restore and drops its key. What was downloaded stays, as
   /// ciphertext, so that the next attempt continues there.
   void cancelRestore();
@@ -69,7 +77,8 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Drops the scan.
   void clearScan();
 
-  /// Records that the user wrote down the current recovery phrase.
+  /// Records that the user wrote down the recovery phrase. A new one from
+  /// [`VaultApi::renew_recovery_phrase`] replaces the old one now.
   Future<void> confirmRecoveryPhrase();
 
   /// Creates an album and returns its id.
@@ -212,8 +221,9 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Renames an album.
   Future<void> renameAlbum({required String id, required String name});
 
-  /// Replaces the open vault's recovery phrase and returns the new 24
-  /// words. Show once, never store. The old phrase stops working.
+  /// Makes a new recovery phrase for the open vault and returns its 24
+  /// words. Show once, never store. The old phrase works until
+  /// [`VaultApi::confirm_recovery_phrase`].
   Future<String> renewRecoveryPhrase();
 
   /// A finished page of the copy (JPEG), counted from 0: exactly what is

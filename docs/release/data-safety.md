@@ -51,7 +51,7 @@ Neither Google library has been inspected: `play-services-auth` and the billing 
 
 ### Note for Google's reviewers
 
-> The app has no accounts. On first start, choose any PIN with 6 digits, for example 492716, then write down the 24 recovery words: the app asks for 3 of them. Everything can be used after that.
+> The app has no accounts. On first start, choose any PIN with 6 digits, for example 492716, then write down the 24 recovery words: the app asks for all of them, in order. Everything can be used after that.
 >
 > Calculator disguise (Pro, off by default): the user can choose to show the app with a calculator icon. It is described in the store listing and in the app, only the user can turn it on, and it can be turned off again under "Calculator disguise". To open the vault while it is on, type the PIN and press =, or hold =.
 

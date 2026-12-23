@@ -408,11 +408,89 @@ fn recovery_phrase_stays_unconfirmed_until_confirmed_and_can_be_renewed() {
     assert!(store.recovery_phrase_confirmed().expect("flag"));
     assert_eq!(store.skipped_records().expect("skipped"), 0);
 
-    // Renewing a confirmed phrase needs confirming again. The old phrase
-    // allowed it.
-    store.renew_recovery_phrase().expect("renew");
-    store.unlock(REAL).expect("unlock");
-    assert!(!store.recovery_phrase_confirmed().expect("flag"));
+    // Stopping while the first phrase is unconfirmed: asked again next time.
+    let mut f = fixture();
+    f.store.renew_recovery_phrase().expect("renew");
+    f.store.unlock(REAL).expect("unlock");
+    assert!(!f.store.recovery_phrase_confirmed().expect("flag"));
+}
+
+#[test]
+fn the_old_phrase_works_until_the_new_one_is_confirmed() {
+    let mut f = fixture();
+    f.store.confirm_recovery_phrase().expect("confirm");
+    let id = import_bytes(
+        &mut f.store,
+        b"kept",
+        ImportRequest::new("a", ItemType::File, 0),
+    );
+    let opens = |phrase: &RecoveryPhrase| {
+        let mut other = VaultStore::open(&f.root).expect("open");
+        other.unlock_with_recovery_phrase(phrase).map(|_| ())
+    };
+    let renew = |store: &mut VaultStore| {
+        store.verify_passphrase(REAL).expect("verify");
+        store.renew_recovery_phrase().expect("renew")
+    };
+
+    // Shown, but not written down: nothing has changed, also if it stops here.
+    let lost = renew(&mut f.store);
+    assert_eq!(opens(&lost), Err(CoreError::Decrypt));
+    assert_eq!(opens(&f.recovery), Ok(()));
+    f.store.unlock(REAL).expect("locks and unlocks");
+    assert_eq!(f.store.recovery_phrase_confirmed(), Ok(true));
+    // What was shown before the lock can't be confirmed by accident.
+    f.store.confirm_recovery_phrase().expect("confirm");
+    assert_eq!(opens(&f.recovery), Ok(()));
+
+    // Cancelled.
+    let cancelled = renew(&mut f.store);
+    f.store.cancel_recovery_phrase().expect("cancel");
+    f.store.confirm_recovery_phrase().expect("confirm");
+    assert_eq!(opens(&cancelled), Err(CoreError::Decrypt));
+    assert_eq!(opens(&f.recovery), Ok(()));
+
+    // Only the last one shown counts.
+    let first = renew(&mut f.store);
+    let second = renew(&mut f.store);
+    f.store.confirm_recovery_phrase().expect("confirm");
+    assert_eq!(opens(&f.recovery), Err(CoreError::Decrypt));
+    assert_eq!(opens(&first), Err(CoreError::Decrypt));
+    assert_eq!(opens(&second), Ok(()));
+    f.store.unlock(REAL).expect("the passphrase stays");
+    assert_eq!(read_all(&f.store, id), b"kept");
+}
+
+#[test]
+fn a_new_phrase_survives_a_failed_write_and_a_passphrase_change() {
+    let mut f = fixture();
+    f.store.verify_passphrase(REAL).expect("verify");
+    let new = f.store.renew_recovery_phrase().expect("renew");
+
+    // The header can't be written: the old phrase stays, and a retry works.
+    let header = f.store.vault_dir(f.vault).join(HEADER_FILE);
+    let saved = fs::read(&header).expect("read");
+    fs::remove_file(&header).expect("remove");
+    fs::create_dir_all(header.join("in the way")).expect("block");
+    assert!(f.store.confirm_recovery_phrase().is_err());
+    assert_eq!(f.store.recovery_phrase_confirmed(), Ok(false));
+    fs::remove_dir_all(&header).expect("unblock");
+    fs::write(&header, saved).expect("restore");
+
+    f.store.verify_passphrase(REAL).expect("verify");
+    f.store
+        .change_passphrase(b"another", KdfParams::TEST)
+        .expect("change");
+    f.store.confirm_recovery_phrase().expect("retry");
+    f.store.unlock(b"another").expect("changed");
+    assert_eq!(f.store.recovery_phrase_confirmed(), Ok(true));
+    f.store.unlock_with_recovery_phrase(&new).expect("new");
+    assert_eq!(
+        f.store
+            .unlock_with_recovery_phrase(&f.recovery)
+            .unwrap_err(),
+        CoreError::Decrypt
+    );
 }
 
 #[test]
@@ -626,6 +704,7 @@ fn every_api_needs_an_unlocked_vault() {
         CoreError::Locked
     );
     assert_eq!(s.confirm_recovery_phrase().unwrap_err(), CoreError::Locked);
+    assert_eq!(s.cancel_recovery_phrase().unwrap_err(), CoreError::Locked);
     s.lock(); // locking twice is fine
 }
 

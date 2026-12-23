@@ -30,6 +30,7 @@ import 'package:vault/src/features/reminders/reminders_screen.dart';
 import 'package:vault/src/features/safe_copy/safe_copy_screen.dart';
 import 'package:vault/src/features/security/change_secret_screen.dart';
 import 'package:vault/src/features/security/enable_biometrics_screen.dart';
+import 'package:vault/src/features/security/new_recovery_phrase_screen.dart';
 import 'package:vault/src/features/unlock/recovery_unlock_screen.dart';
 import 'package:vault/src/features/unlock/unlock_screen.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -141,6 +142,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/change-secret',
         builder: (context, state) => const ChangeSecretScreen(),
+      ),
+      GoRoute(
+        path: '/new-recovery-words',
+        builder: (context, state) => const NewRecoveryPhraseScreen(),
       ),
       GoRoute(
         path: '/biometrics',

@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/keep_awake.dart';
-import 'package:vault/src/features/security/secret_text_field.dart';
+import 'package:vault/src/features/unlock/recovery_phrase_form.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
@@ -12,6 +12,7 @@ class RecoveryPhraseScreen extends ConsumerWidget {
   const RecoveryPhraseScreen({
     required this.words,
     this.forDecoy = false,
+    this.replacing = false,
     super.key,
   });
 
@@ -19,6 +20,9 @@ class RecoveryPhraseScreen extends ConsumerWidget {
 
   /// Whether they are the words of a new decoy, which the user may skip.
   final bool forDecoy;
+
+  /// Whether they are to replace words that still work and can be kept.
+  final bool replacing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -44,15 +48,24 @@ class RecoveryPhraseScreen extends ConsumerWidget {
                         "somewhere safe. They're the only way back in if you "
                         "forget your PIN, pattern or passphrase. They won't be "
                         "shown again after setup, and we can't recover them "
-                        'for you.',
+                        'for you. Next, you type them back from your paper.'
+                        '${replacing ? ' Until then, your old words still '
+                            'work.' : ''}',
               ),
               const SizedBox(height: 24),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              // One word per line: side by side, some people read down and
+              // some across, and copy them in the wrong order.
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   for (final (i, word) in words.indexed)
-                    Chip(label: Text('${i + 1}. $word')),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        '${i + 1}. $word',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 24),
@@ -62,6 +75,11 @@ class RecoveryPhraseScreen extends ConsumerWidget {
                     : ref.read(setupProvider.notifier).askForWords,
                 child: Text(forDecoy ? 'Done' : "I've written them down"),
               ),
+              if (replacing)
+                TextButton(
+                  onPressed: ref.read(setupProvider.notifier).keepOldPhrase,
+                  child: const Text('Stop and keep my old words'),
+                ),
               const SizedBox(height: 8),
               Text(
                 forDecoy
@@ -78,12 +96,20 @@ class RecoveryPhraseScreen extends ConsumerWidget {
   }
 }
 
-/// Asks for a few words of the phrase before moving on.
+/// Asks for all the words of the phrase before moving on. A copying mistake
+/// would otherwise show only when the words are needed.
 class ConfirmPhraseScreen extends ConsumerStatefulWidget {
-  const ConfirmPhraseScreen({required this.positions, super.key});
+  const ConfirmPhraseScreen({
+    this.typed = '',
+    this.replacing = false,
+    super.key,
+  });
 
-  /// Zero-based positions of the words to ask for.
-  final List<int> positions;
+  /// What the user typed before looking at the words again.
+  final String typed;
+
+  /// Whether the old words still work and can be kept.
+  final bool replacing;
 
   @override
   ConsumerState<ConfirmPhraseScreen> createState() =>
@@ -91,49 +117,26 @@ class ConfirmPhraseScreen extends ConsumerStatefulWidget {
 }
 
 class _ConfirmPhraseScreenState extends ConsumerState<ConfirmPhraseScreen> {
-  late final List<TextEditingController> _answers = [
-    for (final _ in widget.positions) TextEditingController(),
-  ];
+  late String _typed = widget.typed;
   bool _busy = false;
-  String? _error;
 
-  @override
-  void dispose() {
-    for (final answer in _answers) {
-      answer
-        ..clear()
-        ..dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    String? error;
+  Future<String?> _submit(String words) async {
+    setState(() => _busy = true);
+    final answers = words.split(' ');
     try {
-      final correct = await ref
-          .read(setupProvider.notifier)
-          .confirmWords([for (final a in _answers) a.text]);
-      if (!correct) {
-        error = "Those words don't match. Check what you wrote down.";
-      }
+      final wrong =
+          await ref.read(setupProvider.notifier).confirmWords(answers);
+      return wrong.isEmpty ? null : differentWordsMessage(answers, wrong);
     } on VaultException {
-      error = 'Something went wrong. Try again.';
+      return 'Something went wrong. Try again.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _error = error;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final setup = ref.read(setupProvider.notifier);
     return KeepAwake(
       child: Scaffold(
         appBar: AppBar(
@@ -145,43 +148,28 @@ class _ConfirmPhraseScreenState extends ConsumerState<ConfirmPhraseScreen> {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
-              const Text('Type these words from the list you wrote down.'),
-              const SizedBox(height: 24),
-              for (final (i, position) in widget.positions.indexed) ...[
-                SecretTextField(
-                  key: Key('word$i'),
-                  controller: _answers[i],
-                  label: 'Word ${position + 1}',
-                  obscureText: false,
-                  textInputAction: i == widget.positions.length - 1
-                      ? TextInputAction.done
-                      : TextInputAction.next,
-                  onSubmitted: i == widget.positions.length - 1
-                      ? (_) => _submit()
-                      : null,
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (_error case final error?) ...[
-                Text(
-                  error,
-                  style: TextStyle(color: theme.colorScheme.error),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-              ],
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: _busy ? null : _submit,
-                child: const Text('Continue'),
+              RecoveryPhraseForm(
+                message: 'Type all 24 words from your paper, in order. This '
+                    'is how you find a mistake now, and not on the day you '
+                    'need them.',
+                submitLabel: 'Continue',
+                busy: _busy,
+                initialText: widget.typed,
+                onChanged: (text) => _typed = text,
+                // Every wrong word is named below, on the list or not.
+                checkList: false,
+                onSubmit: _submit,
               ),
               const SizedBox(height: 8),
               TextButton(
-                onPressed: _busy
-                    ? null
-                    : ref.read(setupProvider.notifier).showWordsAgain,
+                onPressed: _busy ? null : () => setup.showWordsAgain(_typed),
                 child: const Text('Show the words again'),
               ),
+              if (widget.replacing)
+                TextButton(
+                  onPressed: _busy ? null : setup.keepOldPhrase,
+                  child: const Text('Stop and keep my old words'),
+                ),
             ],
           ),
         ),

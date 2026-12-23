@@ -56,6 +56,11 @@ class HomeScreen extends StatelessWidget {
             title: const Text('Change PIN, pattern or passphrase'),
             onTap: () => context.push('/change-secret'),
           ),
+          ListTile(
+            leading: const Icon(Icons.key_outlined),
+            title: const Text('Get new recovery words'),
+            onTap: () => context.push('/new-recovery-words'),
+          ),
           const DecoyTile(),
           const DisguiseTile(),
           const ProTile(),

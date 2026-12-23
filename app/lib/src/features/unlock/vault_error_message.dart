@@ -4,8 +4,10 @@ import 'package:vault/src/rust/api/vault.dart';
 String vaultErrorMessage(VaultError error) => switch (error) {
       VaultError.wrongSecretOrCorrupted => 'Wrong PIN, pattern or passphrase.',
       VaultError.invalidRecoveryPhrase =>
-        "That isn't a valid recovery phrase. Check for typos and that the "
-            'words are in order.',
+        // Words that aren't on the list are named before it gets this far.
+        'All 24 are words we use, but together they are not a recovery '
+            'phrase. One may be a different word than on your paper, or two '
+            'may be swapped.',
       VaultError.emptyPassphrase => 'Enter your PIN, pattern or passphrase.',
       VaultError.passphraseInUse =>
         'Choose a different PIN, pattern or passphrase.',
