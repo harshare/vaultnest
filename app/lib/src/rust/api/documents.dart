@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Most pages a scan can have.
 int maxScanPages() => RustLib.instance.api.crateApiDocumentsMaxScanPages();
@@ -110,6 +110,35 @@ class DocumentDetails {
           unchecked == other.unchecked;
 }
 
+/// An upright part of a page, from 0 to 1 of its width and height.
+class PageArea {
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+
+  const PageArea({
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+  });
+
+  @override
+  int get hashCode =>
+      left.hashCode ^ top.hashCode ^ right.hashCode ^ bottom.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PageArea &&
+          runtimeType == other.runtimeType &&
+          left == other.left &&
+          top == other.top &&
+          right == other.right &&
+          bottom == other.bottom;
+}
+
 /// A page of the scan that is being made.
 class ScannedPage {
   final int id;
@@ -151,4 +180,67 @@ class ScannedPage {
           height == other.height &&
           corners == other.corners &&
           quarterTurns == other.quarterTurns;
+}
+
+/// Part of a document that the user may want to black out.
+class SensitiveArea {
+  final SensitiveKind kind;
+
+  /// Counted from 0.
+  final int page;
+  final PageArea area;
+
+  const SensitiveArea({
+    required this.kind,
+    required this.page,
+    required this.area,
+  });
+
+  @override
+  int get hashCode => kind.hashCode ^ page.hashCode ^ area.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SensitiveArea &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          page == other.page &&
+          area == other.area;
+}
+
+/// What a part of a page shows that people often hide.
+enum SensitiveKind {
+  number,
+  machineReadable,
+  birth,
+  signature,
+  ;
+}
+
+/// A line of text as a picture, to print across the pages of a copy.
+class StampPicture {
+  final int width;
+  final int height;
+
+  /// How opaque each pixel is, row by row.
+  final Uint8List opacity;
+
+  const StampPicture({
+    required this.width,
+    required this.height,
+    required this.opacity,
+  });
+
+  @override
+  int get hashCode => width.hashCode ^ height.hashCode ^ opacity.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StampPicture &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          height == other.height &&
+          opacity == other.opacity;
 }

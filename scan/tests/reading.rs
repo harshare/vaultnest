@@ -2,7 +2,10 @@
 
 use std::cell::Cell;
 
-use vault_scan::{joined_text, render_page, Corners, ScanError, TextReader};
+use vault_scan::{
+    joined_text, render_page, safe_page, sensitive_areas, Area, Corners, Day, ScanError,
+    SensitiveKind, TextReader,
+};
 
 const PAGE: &[u8] = include_bytes!("page.jpg");
 
@@ -62,4 +65,24 @@ fn stops_when_told_to_and_reads_nothing_from_an_empty_page() {
     let empty = render_page(PAGE, corners, 0, 1000).expect("cut");
     assert_eq!(reader.read(&empty, &|| false), Ok(vec![]));
     assert_eq!(reader.read(b"no image", &|| false), Err(ScanError::Image));
+}
+
+#[test]
+fn what_was_blacked_out_cannot_be_read_any_more() {
+    let reader = TextReader::new().expect("models");
+    let lines = reader.read(PAGE, &|| false).expect("read");
+    let today = Day::new(2026, 12, 22).expect("day");
+    let found = sensitive_areas(&[lines], Some("X4471882"), &[], today);
+    let kinds: Vec<_> = found.iter().map(|f| f.kind).collect();
+    assert_eq!(
+        kinds,
+        [SensitiveKind::Number, SensitiveKind::MachineReadable]
+    );
+    let areas: Vec<Area> = found.iter().map(|f| f.area).collect();
+    let copy = safe_page(PAGE, &areas, None).expect("copy");
+    let text = joined_text(&reader.read(&copy, &|| false).expect("read"));
+    assert!(!text.contains("4471") && !text.contains('<'));
+    for kept in ["Given names: Zoë François", "Expires 15 APR 2032"] {
+        assert!(text.contains(kept), "{kept}");
+    }
 }

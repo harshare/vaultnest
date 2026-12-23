@@ -14,6 +14,8 @@ import 'package:vault/src/features/documents/documents_screen.dart';
 import 'package:vault/src/features/documents/edit_document_screen.dart';
 import 'package:vault/src/features/documents/new_document_screen.dart';
 import 'package:vault/src/features/documents/scan_screen.dart';
+import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/home/home_screen.dart';
 import 'package:vault/src/features/media/albums_screen.dart';
 import 'package:vault/src/features/media/items_screen.dart';
@@ -22,6 +24,7 @@ import 'package:vault/src/features/media/viewer_screen.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/onboarding/setup_screen.dart';
 import 'package:vault/src/features/reminders/reminders_screen.dart';
+import 'package:vault/src/features/safe_copy/safe_copy_screen.dart';
 import 'package:vault/src/features/security/change_secret_screen.dart';
 import 'package:vault/src/features/unlock/recovery_unlock_screen.dart';
 import 'package:vault/src/features/unlock/unlock_screen.dart';
@@ -113,6 +116,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const DisguiseScreen(),
       ),
       GoRoute(
+        path: '/pro',
+        builder: (context, state) => PaywallScreen(
+          feature:
+              ProFeature.values.asNameMap()[state.uri.queryParameters['for']],
+        ),
+      ),
+      GoRoute(
         path: '/change-secret',
         builder: (context, state) => const ChangeSecretScreen(),
       ),
@@ -160,6 +170,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: 'edit',
                 builder: (context, state) =>
                     EditDocumentScreen(id: state.pathParameters['id']!),
+              ),
+              GoRoute(
+                path: 'share',
+                builder: (context, state) =>
+                    SafeCopyScreen(id: state.pathParameters['id']!),
               ),
               GoRoute(
                 path: 'page/:page',

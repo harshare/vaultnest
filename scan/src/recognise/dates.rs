@@ -55,6 +55,11 @@ impl Day {
         }
     }
 
+    /// As a machine-readable zone has it: YYMMDD.
+    pub(super) fn to_six_digits(self) -> String {
+        format!("{:02}{:02}{:02}", self.year % 100, self.month, self.day)
+    }
+
     const FIRST: Self = Self {
         year: 1900,
         month: 1,

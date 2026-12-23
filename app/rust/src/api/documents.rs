@@ -3,7 +3,7 @@
 
 use flutter_rust_bridge::frb;
 use vault_core::store::{self, DocumentFields, ImportRequest, ItemType, UNNAMED_DOCUMENT};
-use vault_scan::Corners;
+use vault_scan::{Area, Corners, Stamp};
 
 use crate::api::vault::{parse_item, to_item, VaultApi, VaultError, VaultItem};
 use crate::documents::{ScanPage, MAX_SCAN_PAGES};
@@ -124,6 +124,74 @@ impl From<&ScanPage> for ScannedPage {
     }
 }
 
+/// What a part of a page shows that people often hide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SensitiveKind {
+    Number,
+    MachineReadable,
+    Birth,
+    Signature,
+}
+
+/// An upright part of a page, from 0 to 1 of its width and height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PageArea {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+impl From<&PageArea> for Area {
+    fn from(a: &PageArea) -> Self {
+        Self {
+            left: a.left as f32,
+            top: a.top as f32,
+            right: a.right as f32,
+            bottom: a.bottom as f32,
+        }
+    }
+}
+
+/// Part of a document that the user may want to black out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SensitiveArea {
+    pub kind: SensitiveKind,
+    /// Counted from 0.
+    pub page: u32,
+    pub area: PageArea,
+}
+
+impl From<vault_scan::SensitiveArea> for SensitiveArea {
+    fn from(found: vault_scan::SensitiveArea) -> Self {
+        let area = found.area;
+        Self {
+            kind: match found.kind {
+                vault_scan::SensitiveKind::Number => SensitiveKind::Number,
+                vault_scan::SensitiveKind::MachineReadable => SensitiveKind::MachineReadable,
+                vault_scan::SensitiveKind::Birth => SensitiveKind::Birth,
+                vault_scan::SensitiveKind::Signature => SensitiveKind::Signature,
+            },
+            page: found.page as u32,
+            area: PageArea {
+                left: f64::from(area.left),
+                top: f64::from(area.top),
+                right: f64::from(area.right),
+                bottom: f64::from(area.bottom),
+            },
+        }
+    }
+}
+
+/// A line of text as a picture, to print across the pages of a copy.
+#[derive(Clone, PartialEq, Eq)]
+pub struct StampPicture {
+    pub width: u32,
+    pub height: u32,
+    /// How opaque each pixel is, row by row.
+    pub opacity: Vec<u8>,
+}
+
 /// Most pages a scan can have.
 #[frb(sync)]
 pub fn max_scan_pages() -> u32 {
@@ -242,5 +310,59 @@ impl VaultApi {
     /// document's id, or `None` if every page is done. Locking stops it.
     pub fn read_next_text(&self) -> Result<Option<String>, VaultError> {
         Ok(self.store.read_next_text()?.map(|id| id.to_hex()))
+    }
+
+    /// Where a document's pages show its number, its machine-readable zone,
+    /// a date of birth or a signature. Pages whose text hasn't been read have
+    /// none.
+    pub fn sensitive_areas(&self, id: String) -> Result<Vec<SensitiveArea>, VaultError> {
+        let found = self.store.sensitive_areas(parse_item(&id)?)?;
+        Ok(found.into_iter().map(Into::into).collect())
+    }
+
+    /// Starts a copy of a document to hand out, in place of the last one, and
+    /// returns its id. It is only in memory, and locking wipes it. Kotlin
+    /// shares it (`crate::platform::share_copy`).
+    pub fn start_safe_copy(&self) -> Result<u32, VaultError> {
+        self.store.start_safe_copy()
+    }
+
+    /// Adds a page of a document to the copy. What is `black`, and the stamp,
+    /// become part of the picture; nothing of what was under a black part is
+    /// in it. Fails if that copy was dropped, or a black part isn't on the
+    /// page.
+    pub fn add_safe_page(
+        &self,
+        copy: u32,
+        id: String,
+        page: u32,
+        black: Vec<PageArea>,
+        stamp: Option<StampPicture>,
+    ) -> Result<(), VaultError> {
+        let black: Vec<Area> = black.iter().map(Into::into).collect();
+        let stamp = stamp
+            .map(|s| Stamp::new(s.width, s.height, s.opacity))
+            .transpose()?;
+        self.store.add_safe_page(
+            copy,
+            parse_item(&id)?,
+            page as usize,
+            &black,
+            stamp.as_ref(),
+        )
+    }
+
+    /// A finished page of the copy (JPEG), counted from 0: exactly what is
+    /// shared.
+    pub fn safe_page(&self, copy: u32, page: u32) -> Result<Vec<u8>, VaultError> {
+        let pages = self.store.safe_pages(copy)?;
+        let page = pages.get(page as usize).ok_or(VaultError::NotFound)?;
+        Ok(page.to_vec())
+    }
+
+    /// Drops the copy. What was shared already isn't affected.
+    #[frb(sync)]
+    pub fn clear_safe_copy(&self) {
+        self.store.clear_safe_copy();
     }
 }

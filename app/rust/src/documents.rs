@@ -24,6 +24,7 @@ use vault_scan::{
 use zeroize::Zeroizing;
 
 use crate::api::vault::VaultError;
+use crate::safe_copy::SafeCopy;
 use crate::shared::SharedStore;
 
 /// Most pages a scan can have. They are all in memory until it is saved.
@@ -60,11 +61,22 @@ pub(crate) struct Documents {
 }
 
 #[derive(Default)]
-struct Waiting {
+pub(crate) struct Waiting {
     scan: Vec<ScanPage>,
     /// Counts up, so that a removed page's id isn't used again.
     next_id: u32,
     pdf: Vec<Zeroizing<Vec<u8>>>,
+    /// The copy of a document that is about to be shared.
+    pub(crate) copy: Option<SafeCopy>,
+}
+
+impl Waiting {
+    /// An id for a page of the scan or a copy, never used before.
+    pub(crate) fn new_id(&mut self) -> u32 {
+        let id = self.next_id;
+        self.next_id = id.wrapping_add(1) & i32::MAX as u32;
+        id
+    }
 }
 
 /// A photographed page and how to cut it out.
@@ -91,7 +103,9 @@ impl ScanPage {
 impl From<ScanError> for VaultError {
     fn from(e: ScanError) -> Self {
         match e {
-            ScanError::Image | ScanError::Corners | ScanError::NoPages => Self::InvalidInput,
+            ScanError::Image | ScanError::Corners | ScanError::Area | ScanError::NoPages => {
+                Self::InvalidInput
+            }
             ScanError::Model => Self::Internal,
             ScanError::Stopped => Self::Locked,
         }
@@ -105,6 +119,7 @@ impl Documents {
         self.session.fetch_add(1, Ordering::SeqCst);
         waiting.scan.clear();
         waiting.pdf.clear();
+        waiting.copy = None;
         drop(waiting);
         // If it is in use, whoever uses it drops it.
         if let Ok(mut reader) = self.reader.try_lock() {
@@ -112,7 +127,7 @@ impl Documents {
         }
     }
 
-    fn waiting(&self) -> MutexGuard<'_, Waiting> {
+    pub(crate) fn waiting(&self) -> MutexGuard<'_, Waiting> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -121,7 +136,10 @@ impl Documents {
     }
 
     /// What is waiting, if `session` hasn't ended.
-    fn waiting_in(&self, session: Session) -> Result<MutexGuard<'_, Waiting>, VaultError> {
+    pub(crate) fn waiting_in(
+        &self,
+        session: Session,
+    ) -> Result<MutexGuard<'_, Waiting>, VaultError> {
         let waiting = self.waiting();
         self.check(session)?;
         Ok(waiting)
@@ -156,8 +174,7 @@ impl SharedStore {
         }
         let source = Source::new(photo)?;
         let mut waiting = self.documents.waiting_in(session)?;
-        let id = waiting.next_id;
-        waiting.next_id = id.wrapping_add(1) & i32::MAX as u32;
+        let id = waiting.new_id();
         waiting.scan.push(ScanPage {
             id,
             corners: source.corners,
@@ -342,7 +359,7 @@ fn to_page_text(lines: &[TextLine]) -> PageText {
 }
 
 /// The lines of a page that was read before.
-fn to_lines(text: &str, boxes: &[LineBox]) -> Vec<TextLine> {
+pub(crate) fn to_lines(text: &str, boxes: &[LineBox]) -> Vec<TextLine> {
     let (mut at, mut row) = (0, 0);
     let mut lines = Vec::with_capacity(boxes.len());
     for LineBox(length, corners) in boxes {
@@ -412,7 +429,7 @@ fn recognise_item(item: &ItemMeta, page: usize, lines: Vec<TextLine>) -> Option<
     Some(out)
 }
 
-fn today() -> Day {
+pub(crate) fn today() -> Day {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let seconds = now.map_or(0, |now| now.as_secs());
     Day::from_unix_seconds(i64::try_from(seconds).unwrap_or(i64::MAX))

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
+import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/onboarding/new_secret_form.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
@@ -35,6 +37,7 @@ class DecoyTile extends ConsumerWidget {
       leading: const Icon(Icons.theater_comedy_outlined),
       title: const Text('Decoy vault'),
       subtitle: Text(on ? 'On' : 'Off'),
+      trailing: on ? null : const ProBadge(),
       onTap: () => context.push('/decoy'),
     );
   }
@@ -54,6 +57,12 @@ class _DecoyScreenState extends ConsumerState<DecoyScreen> {
   _Step _step = _Step.explain;
   bool _busy = false;
   String? _error;
+
+  Future<void> _begin() async {
+    if (await requirePro(context, ProFeature.decoy) && mounted) {
+      setState(() => _step = _Step.verify);
+    }
+  }
 
   Future<VaultError?> _verify(String secret) async {
     try {
@@ -208,7 +217,7 @@ class _DecoyScreenState extends ConsumerState<DecoyScreen> {
           const _Limits(),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: () => setState(() => _step = _Step.verify),
+            onPressed: _begin,
             child: const Text('Set up a decoy vault'),
           ),
         ],

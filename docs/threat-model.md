@@ -1,6 +1,6 @@
 # Threat model
 
-Status: v0.5. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
+Status: v0.6. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
 
 The app is a private photo/video vault and document hub (scan, OCR, expiry reminders, redacted sharing) for Android and iOS. No accounts, no ads, no tracking. Content is encrypted on the device before it is stored, backed up or shared.
 
@@ -26,6 +26,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
 
 - **Defend:** a locked vault. With the vault locked, they see the app and nothing inside it. With the calculator disguise on, they see a working calculator.
 - **Don't defend:** a vault that is open on screen when the phone is taken. They see whatever is open until auto-lock fires.
+  - A safe copy that was just shared. It stays in memory for the app that gets it, also after the lock. There is no way to open it from this app again.
   - What the user lets out: a reminder says that some document expires, the widget how many do, and their names if the user turns that on. Whoever holds the phone can read it, and Android keeps past notifications in its history for a day.
 - **How:** separate vault secret. Lock immediately on backgrounding and after a short idle timeout. Keys are zeroized on lock. App-switcher snapshots are hidden (`FLAG_SECURE`, iOS snapshot blur). Notifications are generic ("A document expires in 30 days"), and never say which one or what kind. The widget shows nothing about the vault until the user chooses so inside it. Changing the PIN, pattern or passphrase needs the current one first, so someone holding an open vault can't replace it.
 
@@ -62,6 +63,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **Originals:** importing copies. Until the user deletes the original from the gallery, it is still there unencrypted. After deleting, flash storage, a cloud photo library or a backup may still have it. The app offers the deletion but can't guarantee it.
 - **In-vault camera:** what it captures never reaches the gallery, so there is no original to delete. Where a photo was taken is left out unless the user turns that on; then it is inside the encrypted photo, and in any copy they export.
 - **Scanner:** photos of a document stay in memory until it is saved, and reach neither the gallery nor a file. Text is read on the phone and only stored encrypted. A PDF or photo that was imported still has its original on the phone.
+- **Safe copies:** made and shared from memory, never written to a file by this app. The app that gets one can store it anywhere. A shared copy stays in memory until 10 minutes after it was last read, even though the vault is locked. It holds only what the user chose to hand out.
 - **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new vault's recovery phrase until the user has typed 3 of its words back, are held in Dart memory, which cannot be zeroized. The camera's live picture and the last moments of a recording are also in Android's own camera and encoder memory. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
 
 ### 5. A coercer forcing an unlock
@@ -112,7 +114,7 @@ The share service is the only server we run, and it has no accounts.
   - Expiry is also enforced in the encrypted payload, so honest clients refuse expired shares.
   - An optional passphrase on the link.
   - Opening shares in the app is preferred. Any web viewer is static, versioned, hosted separately from the upload API and pinned with Subresource Integrity, and the doc states its residual risk.
-  - Redaction re-renders the page so hidden text, layers, EXIF and the OCR layer are removed, not just covered.
+  - Redaction re-renders the page so hidden text, layers, EXIF and the OCR layer are removed, not just covered. This is built: see "Safe copies" in `architecture.md`.
 
 ## Out of scope
 
@@ -127,7 +129,7 @@ The share service is the only server we run, and it has no accounts.
 For these we make a best effort only: short key lifetime and zeroization.
 
 Also in scope, though not listed above:
-- **Other apps on the device:** nothing goes in shared storage unless the user exports it, and secrets never go on the clipboard.
+- **Other apps on the device:** nothing goes in shared storage unless the user exports it, and secrets never go on the clipboard. An app that gets a safe copy can read that copy and nothing else, but learns which app it came from, also while that is disguised as a calculator.
 - **Network observers:** the only traffic is share-link ciphertext and, if the user turns it on, backup to Google Drive, both over HTTPS. Observers can see when and how much is backed up.
 - **Supply chain:** pinned lockfiles, minimal dependencies and audited crypto.
 
@@ -140,6 +142,7 @@ Every later change must meet these. A change that cannot meet one must say so an
    - The in-vault camera encrypts photos and videos as they are captured. `architecture.md` lists where they are in memory, and for how long.
    - Scans stay in memory until they are encrypted. PDFs are drawn in memory.
    - **Export is the user's choice to leave the vault:** it writes an unencrypted copy to the gallery or Downloads, after a warning that says so.
+   - **Sharing a safe copy is too:** it hands an unencrypted copy to the app the user chooses, after the same kind of warning, from memory and without a file.
 2. **R2 Metadata encrypted.** Names, albums, tags, dates, sizes where possible, and reminders. Use random ids on disk and generic notification text.
    - **Exception, off by default:** expiry dates for reminders and the widget, and names if the widget shows them, are encrypted with a Keystore key instead of the vault's (see 4). Nothing else may use this.
 3. **R3 Separate vault secret.** Use a memory-hard KDF (Argon2id) plus a hardware-backed key where available, with parameters in `architecture.md`.
@@ -148,7 +151,7 @@ Every later change must meet these. A change that cannot meet one must say so an
 6. **R6 Decoy vaults.** Use separate keys and the same UI. Whatever a vault shows must be the same in a decoy as in a vault that has none, including new settings that belong to the whole phone. What shows outside the app, such as reminders, must not be about a vault that has a decoy, nor show the app's name while it is disguised. Make no claims of undetectability in the app, store listing or docs.
 7. **R7 Backups are ciphertext only.** The backup key is never in the backup. An authenticated, versioned manifest detects rollback on the phone that made the backup. A PIN, pattern or passphrase opens a backup only if the user allows it after a warning. The end-to-end restore test must pass before every release.
 8. **R8 Share links.** Encrypt on the client with a per-share key in the URL fragment. The server holds ciphertext only and keeps no user accounts and minimal logs with short retention. Expiry goes inside the payload. Offer an optional link passphrase. Any web viewer is static and pinned with SRI.
-9. **R9 Real redaction.** Redacted exports are re-rendered and stripped of EXIF, hidden layers and OCR text.
-10. **R10 No leaks.** Never log plaintext, keys or file names. No analytics, crash-reporting or ad SDKs, nor libraries that send usage data, such as ML Kit. No network access except the share service and, once the user turns it on or restores, their own backup storage (Google Drive).
+9. **R9 Real redaction.** Redacted exports are re-rendered and stripped of EXIF, hidden layers and OCR text. What is blacked out is overwritten before the copy is encoded, and tests check the pixels of the finished file. The app must not claim to find everything that should be hidden: the user checks the finished copy.
+10. **R10 No leaks.** Never log plaintext, keys or file names. No analytics, crash-reporting or ad SDKs, nor libraries that send usage data, such as ML Kit or RevenueCat. Buying Pro goes through the Play Store app and tells Google only that: no vault data or ids, and nothing before the user opens the paywall. No network access except the share service and, once the user turns it on or restores, their own backup storage (Google Drive).
 11. **R11 Audited crypto only.** Never write our own primitives. Every crypto change needs unit tests and a change-log entry in `architecture.md`.
 12. **R12 Honest UI.** Lock state is always visible. Show failed unlock attempts. Never imply protections from this out-of-scope list.
