@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/backup/backup_screen.dart';
 import 'package:vault/src/features/camera/open_camera.dart';
+import 'package:vault/src/features/crash_reports/crash_reports_screen.dart';
 import 'package:vault/src/features/decoy/decoy_screen.dart';
 import 'package:vault/src/features/disguise/disguise_screen.dart';
 import 'package:vault/src/features/entitlements/paywall.dart';
@@ -56,6 +57,7 @@ class HomeScreen extends StatelessWidget {
           const DecoyTile(),
           const DisguiseTile(),
           const ProTile(),
+          const CrashReportsTile(),
         ],
       ),
     );

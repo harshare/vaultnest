@@ -19,8 +19,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="vault"
-        android:name="${applicationName}"
+        android:label="Vaultnest"
+        android:name=".VaultApplication"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

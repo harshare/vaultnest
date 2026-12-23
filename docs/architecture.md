@@ -31,7 +31,7 @@ Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_
 - `vault_core` forbids `unsafe`. `vault_bridge` denies it. Two places may opt in: the generated `frb_generated` module (FFI glue), and the JNI exports in `android.rs`, which need `#[unsafe(no_mangle)]` and contain no `unsafe` blocks.
 - **Nothing is logged.** `init_app` sets a silent panic hook instead of the bridge's defaults, which log everything. A panic reaches Dart as an exception with its text, and `VaultRepository` replaces it by `VaultError.internal`. The JNI exports throw a fixed text (`ThrowPlainly`). Release builds print no Flutter errors (`silence_logs.dart`). `app/test/no_leaks_test.dart` checks this.
 - `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/vault_test.dart` checks the repository against the real Rust vault, and `app_flow_test.dart` drives the whole app with it, on a device or emulator. `app/test/bridge_host_test.dart` runs the app-flow checks on the host against `rust/target/release/libvault_bridge.*` (skipped if it isn't built; CI builds it).
-- Android application id is the placeholder `com.example.vault`; change it before any release.
+- The Android application id is `io.github.harshare.vaultnest`. The code's package stays `com.example.vault`: Rust, the R8 rules and the manifest name it, and users never see it.
 
 ## Dart side (`app/lib/src/vault/`)
 
@@ -225,6 +225,35 @@ unlock, at most once a day while the user has Pro ──> "what does this user o
 - **Google learns** which Google account bought which product of this app, and when the app asks about it: at most about once a day while the user has Pro. The app passes on the product id and nothing else, no account or vault id. The purchase shows in the user's Google Play order history, with the app's name also while the app is disguised. The paywall says so.
 - **The library's own reports are cut off.** It sends Google how it is used, through a library called "datatransport". That one looks in the manifest for where to send things, and drops every report if it finds nothing. `AndroidManifest.xml` removes the entry, and `no_network_test.dart` checks that. We read this in the code of billing 9.2.1 and datatransport 3.1.8: check again when raising the version.
 
+### Crash reports (`features/crash_reports/`, `Crashes.kt`, `panics.rs`)
+
+```
+Dart error ──kind and places──┐
+Kotlin exception ──type and places──┼──> noBackupFilesDir/crashes ──> shown in the app ──user shares it──> any app
+Rust panic ──hash of the file, line──┤        (only if turned on)
+Android: native crash, no response ──┘
+```
+
+- **Off until the user turns them on, and never sent by the app.** There is no library, server or connection. The user reads the full text and can share it through Android's share sheet, as text in the request, not as a file. Turning them off deletes them.
+- **What a report has:** the day (not the time), version, Android's API level, the kind of error and places in the code. **Never what an error said**, because that can quote a file name or a document. No model, id or language either.
+- **Everything is let through a filter, not taken out by one:**
+  - *Dart:* `errorKind` picks from a fixed list, and `codePlaces` keeps only lines that look exactly like a stack frame. In an obfuscated build these are addresses.
+  - *Kotlin:* class names and stack frames. The handler is there in every release build, on or off, and hands Android the exception **without its text**, because Android logs it and may send it to Google (Android vitals).
+  - *Rust:* the silent panic hook keeps the last line and a hash of the source file. The hash is there because the report is shown on screen, and a file name such as `decoy.rs` would tell someone looking on what to look for. `tool/find_panic.dart` finds the file.
+  - *Android's list of ended processes* (11 and later): only that there was a native crash, no response, or too little memory, never its trace.
+- **Not encrypted:** crashes happen while the vault is locked, and there is nothing of it in them. At most 10 reports.
+- **One setting for the phone,** the same in every vault. A report doesn't say which vault was open.
+- `docs/release/checklist.md` says how to read them.
+- iOS has none yet.
+
+### Release build
+
+- `app/tool/release.sh` makes it: all checks, then a bundle for Google Play with Dart obfuscated (`--obfuscate --split-debug-info`) and Kotlin shrunk and renamed by R8. The symbols and `mapping.txt` are kept beside it.
+- **Obfuscation doesn't protect anything.** The source is public. It makes the app smaller, and keeps names of types out of stack traces.
+- **R8 rules:** `proguard-rules.pro` keeps what Rust calls by name, `crash-reports.pro` the line numbers. R8 can't see calls from Rust, and a missing rule fails only in release builds, quietly.
+- **Signing:** `app/android/key.properties`, which Git ignores, names the upload key. Google signs what users get (Play App Signing). Without the file, a release APK is signed with the debug key for trying it out, and Gradle refuses to make a bundle.
+- **Version:** `<name>+<code>` in `pubspec.yaml`.
+
 ### Auto-lock and screen protection (R5)
 
 - `VaultLifecycleGuard` locks the vault when the app is hidden or paused. The camera may first finish what it is saving, for at most 3 seconds. `inactive` alone does not lock, because the notification shade and the biometric prompt cause it.
@@ -289,14 +318,14 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 
 - **Icon and name:** `Disguise.kt` enables one of two launcher activities: `MainActivity` or `CalculatorActivity`, an empty subclass with a calculator icon and the name "Calculator". The plan asked for `activity-alias` entries. Those would work for users, but `flutter run` and the integration tests only find a launcher entry on a real `<activity>`.
 - Android ends the activity whose entry is disabled. So the app locks the vault, switches and closes itself, which also takes the old card off the list of recent apps.
-- **What still says "vault":** the name of the app as a whole (`android:label` on `<application>`), which can't change at runtime. Android uses it in its app settings and permission prompts. In recent apps, the card shows the calculator icon, but Android's own launcher titles the menu behind that icon with the app's name and has TalkBack read "vault Calculator" ([`TaskUtils.getTitle`](https://android.googlesource.com/platform/packages/apps/Launcher3/+/master/quickstep/src/com/android/quickstep/TaskUtils.java)). A neutral name would fix that, but the undisguised app would then ask for the camera under a name its user doesn't know.
+- **What still says "vault":** the name of the app as a whole (`android:label` on `<application>`), which can't change at runtime. Android uses it in its app settings and permission prompts. In recent apps, the card shows the calculator icon, but Android's own launcher titles the menu behind that icon with the app's name and has TalkBack read "Vaultnest Calculator" ([`TaskUtils.getTitle`](https://android.googlesource.com/platform/packages/apps/Launcher3/+/master/quickstep/src/com/android/quickstep/TaskUtils.java)). A neutral name would fix that, but the undisguised app would then ask for the camera under a name its user doesn't know.
 - Android remembers the choice, even if the app's data is cleared. `main()` reads it before the first frame.
 - **The calculator** (`calculator.dart`) works like any other: operator precedence, percent, decimals, sign, backspace. While the app is disguised, the router shows it wherever it would show `/unlock`.
 - **Opening the vault:** at least 6 digits, nothing else, then `=`. The number is shown at once and the PIN is tried in the background. A wrong one is not reported, but counts for the [delays](#wrong-attempt-delays), so typing five long numbers and `=` in a row starts a wait.
 - **Holding `=`** shows the real unlock screen, for patterns, passphrases, biometrics, the recovery phrase and the countdown. Leaving the app or opening a vault puts the calculator back. This is not a secret: it is in the public source.
 - The disguise belongs to the phone, so every vault shows the same setting.
 - The PIN is visible while it is typed, and is an ordinary Dart string, as in `SecretTextField`.
-- With the disguise on, `flutter run` can't start the app. Turn it off first, or run `adb shell pm enable com.example.vault/.MainActivity`.
+- With the disguise on, `flutter run` can't start the app. Turn it off first, or run `adb shell pm enable io.github.harshare.vaultnest/com.example.vault.MainActivity`.
 
 ### Large vaults
 
@@ -448,6 +477,7 @@ What each protection relies on:
 | Reminders and the widget | They would be about documents that the decoy doesn't have. So making a decoy turns them off for the real vault, takes back what is planned or showing, and Rust refuses to turn them on again. They can be turned on in the decoy. Inside the real vault, the settings say why they are off |
 | Backup | Settings and status are per vault. The upload bar only shows while the open vault itself has something to upload |
 | Calculator disguise | One setting for the phone, the same in every vault |
+| Crash reports | The same. A report has the day but no time, and hashes instead of names of Rust files |
 
 **Making one** needs the current PIN, pattern or passphrase first. **Deleting it** from the real vault overwrites its key slots, which makes the rest unreadable, and then deletes the files. If it was backed up, only its backup state stays until the next run has deleted the backup.
 

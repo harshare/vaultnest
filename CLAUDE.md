@@ -10,7 +10,7 @@ No accounts, no ads, no third-party tracking SDKs. All content is encrypted on d
 - `/core`: Rust crate `vault_core`. All crypto and encrypted storage. No UI, no platform code.
 - `/scan`: Rust crate `vault_scan`. Finds pages in photos, reads their text, recognises documents by it, blacks out parts of pages and writes PDFs. In memory only: no files, no network, no crypto.
 - `/app`: Flutter app (Android first, iOS later). `/app/rust` is the `vault_bridge` crate that exposes `/core` and `/scan` to Dart through flutter_rust_bridge.
-- `/docs`: `threat-model.md`, `architecture.md`, `security-review.md` (findings, and what is still open).
+- `/docs`: `threat-model.md`, `architecture.md`, `security-review.md` (findings, and what is still open), `privacy-policy.md` and `terms.md` (drafts), `ios-port.md`, and `release/` (checklist, Play listing, Data safety answers).
 
 ## Security rules (non-negotiable)
 
@@ -58,11 +58,12 @@ cd app
 flutter pub get
 flutter analyze --fatal-infos
 flutter test                           # vault checks against real Rust need: cargo build --release --manifest-path rust/Cargo.toml
-dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features lib/src/vault test integration_test
+dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features lib/src/vault test integration_test tool
 flutter_rust_bridge_codegen generate   # after changing app/rust/src/api; commit the output
 (cd android && ./gradlew :app:testDebugUnitTest)  # Kotlin tests; needs one `flutter build apk --config-only` first
 flutter test integration_test          # on a device/emulator: checks Dart -> Rust
 flutter run                            # Android device or emulator
+tool/release.sh --apk                  # obfuscated release APK for a phone; without --apk, the bundle for Google Play (docs/release/checklist.md)
 ```
 
 One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, and `cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked`.
@@ -78,6 +79,9 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - Errors and panics must not reach the system log: keep the silent panic hook in `init_app`, `guardBridgeCall`, `ThrowPlainly` in `android.rs` and `silenceLogs`. `app/test/no_leaks_test.dart` checks it. Bridge types that hold names, text or secrets go in `redacted_debug!`, not `derive(Debug)`.
 - Whatever adds something to the vault takes a `Session` (`VaultNative.session()` in Kotlin) when the user acts, before slow work, so it can't end in a vault opened later.
 - A new way into an open vault (secret, platform key, recovery phrase) needs `verify_passphrase` first, enforced in `/core`.
+- **Crash reports** (`Crashes.kt`, `features/crash_reports/`) hold places in the code, never what an error said, and the app never sends them. Add new kinds of errors to `errorKind`; don't widen what `codePlaces` lets through.
+- Kotlin that Rust calls by name needs a rule in `app/android/app/proguard-rules.pro`: R8 can't see the call, and only release builds fail.
+- What leaves the phone, permissions or what is free: update `docs/release/data-safety.md`, `docs/release/store-listing.md` and `docs/privacy-policy.md` with the change.
 - Bridge streams report failure in-stream (final event with `end`/`error`), never by returning `Err` from a stream function.
 - Never write plaintext to disk. The only exception is an export the user confirmed. Media goes between Android and Rust through `MediaTransfer.kt`, `VaultPlayer.kt` and `VaultCamera.kt`, never through Dart or a temp file.
 - CameraX is pinned: `VaultMuxer.kt` uses a hook that isn't public API. Check it when raising the version, and run `integration_test/camera_test.dart` on a device.

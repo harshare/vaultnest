@@ -9,8 +9,8 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * Hosts the Flutter UI, media import, export and playback ([MediaTransfer],
  * [VaultPlayer]), the camera ([VaultCamera]), backup ([Backup]), reminders
- * ([Reminders]), sharing copies ([SafeCopy]), buying Pro ([ProStore]), and the
- * security channel used by `biometric_unlock.dart` and `keep_awake.dart` in `lib/src/features/security/`.
+ * ([Reminders]), sharing copies ([SafeCopy]), buying Pro ([ProStore]), crash
+ * reports ([CrashReports]), and the security channel used by `biometric_unlock.dart` and `keep_awake.dart` in `lib/src/features/security/`.
  *
  * FlutterFragmentActivity (not FlutterActivity) because BiometricPrompt needs
  * a FragmentActivity.
@@ -24,6 +24,7 @@ open class MainActivity : FlutterFragmentActivity() {
     private lateinit var reminders: Reminders
     private lateinit var copies: SafeCopy
     private lateinit var pro: ProStore
+    private lateinit var crashes: CrashReports
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // R5: no screenshots, screen recording or app-switcher previews.
@@ -35,6 +36,12 @@ open class MainActivity : FlutterFragmentActivity() {
         super.onCreate(savedInstanceState)
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Before the process may end.
+        runCatching { Crashes.collect(this) }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         media = MediaTransfer(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -44,6 +51,7 @@ open class MainActivity : FlutterFragmentActivity() {
         reminders = Reminders(this, flutterEngine.dartExecutor.binaryMessenger)
         copies = SafeCopy(this, flutterEngine.dartExecutor.binaryMessenger)
         pro = ProStore(this, flutterEngine.dartExecutor.binaryMessenger)
+        crashes = CrashReports(this, flutterEngine.dartExecutor.binaryMessenger)
         Expiry.matchDisguise(this)
         biometrics = BiometricVault(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SECURITY_CHANNEL)
@@ -98,6 +106,7 @@ open class MainActivity : FlutterFragmentActivity() {
         reminders.close()
         copies.close()
         pro.close()
+        crashes.close()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

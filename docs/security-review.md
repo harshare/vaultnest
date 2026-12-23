@@ -64,7 +64,7 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 - **14. Overlays.** Another app with permission to draw over others could cover the PIN screen. Android 12 and later block touches through such windows; older versions don't.
 - **15. `VaultApi::import_file`** takes any path and nothing uses it. It can go when the bridge is next changed.
 - **16. The timing floor for decoys** (0.5 s) may be too short for a very large vault on a slow phone. See below.
-- **17. Release builds are signed with the debug key** and the application id is a placeholder. Both belong to the release preparation (Prompt 17), and nothing may be published before.
+- **17. Release builds are signed with the debug key** and the application id is a placeholder. *Since fixed* in the release preparation: Gradle refuses to make a bundle for Google Play without the upload key.
 
 ## What was checked
 
@@ -96,7 +96,7 @@ The 21 ms between the medians is within the spread of the runs, though 7 runs ar
 
 ### Dependencies
 
-- **Rust:** `cargo audit` found no known vulnerabilities in `core`, `scan` or `app/rust` (advisory database of 2026-12-22). CI doesn't run it yet, and should before the release.
+- **Rust:** `cargo audit` found no known vulnerabilities in `core`, `scan` or `app/rust` (advisory database of 2026-12-22). CI doesn't run it; `app/tool/release.sh` does.
 - **Flutter:** 63 packages from pub.dev, most of them only for development. Their Dart and Android sources were searched for network and tracking code. Matches were in Flutter itself (`Image.network`, which the app doesn't use and a test forbids), in development tools and in comments. No tracking code.
 - **Android:** two Google libraries can cause traffic, and neither opens a connection for us. Play services hands out the permission for Google Drive, and only for backup. The billing library talks to the Play Store app. Its usage reports are cut off in the manifest, which a test checks. These two are closed source and were not inspected.
 

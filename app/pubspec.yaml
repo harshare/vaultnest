@@ -1,7 +1,8 @@
 name: vault
 description: Privacy-first encrypted photo/video vault and document hub.
 publish_to: none
-version: 0.1.0+1
+# <name shown to users>+<code that Google Play needs to be higher each time>
+version: 0.9.0+1
 
 environment:
   sdk: ^3.5.0
