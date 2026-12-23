@@ -4,7 +4,7 @@
 
 Last changed: [date]
 
-Vaultnest ("the app") keeps photos, videos and documents encrypted on your phone. It is made by [legal name], [postal address], [country] ("we"). You can reach us at [email address].
+Vaultnest ("the app") keeps photos, videos and documents encrypted on your phone. It is made by Akshainie Limited, a company registered in England and Wales (company number 11327657) with its registered office at 1 Potter Mews, Wakefield, WF1 3FD, England ("we"). You can reach us at [public support email address].
 
 ## In short
 
@@ -57,9 +57,9 @@ The app doesn't ask for access to your gallery. You pick photos in Android's own
 
 ## Your rights
 
-Under laws such as the GDPR and the UK GDPR you can ask for access to your data, for its correction or deletion, and object to its use. For what is in the app, you do this yourself, because we don't have it: you can see, export and delete everything at any time. If you have written to us, write to [email address] to have that deleted. You can complain to the data protection authority where you live.
+Under laws such as the GDPR and the UK GDPR you can ask for access to your data, for its correction or deletion, and object to its use. For what is in the app, you do this yourself, because we don't have it: you can see, export and delete everything at any time. If you have written to us, write to [public support email address] to have that deleted. You can complain to the data protection authority where you live.
 
-[Lawyer: legal bases for support email and order data; whether we or Google are controller for what; the representative in the EU or UK, if one is needed; other laws of the countries where the app is sold.]
+[Lawyer: legal bases for support email and order data; whether we or Google are controller for what; whether we, as a UK company, need a representative in the EU; other laws of the countries where the app is sold.]
 
 ## Children
 

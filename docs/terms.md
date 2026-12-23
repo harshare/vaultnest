@@ -4,7 +4,7 @@
 
 Last changed: [date]
 
-These terms are between you and [legal name], [postal address] ("we"), for the app Vaultnest. You also accept Google Play's own terms when you install or buy it there.
+These terms are between you and Akshainie Limited, a company registered in England and Wales (company number 11327657) with its registered office at 1 Potter Mews, Wakefield, WF1 3FD, England ("we"), for the app Vaultnest. You also accept Google Play's own terms when you install or buy it there.
 
 ## 1. What the app does
 
@@ -55,4 +55,4 @@ We may change these terms for good reasons and announce it in the app at least [
 
 [Lawyer: applicable law, courts, and online dispute resolution. Consumers keep the protection of the country they live in.]
 
-Contact: [email address]
+Contact: [public support email address]

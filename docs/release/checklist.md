@@ -8,10 +8,15 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 
 - [ ] **Application id** in `app/android/app/build.gradle.kts`. It can never change after the first upload.
 - [ ] **Name** checked for trade marks.
-- [ ] Play Console account. A personal one made after 13 November 2023 needs [a closed test](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) with at least 12 testers for 14 days in a row before it may apply for production.
+- [ ] Play Console account for **Akshainie Limited**, of the type **Organization**. [Google asks for](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en):
+  - a **D-U-N-S number**. It is free from Dun & Bradstreet and can take up to 30 days. An existing company may already have one.
+  - the legal name and address exactly as in the Dun & Bradstreet record. Check that they also match [Companies House](https://find-and-update.company-information.service.gov.uk/company/11327657), the privacy policy and the terms.
+  - the company's website (https://www.emergys.co.uk/) and phone number, and a contact email address that is neither generic nor personal.
+  - Google Play shows everyone the legal name, address, D-U-N-S number, and the developer email address and phone number.
+  - Google states its rule about [a closed test](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) with at least 12 testers for 14 days in a row for personal accounts made after 13 November 2023. The page doesn't mention organization accounts, so check in Play Console that it asks for none.
 - [ ] Prices for Pro.
 - [ ] A lawyer has reviewed `docs/privacy-policy.md` and `docs/terms.md`, and the final texts have a public address.
-- [ ] A support email address.
+- [ ] **A public support email address**, for Google Play, the privacy policy and the terms, where it is still a placeholder. Google says that an organization's shouldn't be generic or personal, so use one on the company's domain, not Gmail.
 - [ ] Export rules for apps with encryption, for the countries where it is offered.
 
 ### Still to build

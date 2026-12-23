@@ -1,6 +1,6 @@
 # Google Play: Data safety answers (draft)
 
-For Play Console, "Policy and programs > App content". Written from the code as of version 0.9.0, against [Google's rules](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) as read on 2026-12-23. Whoever owns the Play account is responsible for the answers, so read them before sending. Go through the last section again before every release.
+For Play Console, "Policy and programs > App content". Written from the code as of version 0.9.0, against [Google's rules](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) as read on 2026-12-23. Akshainie Limited, as the owner of the Play account, is responsible for the answers, so read them before sending. Go through the last section again before every release.
 
 ## The form
 
@@ -40,6 +40,7 @@ Neither Google library has been inspected: `play-services-auth` and the billing 
 | Declaration | Answer |
 |---|---|
 | Privacy policy | The public address of the final `docs/privacy-policy.md`. Google also wants it **inside the app**: it is in the menu, under "Privacy policy" |
+| Developer | Akshainie Limited, with an organization account |
 | Ads | No ads |
 | Sign-in details (app access) | "All or some functionality is restricted". See the note for reviewers below |
 | Content rating | Utility. No violence, sexual content, gambling or user interaction. Users can't publish anything to others |
