@@ -133,7 +133,7 @@ pub fn check_pattern(pattern: &str) -> Strength {
     if is_common_shape(dots) {
         Strength::Weak
     } else {
-        // There are 19 million of just 6 dots, but people draw
+        // There are millions of just 6 dots, but people draw
         // only a small part of them.
         Strength::Fair
     }

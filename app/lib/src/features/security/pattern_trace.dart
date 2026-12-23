@@ -5,22 +5,29 @@ import 'package:vault/src/features/security/pattern_pad.dart';
 /// Works out which dots a finger draws through.
 ///
 /// The finger touches a dot when it comes within [_reach] of it. On the 5x5
-/// grid a long slanted line touches dots it only passes: 2 by 3 steps go by
-/// others at 0.28 of a cell. Such a dot is left out if the finger went
-/// straight past it, rather than bending towards it. On the 3x3 grid no
-/// line passes that close, so there every touched dot counts.
+/// grid a slanted line touches dots it only passes: 1 by 2 steps go by
+/// others at 0.45 of a cell, and 2 by 3 steps at 0.28. Such a dot is left
+/// out if the finger went straight past it, rather than bending towards it.
+///
+/// The old 3x3 grid has a shorter reach, in which no exact line passes a
+/// dot, so there every touched dot counts. It must keep working as it
+/// always has.
 ///
 /// What a stroke draws must not change: people with a pattern would have to
 /// learn to draw it in another way.
 class PatternTrace {
-  PatternTrace(this.grid) : _cell = PatternPad.size / grid.side;
+  PatternTrace(this.grid)
+      : _cell = PatternPad.size / grid.side,
+        _reach = grid == PatternGrid.threeByThree ? 0.3 : 0.4,
+        _nearLine = grid == PatternGrid.threeByThree ? 0 : 0.5;
 
-  /// How close to a dot the finger must come, in cells.
-  static const double _reach = 0.3;
+  /// How close to a dot the finger must come, in cells. Chosen with
+  /// simulated drawings that miss their dots by 4 to 10 pixels.
+  final double _reach;
 
-  /// Dots further than this from a line, in cells, can't be touched by
-  /// mistake. The closest one after it is at 0.45, for 1 by 2 steps.
-  static const double _nearLine = 0.42;
+  /// Dots further than this from a line, in cells, are not touched by
+  /// mistake. 0 if no dot is.
+  final double _nearLine;
 
   /// No line passes more dots than this within [_nearLine].
   static const int _mostPassed = 8;

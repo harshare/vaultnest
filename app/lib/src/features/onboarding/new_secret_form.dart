@@ -98,7 +98,12 @@ class _NewSecretFormState extends ConsumerState<NewSecretForm> {
     if (_secret.text.isEmpty) {
       final strength = _rate(pattern);
       setState(() {
-        _error = _problem(strength);
+        _error = _problem(strength) ??
+            (PatternGrid.fiveByFive.hasLongSlant(pattern)
+                ? 'Long slanted lines are hard to draw the same way twice. '
+                    'Use shorter ones, or go straight along a row, column '
+                    'or diagonal.'
+                : null);
         if (_error == null) {
           _secret.text = pattern;
           _strength = strength;
