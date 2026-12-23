@@ -1,6 +1,6 @@
 # Threat model
 
-Status: v0.7. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
+Status: v0.8. Review whenever a change touches keys, storage, unlock, backup or sharing. The requirements at the end are binding on later work.
 
 The app is a private photo/video vault and document hub (scan, OCR, expiry reminders, redacted sharing) for Android and iOS. No accounts, no ads, no tracking. Content is encrypted on the device before it is stored, backed up or shared.
 
@@ -44,7 +44,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
 
 - **Defend:** all content and metadata, beyond the OS file-based encryption.
 - **Don't defend:** getting the device or its data back. That needs a backup.
-- **How:** two layers: OS encryption plus our encryption. The vault key is derived with a memory-hard KDF and, where available, bound to a hardware-backed key, so guessing must happen on the device at hardware-limited speed.
+- **How:** two layers: OS encryption plus our encryption. The vault key is derived with a memory-hard KDF and, where available, bound to a hardware-backed key, so guessing must happen on the device at the speed of its secure hardware.
 
 ### 4. Someone with forensic tools
 
@@ -54,7 +54,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **Don't defend:**
   - That the app is installed, how large the store is, how many vaults it holds, roughly how large each file is (to within 1/8), and when it was modified.
   - Keys in RAM if the vault was open when the phone was seized.
-  - A weak vault secret: offline guessing works if the hardware binding is unavailable or bypassed. **The hardware binding is not built yet**, so today a 6-digit PIN, or any unlock pattern, can be guessed in days from a copy of the files. There are fewer patterns than 6-digit PINs. The app says a passphrase protects far better. The delays after wrong attempts don't help here.
+  - A weak vault secret: on Android, guessing needs a key in the phone's secure hardware, so a copy of the files alone is not enough. Offline guessing still works, in days for a 6-digit PIN or any unlock pattern, on vaults not opened with their PIN since that was added, and on a copy made before. Someone who can run code as this app on the phone, for example after rooting it, can guess there without the app's delays. How long a PIN lasts then depends on the phone. The app says a passphrase protects far better.
   - The number of recent wrong unlock attempts and the time of the last one.
   - Whether backup is on, and when the last one was.
   - **When documents expire, if reminders or the widget are on**, and their names if the widget shows names. Both work while the vault is locked, so the vault's key can't protect them. They are encrypted with a key in the Android Keystore that never leaves the phone: a copy of the files is of no use, but someone who can run code as this app on the phone can read them. Turning both off deletes the data and the key.

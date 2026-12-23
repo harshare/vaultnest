@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/backup/allow_backup_pin_screen.dart';
 import 'package:vault/src/features/backup/backup_screen.dart';
 import 'package:vault/src/features/backup/restore_screen.dart';
 import 'package:vault/src/features/camera/camera_screen.dart';
@@ -130,6 +131,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/biometrics',
         builder: (context, state) => const EnableBiometricsScreen(),
+      ),
+      GoRoute(
+        path: '/backup-pin',
+        builder: (context, state) => const AllowBackupPinScreen(),
       ),
       GoRoute(
         path: '/photos',

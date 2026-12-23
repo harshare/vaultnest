@@ -583,6 +583,11 @@ pub(crate) struct VaultSettings {
     /// backup existed.
     #[serde(default)]
     pub backup_passphrase: bool,
+    /// The slot that goes in the backup for that
+    /// (`VaultHeader::portable_slot`). Missing in records written before
+    /// there was a device key, whose header has such a slot itself.
+    #[serde(default)]
+    pub backup_slot: Option<Vec<u8>>,
     /// The decoy made from this vault. A decoy itself has none, unless one
     /// was made from inside it.
     #[serde(default)]

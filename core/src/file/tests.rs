@@ -235,12 +235,14 @@ fn streams_through_small_reads() {
 
 #[test]
 fn full_hierarchy_passphrase_and_recovery() {
-    let v = VaultHeader::create(b"pass", KdfParams::TEST).expect("create");
+    let v = VaultHeader::create(b"pass", KdfParams::TEST, None).expect("create");
     let data = pattern(70_000);
     let sealed = encrypt_bytes(&v.master_key, ID, &data).expect("encrypt");
 
     let stored = VaultHeader::from_bytes(&v.header.to_bytes()).expect("parse");
-    let via_pass = stored.unlock_with_passphrase(b"pass").expect("unlock");
+    let via_pass = stored
+        .unlock_with_passphrase(b"pass", None)
+        .expect("unlock");
     assert_eq!(
         &*decrypt_bytes(&via_pass, ID, &sealed).expect("decrypt"),
         &data
@@ -318,14 +320,14 @@ proptest! {
 
     #[test]
     fn prop_vault_unlock_round_trip(pass in proptest::collection::vec(any::<u8>(), 1..64)) {
-        let v = VaultHeader::create(&pass, KdfParams::TEST).expect("create");
+        let v = VaultHeader::create(&pass, KdfParams::TEST, None).expect("create");
         let parsed = VaultHeader::from_bytes(&v.header.to_bytes()).expect("parse");
-        let mk = parsed.unlock_with_passphrase(&pass).expect("unlock");
+        let mk = parsed.unlock_with_passphrase(&pass, None).expect("unlock");
         prop_assert_eq!(mk.secret().as_bytes(), v.master_key.secret().as_bytes());
 
         let mut wrong = pass.clone();
         wrong[0] ^= 1;
-        prop_assert_eq!(parsed.unlock_with_passphrase(&wrong).unwrap_err(), CoreError::Decrypt);
+        prop_assert_eq!(parsed.unlock_with_passphrase(&wrong, None).unwrap_err(), CoreError::Decrypt);
     }
 }
 

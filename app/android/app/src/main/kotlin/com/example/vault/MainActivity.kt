@@ -37,6 +37,8 @@ open class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Before Dart runs and opens the store.
+        VaultNative.setHardwareKey(HardwareKey())
         media = MediaTransfer(this, flutterEngine.dartExecutor.binaryMessenger)
         player = VaultPlayer(flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
         camera = VaultCamera(this, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
