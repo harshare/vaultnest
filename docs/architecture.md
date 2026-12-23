@@ -31,7 +31,7 @@ Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_
 - `vault_core` forbids `unsafe`. `vault_bridge` denies it. Two places may opt in: the generated `frb_generated` module (FFI glue), and the JNI exports in `android.rs`, which need `#[unsafe(no_mangle)]` and contain no `unsafe` blocks.
 - **Nothing is logged.** `init_app` sets a silent panic hook instead of the bridge's defaults, which log everything. A panic reaches Dart as an exception with its text, and `VaultRepository` replaces it by `VaultError.internal`. The JNI exports throw a fixed text (`ThrowPlainly`). Release builds print no Flutter errors (`silence_logs.dart`). `app/test/no_leaks_test.dart` checks this.
 - `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/vault_test.dart` checks the repository against the real Rust vault, and `app_flow_test.dart` drives the whole app with it, on a device or emulator. `app/test/bridge_host_test.dart` runs the app-flow checks on the host against `rust/target/release/libvault_bridge.*` (skipped if it isn't built; CI builds it).
-- The Android application id is `io.github.harshare.vaultnest`. The code's package stays `com.example.vault`: Rust, the R8 rules and the manifest name it, and users never see it.
+- The Android application id is `uk.co.emergys.vaultnest`. The code's package stays `com.example.vault`: Rust, the R8 rules and the manifest name it, and users never see it.
 
 ## Dart side (`app/lib/src/vault/`)
 
@@ -339,7 +339,7 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 - **Holding `=`** shows the real unlock screen, for patterns, passphrases, biometrics, the recovery phrase and the countdown. Leaving the app or opening a vault puts the calculator back. This is not a secret: it is in the public source.
 - The disguise belongs to the phone, so every vault shows the same setting.
 - The PIN is visible while it is typed, and is an ordinary Dart string, as in `SecretTextField`.
-- With the disguise on, `flutter run` can't start the app. Turn it off first, or run `adb shell pm enable io.github.harshare.vaultnest/com.example.vault.MainActivity`.
+- With the disguise on, `flutter run` can't start the app. Turn it off first, or run `adb shell pm enable uk.co.emergys.vaultnest/com.example.vault.MainActivity`.
 
 ### Large vaults
 

@@ -6,7 +6,7 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 
 ### Decisions and accounts (the owner's)
 
-- [ ] **Application id** in `app/android/app/build.gradle.kts`. It can never change after the first upload.
+- [x] **Application id:** `uk.co.emergys.vaultnest`, in `app/android/app/build.gradle.kts`. It can never change after the first upload.
 - [ ] **Name** checked for trade marks.
 - [ ] Play Console account for **Akshainie Limited**, of the type **Organization**. [Google asks for](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en):
   - a **D-U-N-S number**. It is free from Dun & Bradstreet and can take up to 30 days. An existing company may already have one.
@@ -114,7 +114,7 @@ Not a build from your computer: Google signs it again, and backup and purchases 
 - [ ] A reminder for a document that expires today arrives.
 
 **Crash reports**
-- [ ] Turn them on. With the phone on a computer, run `adb shell am crash io.github.harshare.vaultnest`, then open the app. The report is there, with nothing in it but the date, versions and places in the code.
+- [ ] Turn them on. With the phone on a computer, run `adb shell am crash uk.co.emergys.vaultnest`, then open the app. The report is there, with nothing in it but the date, versions and places in the code.
 - [ ] `adb logcat` shows nothing of ours while using the app. For that crash it shows "shell-induced crash", which is Android's doing (`docs/security-review.md`, 18).
 
 ### 4. Publish
