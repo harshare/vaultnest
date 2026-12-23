@@ -19,7 +19,7 @@ String coreVersion() => RustLib.instance.api.crateApiVaultCoreVersion();
 SecretStrength checkPin({required List<int> pin}) =>
     RustLib.instance.api.crateApiVaultCheckPin(pin: pin);
 
-/// Rates a new unlock pattern (`pattern:0124678`; see
+/// Rates a new unlock pattern (`pattern5:bfgmlqr`; see
 /// `vault_core::strength`).
 SecretStrength checkPattern({required List<int> pattern}) =>
     RustLib.instance.api.crateApiVaultCheckPattern(pattern: pattern);

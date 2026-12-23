@@ -26,7 +26,7 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 
 ### High
 
-**1. A PIN or pattern can be guessed from a copy of the files (R3).** The key for the passphrase slot comes from the secret and a salt in the header, and nothing else. Someone who gets the app's files (forensic extraction, a rooted phone) can try every 6-digit PIN on their own computers. At 0.1 to 1 s a guess that takes from about a day to twelve days on one computer, and less on more. There are fewer patterns than that. The delays in the app don't help, and a good passphrase does.
+**1. A PIN or pattern can be guessed from a copy of the files (R3).** The key for the passphrase slot comes from the secret and a salt in the header, and nothing else. Someone who gets the app's files (forensic extraction, a rooted phone) can try every 6-digit PIN on their own computers. At 0.1 to 1 s a guess that takes from about a day to twelve days on one computer, and less on more. There were fewer patterns than that when this was found, on a grid of 3x3 dots; the 5x5 grid has more, but people draw only a small part of them. The delays in the app don't help, and a good passphrase does.
 
 - The threat model already said so. It is still the weakest point of the design, because most people will choose a PIN.
 - **Plan at the time:** mix a key into the derivation that only exists in the phone's Keystore, so that guessing needs the phone. This changes the header format, existing vaults have to be upgraded, and a mistake or a Keystore that loses its key would lock people out of their PIN (the recovery words would still work). So it gets its own change, and must not be merged before the upgrade was tested, also on a real phone.

@@ -155,6 +155,38 @@ fn a_vault_from_the_last_release_is_changed_over() {
 }
 
 #[test]
+fn patterns_of_both_grids_open_after_the_change() {
+    for (pattern, wrong) in [
+        (&b"pattern5:gfcmlqr"[..], &b"pattern5:gfcmlq"[..]),
+        // From when the grid had 3x3 dots.
+        (b"pattern:4103678", b"pattern:410367"),
+    ] {
+        let mut f = fixture();
+        f.store.device_key = None;
+        let id = f
+            .store
+            .create_vault(pattern, KdfParams::TEST)
+            .expect("create")
+            .vault_id;
+        f.store.set_device_key(f.device.clone());
+        assert!(!f.header(id).is_device_bound());
+
+        assert_eq!(f.store.unlock(pattern), Ok(id));
+        f.store.lock();
+        assert!(f.header(id).is_device_bound());
+        assert_eq!(f.store.unlock(wrong), Err(CoreError::Decrypt));
+        assert_eq!(f.store.unlock(pattern), Ok(id));
+
+        // An old one can still be replaced by a new one.
+        f.store.verify_passphrase(pattern).expect("verify");
+        f.store
+            .change_passphrase(b"pattern5:bfgmlqr", KdfParams::TEST)
+            .expect("change");
+        assert_eq!(f.store.unlock(b"pattern5:bfgmlqr"), Ok(id));
+    }
+}
+
+#[test]
 fn stopping_while_changing_over_leaves_a_vault_that_opens() {
     let (mut f, created) = old_vault();
     // Stopped before the new header replaced the old one.

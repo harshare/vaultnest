@@ -39,7 +39,7 @@ Neither Google library has been inspected: `play-services-auth` and the billing 
 
 | Declaration | Answer |
 |---|---|
-| Privacy policy | The public address of the final `docs/privacy-policy.md`. It must also be reachable **inside the app**, which isn't built yet |
+| Privacy policy | The public address of the final `docs/privacy-policy.md`. Google also wants it **inside the app**: it is on the home screen, under "Privacy policy" |
 | Ads | No ads |
 | Sign-in details (app access) | "All or some functionality is restricted". See the note for reviewers below |
 | Content rating | Utility. No violence, sexual content, gambling or user interaction. Users can't publish anything to others |

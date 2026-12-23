@@ -159,7 +159,7 @@ pub fn check_pin(pin: Vec<u8>) -> SecretStrength {
     rate(pin, strength::check_pin)
 }
 
-/// Rates a new unlock pattern (`pattern:0124678`; see
+/// Rates a new unlock pattern (`pattern5:bfgmlqr`; see
 /// `vault_core::strength`).
 #[frb(sync)]
 pub fn check_pattern(pattern: Vec<u8>) -> SecretStrength {

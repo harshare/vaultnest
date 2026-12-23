@@ -45,7 +45,7 @@ Don't use the app to store or share anything that is illegal where you are, or t
 
 ## 7. The app and its source
 
-You may use the app for yourself. The source code is public so that it can be checked. That alone gives no right to copy or sell it. [Decide on a licence: the repository has none, so all rights are reserved.] Parts by others are under their own licences, listed [in the app: not built yet].
+You may use the app for yourself. The source code is public so that it can be checked. That alone gives no right to copy or sell it. [Decide on a licence: the repository has none, so all rights are reserved.] Parts by others are under their own licences, listed in the app under "Licences".
 
 ## 8. Changes and ending
 

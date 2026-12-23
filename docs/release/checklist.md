@@ -16,9 +16,7 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 
 ### Still to build
 
-- [ ] **App icon.** It is Flutter's default. Android wants an adaptive one.
-- [ ] **Privacy policy inside the app.** Google requires it there too. Wait for the reviewed text.
-- [ ] **Licences of the libraries and text models** (the models are Apache-2.0, which asks for a notice). A page in the app that covers the Rust crates too.
+- [ ] **The reviewed privacy policy in the app.** The page is there, but shows the draft. Put the final text in `docs/privacy-policy.md`, then run `cp ../docs/privacy-policy.md assets/privacy-policy.md` in `app/`. A test fails if the two differ, and `tool/release.sh` warns while it is the draft.
 - [ ] **The PIN change** (PIN needs a key from the phone's security chip). It isn't part of the release preparation: it has its own pull request, and must be tested on a real phone and merged before the first release, so that no vault has to be upgraded later.
 
 ### Upload key, once
@@ -77,6 +75,7 @@ Backup only works if the project knows the application id *and* the certificate 
   - all Rust and Flutter tests, `cargo audit`, and the analyzer
   - the obfuscated, shrunk bundle
 - [ ] Keep `app/build/release/<version>/` somewhere safe. Crash reports of that version can't be read without it.
+- [ ] The script stops if `app/licences/libraries.txt`, which the "Licences" page shows, is out of date. Run `dart run tool/licences.dart` in `app/` and commit the file. A library from a new maker has to be added to that script first, with its licence.
 - [ ] The script stops if the app has a permission that isn't in `app/tool/permissions.txt`. Explain a new one in `data-safety.md` and the privacy policy before you add it there.
 
 ### 3. On a real phone, with the build from Google Play's internal test track
@@ -103,7 +102,7 @@ Not a build from your computer: Google signs it again, and backup and purchases 
 - [ ] Scan a document. Text and dates are filled in.
 - [ ] Turn on fingerprint unlock, lock, unlock. Add a new fingerprint in Android's settings: it no longer opens the vault, the PIN does.
 - [ ] The vault locks when the app goes to the background. Recent apps shows no content. A screenshot is refused.
-- [ ] Calculator disguise on, open with PIN and `=`, off again. The icon and name change each time.
+- [ ] Calculator disguise on, open with PIN and `=`, off again. The icon and name change each time. With themed icons on too (Android 13 or later).
 - [ ] Real vault with 1,000 items and an empty decoy: both open in about the same time.
 - [ ] A reminder for a document that expires today arrives.
 

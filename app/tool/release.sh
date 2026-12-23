@@ -25,6 +25,10 @@ if [[ $kind != --apk ]]; then
     echo "$out exists: raise the version in pubspec.yaml, or delete it." >&2
     exit 1
   fi
+  # Test tracks can have the draft, so this doesn't stop the build.
+  if grep -q "Not in force" assets/privacy-policy.md; then
+    echo "WARNING: the privacy policy in the app is still the draft." >&2
+  fi
   # The release rule of docs/threat-model.md (R7).
   (cd ../core && cargo test --release --test backup_restore)
   for crate in ../core ../scan rust; do
@@ -59,6 +63,9 @@ if ! diff tool/permissions.txt <(
   echo "The app's permissions aren't those in tool/permissions.txt." >&2
   exit 1
 fi
+
+# The "Licences" page has to cover every library in the app.
+dart run tool/licences.dart --check
 
 echo "Done: app/$out"
 echo "Keep that directory for as long as anyone uses this version. Without it,"

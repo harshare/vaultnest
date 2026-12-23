@@ -60,6 +60,7 @@ flutter analyze --fatal-infos
 flutter test                           # vault checks against real Rust need: cargo build --release --manifest-path rust/Cargo.toml
 dart format --set-exit-if-changed lib/main.dart lib/src/app.dart lib/src/router.dart lib/src/features lib/src/vault test integration_test tool
 flutter_rust_bridge_codegen generate   # after changing app/rust/src/api; commit the output
+dart run tool/licences.dart            # after changing a Rust or Android dependency; commit the output
 (cd android && ./gradlew :app:testDebugUnitTest)  # Kotlin tests; needs one `flutter build apk --config-only` first
 flutter test integration_test          # on a device/emulator: checks Dart -> Rust
 flutter run                            # Android device or emulator
@@ -82,6 +83,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - A new way into an open vault (secret, platform key, recovery phrase) needs `verify_passphrase` first, enforced in `/core`.
 - **Crash reports** (`Crashes.kt`, `features/crash_reports/`) hold places in the code, never what an error said, and the app never sends them. Add new kinds of errors to `errorKind`; don't widen what `codePlaces` lets through.
 - Kotlin that Rust calls by name needs a rule in `app/android/app/proguard-rules.pro`: R8 can't see the call, and only release builds fail.
+- The app shows a copy of `docs/privacy-policy.md`: after changing it, run `cp ../docs/privacy-policy.md assets/privacy-policy.md` in `app/`.
 - What leaves the phone, permissions or what is free: update `docs/release/data-safety.md`, `docs/release/store-listing.md` and `docs/privacy-policy.md` with the change.
 - Bridge streams report failure in-stream (final event with `end`/`error`), never by returning `Err` from a stream function.
 - Never write plaintext to disk. The only exception is an export the user confirmed. Media goes between Android and Rust through `MediaTransfer.kt`, `VaultPlayer.kt` and `VaultCamera.kt`, never through Dart or a temp file.

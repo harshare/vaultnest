@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An egg with a keyhole in a nest, inside the 66dp safe zone. The PNGs in
+     mipmap-* are the same picture for Android 7, and
+     docs/release/play-icon.png is the same for the Play listing. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="51.5"
+        android:scaleX="0.92"
+        android:scaleY="0.92"
+        android:translateY="3">
+        <path
+            android:pathData="M54,22C63,22 71,35 71,45.5A17,17 0 0,1 37,45.5C37,35 45,22 54,22Z"
+            android:fillColor="#FFD98A" />
+        <path
+            android:pathData="M51.44,40.66a4.86,4.86 0 1,1 5.13,0l2.03,8.37a1.22,1.22 0 0,1 -1.22,1.49h-6.75a1.22,1.22 0 0,1 -1.22,-1.49z"
+            android:fillColor="@color/launcher_background" />
+        <path
+            android:pathData="M26.5,55.5C26.2,53.6 28,52.4 29.7,53.2Q54,64.5 78.3,53.2C80,52.4 81.8,53.6 81.5,55.5C79.5,71 68.5,81 54,81S28.5,71 26.5,55.5Z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M36,64.5Q54,72.5 72,64.5M44,73.2Q54,76.4 64,73.2"
+            android:strokeColor="#8794E0"
+            android:strokeLineCap="round"
+            android:strokeWidth="3" />
+    </group>
+</vector>
