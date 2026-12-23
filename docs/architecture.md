@@ -130,7 +130,7 @@ page picture ──decrypted──> text models in Rust ──> text and where i
 - **Text is read after saving**, one page at a time, while the vault is open (`DocumentTextReader`). A page that hasn't been read has no text in its record, so reading goes on where it stopped the next time the documents are opened. The page is decrypted first and the vault released, so **locking never waits for it**: the models stop at the next line, and the result is dropped.
 - **Work can't cross a lock** (`app/rust/src/documents.rs`). Each piece of work belongs to a session that ends with the next lock. Otherwise a photo taken in one vault could be added to another one opened a moment later, such as the decoy.
 - **The number** is in full only on the document's own screen and in its sealed record, which also has the pages' text. Lists and search only know its last 4 characters; see [Search](#search).
-- **Limit:** the free version adds up to 5 documents to each vault (`features/entitlements/`, a stub until there is a paid version). It is checked before adding and before saving. Documents over the limit, for example after a restore, can still be opened, changed and exported.
+- **Limit:** the free version adds up to 5 documents to each vault (see [Pro](#pro-featuresentitlements-prostorekt)). It is checked before adding and before saving. Documents over the limit, for example after a restore, can still be opened, changed and exported.
 - iOS has no scanner or PDF import yet. `/scan` works there too, but needs the camera and `PDFKit`.
 
 #### Recognising documents (`scan/src/recognise/`)
@@ -197,6 +197,32 @@ once a day: ExpiryWorker ──decrypts the plan──> notifications due today,
 - **With the disguise:** no notifications, and the widget's receiver is disabled, which takes it off the home screen and the list of widgets. After turning the disguise off, the user has to add the widget again. Reminders that came up meanwhile are not made up for.
 - **"Expiring soon"** at the top of the documents is there in every vault. It goes from 90 days ahead to 30 days after.
 - iOS has neither yet. It has to schedule notifications ahead of time, and a WidgetKit widget.
+
+### Pro (`features/entitlements/`, `ProStore.kt`)
+
+```
+paywall ──plan──> ProStore.kt ──product id──> Play Store app on the phone ──> Google
+unlock, at most once a day while the user has Pro ──> "what does this user own?" ──> remembered on the phone
+```
+
+- **Three products:** monthly, yearly (with a free trial) and a one-time purchase. Prices and trial come from Google Play in the user's currency; none are in the app. The Play Console needs a subscription `pro` with the base plans `monthly` and `yearly`, the trial as an offer on `yearly`, and a one-time product `pro_lifetime`.
+- **Needs Pro:** more than 500 photos, videos and files or 5 documents in a vault, the camera, making a decoy, turning the disguise on, searching the text in documents, turning reminders or the widget on, and safe copies.
+- **Never needs Pro:** unlocking, viewing, exporting, backup, restore, searching names, "Expiring soon", deleting a decoy, turning anything off.
+- **`requirePro`** is called when something new is about to start. It opens the paywall and goes on if the user buys. The paywall never opens by itself.
+- **When Pro ends,** what is there stays: every item, a decoy, the disguise, and reminders that are on, also for documents added later. A missed passport would be too high a price.
+- **What is remembered** (preferences `pro`, not encrypted): nothing, subscription or lifetime, when Google Play last said so, and whether to ask again. It says nothing about a vault, and is the same for all of them, so a decoy shows the same.
+- **Offline:** a one-time purchase goes on for good, a subscription for 30 days after the last answer. Google Play doesn't tell the app when a subscription ends.
+- **Interrupted purchases:** before Google's screen opens, the app notes that it has to ask again. The next unlock finds the purchase and acknowledges it, or Google would refund it after 3 days. Payments that arrive later, such as cash, work the same way.
+- **No server, so no proof.** The app believes the Play Store app on the phone. Someone who controls their phone can fake that and get Pro without paying. They get no access to anyone's vault.
+- **To try the paywall** without products: `flutter run --dart-define=DEMO_STORE=true`, debug builds only (`demo_store.dart`, which the tests use too).
+- iOS has no store yet, so it has the free version only.
+
+#### What the store learns
+
+- **Not RevenueCat.** The plan named it. We read version 11.10.1 of its Android SDK (`HTTPClient.kt`, `Backend.kt`). It never sees vault content or file names. But it contacts its servers when the app starts, with a random id that stays the same, the phone's model and brand, Android and app version, languages and store country; a purchase adds the purchase token, product and price. RevenueCat keeps a purchase history for each id, and [says](https://www.revenuecat.com/docs/platform-resources/google-platform-resources/google-plays-data-safety) that it also uses it for analytics. Usage reports are off, but can be turned on from its servers. That breaks R10.
+- **The app opens no connection.** The billing library talks to the Play Store app on the phone, and that to Google. It isn't contacted before the user opens the paywall.
+- **Google learns** which Google account bought which product of this app, and when the app asks about it: at most about once a day while the user has Pro. The app passes on the product id and nothing else, no account or vault id. The purchase shows in the user's Google Play order history, with the app's name also while the app is disguised. The paywall says so.
+- **The library's own reports are cut off.** It sends Google how it is used, through a library called "datatransport". That one looks in the manifest for where to send things, and drops every report if it finds nothing. `AndroidManifest.xml` removes the entry, and `no_network_test.dart` checks that. We read this in the code of billing 9.2.1 and datatransport 3.1.8: check again when raising the version.
 
 ### Auto-lock and screen protection (R5)
 

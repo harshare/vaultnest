@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/entitlements/demo_store.dart';
+import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/features/safe_copy/page_canvas.dart';
 import 'package:vault/src/features/safe_copy/safe_share.dart';
@@ -83,6 +85,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         vaultRepositoryProvider.overrideWithValue(repo),
+        proStoreProvider.overrideWithValue(DemoStore.pro()),
         safeShareProvider.overrideWithValue(share),
         clockProvider.overrideWithValue(() => DateTime(2026, 12, 20)),
         biometricUnlockProvider.overrideWithValue(

@@ -48,6 +48,11 @@ flutter {
     source = "../.."
 }
 
+// Comes along with the billing library, which never uses it.
+configurations.configureEach {
+    exclude(group = "com.google.android.gms", module = "play-services-location")
+}
+
 dependencies {
     // BiometricPrompt + CryptoObject for the Keystore-bound platform key.
     // 1.4.0 needs compileSdk 36.1, which the vendored cargokit plugin can't
@@ -58,6 +63,10 @@ dependencies {
     // Google Drive folder. The Drive API itself is called over plain HTTPS.
     implementation("androidx.work:work-runtime:2.12.0")
     implementation("com.google.android.gms:play-services-auth:22.0.0")
+
+    // Selling Pro. It talks to the Play Store app, not to a server of its own.
+    // Its usage reports are cut off in AndroidManifest.xml.
+    implementation("com.android.billingclient:billing:9.2.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

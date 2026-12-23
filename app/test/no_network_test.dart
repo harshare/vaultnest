@@ -66,7 +66,13 @@ void main() {
       File('android/build.gradle.kts'),
       File('android/settings.gradle.kts'),
     ];
-    expect(uses(files, tracking), isEmpty);
+    // Comments, and the lines that keep such a library out, name it as well.
+    final harmless = RegExp(r'^\S+:\d+: *(//|exclude\(group = [^)]*\)$)');
+    final mentions = [
+      for (final use in uses(files, tracking))
+        if (!harmless.hasMatch(use)) use,
+    ];
+    expect(mentions, isEmpty);
     // What comes along with the packages. The first-party `http` package may
     // be there for tools, but nothing that tracks.
     final locked = File('pubspec.lock');
@@ -76,6 +82,16 @@ void main() {
         RegExp('mlkit|ml_kit|firebase|analytics|crashlytics|sentry'),
       ),
       isEmpty,
+    );
+  });
+
+  test("Google Play's billing library can't report how it is used", () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml');
+    expect(
+      manifest.readAsStringSync().replaceAll(RegExp(r'\s+'), ' '),
+      contains(
+        'TransportBackendDiscovery" tools:node="remove" />',
+      ),
     );
   });
 }
