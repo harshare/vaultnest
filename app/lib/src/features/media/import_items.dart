@@ -63,6 +63,7 @@ Future<void> importItems(
         if (item.canDeleteOriginal) (index: index, id: item.id),
     ]);
   } on TransferException catch (e) {
+    if (!context.mounted) return; // locked
     say(
       e.reason == TransferFailure.unsupported
           ? "That isn't available on this device yet."

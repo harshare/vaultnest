@@ -196,6 +196,8 @@ class VaultController extends Notifier<VaultState> {
       await lockIfAwayTooLong();
       if (!_away.remove(away)) {
         await away.lock;
+        // One frame to show the lock screen, one to dispose of the others.
+        await SchedulerBinding.instance.endOfFrame;
         await SchedulerBinding.instance.endOfFrame;
       }
     }

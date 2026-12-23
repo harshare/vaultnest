@@ -72,7 +72,9 @@ Future<void> offerToDeleteOriginals(
   final deleted = await controller.whileAway(
     () => transfer.deleteOriginals(safe),
   );
-  if (deleted && checked.failed == 0) {
+  // The vault may have locked meanwhile, and the lock screen must not say
+  // what was in it.
+  if (deleted && checked.failed == 0 && context.mounted) {
     say(safe.length == 1 ? 'Original deleted' : 'Originals deleted');
   }
 }
