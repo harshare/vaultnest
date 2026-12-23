@@ -1,0 +1,29 @@
+[package]
+name = "vault_scan"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.94"
+description = "Document scanning for the vault app: finds the page in a photo, straightens it, reads its text, writes a PDF. In memory only: no files, no network, no crypto."
+license = "UNLICENSED"
+publish = false
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+imageproc = { version = "0.27", default-features = false }
+# Runs the text models. Rust only, on the CPU.
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28"
+thiserror = "2"
+unicode-normalization = "0.1"
+zeroize = { version = "1.8", features = ["derive"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Reading text takes minutes unoptimised.
+[profile.dev.package."*"]
+opt-level = 3

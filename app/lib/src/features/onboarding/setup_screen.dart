@@ -20,6 +20,8 @@ class SetupScreen extends ConsumerWidget {
       SetupNewSecret() => const _NewSecretStep(),
       SetupInterrupted() => const _InterruptedStep(),
       SetupShowPhrase(:final words) => RecoveryPhraseScreen(words: words),
+      SetupDecoyPhrase(:final words) =>
+        RecoveryPhraseScreen(words: words, forDecoy: true),
       SetupConfirmPhrase(:final positions) =>
         ConfirmPhraseScreen(positions: positions),
       SetupBiometrics() => const _BiometricStep(),

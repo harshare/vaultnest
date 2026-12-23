@@ -12,6 +12,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 # Must match the flutter_rust_bridge version in app/pubspec.yaml exactly.
 flutter_rust_bridge = "=2.13.0"
 vault_core = { path = "../../core" }
+vault_scan = { path = "../../scan" }
 zeroize = "1"
 
 # JNI entry points so Kotlin can hand the Keystore-released platform key
@@ -27,9 +28,7 @@ tempfile = "3"
 unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 
-# Keep passphrase unlock fast in debug builds of the app (see core/Cargo.toml).
-[profile.dev.package.argon2]
-opt-level = 3
-
-[profile.dev.package.blake2]
+# In debug builds of the app, unlocking (see core/Cargo.toml), finding pages
+# and reading text are far too slow otherwise.
+[profile.dev.package."*"]
 opt-level = 3

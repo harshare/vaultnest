@@ -6,8 +6,9 @@ Status: draft v0.1.
 
 ```
 /core        Rust crate `vault_core`: all crypto and encrypted storage. No UI, no platform code.
+/scan        Rust crate `vault_scan`: finds pages in photos, reads their text, recognises documents, blacks out parts of pages, writes PDFs. In memory only: no files, no network, no crypto.
 /app         Flutter app (Android first, iOS later)
-  /rust      Rust crate `vault_bridge`: flutter_rust_bridge glue over vault_core. No crypto logic.
+  /rust      Rust crate `vault_bridge`: flutter_rust_bridge glue over vault_core and vault_scan. No crypto logic.
   /lib       Dart code (riverpod for state, go_router for navigation)
 /docs        This file and threat-model.md
 ```
@@ -38,7 +39,7 @@ UI ──> riverpod providers ──> VaultRepository ──> generated bindings
 ```
 
 - **`VaultApi`** (`app/rust/src/api/vault.rs`) is an opaque handle around `RwLock<VaultStore>`. Reads take the read lock and can run in parallel. Imports encrypt under the read lock too, and take the write lock only to add the finished item. Delete, unlock and lock take the write lock. A lock request stops running transfers instead of waiting (see "Moving media in and out").
-- **Off the UI isolate:** every bridge function except `isUnlocked`, `coreVersion` and `maskNumber` is async. The bridge runs them on its Rust thread pool, so Argon2id, encryption, thumbnails and decryption never block the Dart UI isolate. Dart only awaits results.
+- **Off the UI isolate:** every bridge function that does real work is async. The bridge runs them on its Rust thread pool, so Argon2id, encryption, thumbnails and decryption never block the Dart UI isolate. Dart only awaits results.
 - **`VaultRepository`** is an interface with two implementations:
   - `BridgeVaultRepository`, the real one.
   - A fake in `test/`, for unit and widget tests.
@@ -113,6 +114,90 @@ video:  CameraX Recorder ──encoded frames──> VaultMuxer ──JNI──>
 | Encryption (Rust) | Two 64 KiB chunks | Until encrypted; zeroed |
 | Location, if turned on (Kotlin) | The last position | While the camera is open. Freed, not wiped |
 
+### Documents (`/scan`, `documents.rs`, `features/documents/`)
+
+```
+camera, photo picker ──JPEG in memory──> JNI ──> page found ──> scan in Rust memory ──user checks it──> PDF + page pictures ──> encrypted blobs
+PDF from the phone ──> Android's PdfRenderer ──page pictures──> JNI ──────────────────────────────────> the PDF itself + page pictures ──> encrypted blobs
+page picture ──decrypted──> text models in Rust ──> text and where it is ──> kind and fields, once every page is read ──> the item's sealed record
+```
+
+- **Our own scanner and text recognition, not ML Kit.** The plan named Google's ML Kit. Its [data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) says that it collects usage and diagnostic data, and describes no way to turn that off. The document scanner also runs in Google Play services, which downloads it, and hands its results over as files. That breaks R1 and R10. Nothing here needs Google Play services.
+- **Nothing in this flow uses the network.** Two tests fail if that changes: `scan/tests/no_network.rs` checks every crate that ends up in the app against a list of networking crates, and `app/test/no_network_test.dart` checks the Dart and Kotlin sources (only the backup files may connect) and the dependencies.
+- **Finding the page** (`scan/src/detect.rs`): outlines in a small version of the photo are reduced to four sides, and the largest clean one wins. If none is good enough, the page is the whole photo. The user can drag the corners. `page.rs` straightens it, at most 3000 px long, about 250 dots per inch for A4.
+- **Reading text** (`scan/src/text.rs`): two PaddleOCR models, about 22 MB, are compiled into the app and run on the CPU by `rten`, a runtime written in Rust. `scan/models/README.md` says where they come from and how to check them. Latin script only: the characters of other scripts were cut out of the second model.
+- **A saved scan** is one item: its content is a PDF made of the page pictures, and each page picture is a blob of its own, so that a page can be shown and read without opening the PDF. An imported PDF is kept byte for byte, and its page pictures are drawn by Android's `PdfRenderer`, straight from the content URI. At most 30 pages for a scan and 100 for a PDF. A longer PDF, or one with a password, can still go into Files.
+- **Text is read after saving**, one page at a time, while the vault is open (`DocumentTextReader`). A page that hasn't been read has no text in its record, so reading goes on where it stopped the next time the documents are opened. The page is decrypted first and the vault released, so **locking never waits for it**: the models stop at the next line, and the result is dropped.
+- **Work can't cross a lock** (`app/rust/src/documents.rs`). Each piece of work belongs to a session that ends with the next lock. Otherwise a photo taken in one vault could be added to another one opened a moment later, such as the decoy.
+- **The number** is in full only on the document's own screen and in its sealed record, which also has the pages' text. Lists and search only know its last 4 characters; see [Search](#search).
+- **Limit:** the free version adds up to 5 documents to each vault (`features/entitlements/`, a stub until there is a paid version). It is checked before adding and before saving. Documents over the limit, for example after a restore, can still be opened, changed and exported.
+- iOS has no scanner or PDF import yet. `/scan` works there too, but needs the camera and `PDFKit`.
+
+#### Recognising documents (`scan/src/recognise/`)
+
+Runs once, when the last page of a document has been read. It takes lines of text and where they are, so it doesn't depend on what read them.
+
+- **What kind it is** (`kind.rs`): a machine-readable zone decides. Otherwise words that are typical for a kind are counted, double if they are printed large, and so are the numbered fields of European driving licences. If that isn't clear, it is "Other". This is behind the `Classifier` trait, so that a model on the phone can take its place.
+- **Machine-readable zones** (`mrz.rs`, ICAO Doc 9303): passports (TD3) and ID cards (TD1), also older cards (TD2) and visas (MRV-A, MRV-B). A number or date only counts if its own check digit confirms it. Letters and digits that look alike are exchanged where the format says which it must be. In document numbers that isn't known, so little is exchanged there: one wrong number in ten has the right check digit by chance. If it stays unconfirmed, the number printed on the page is used.
+- **Everything else** (`fields.rs`, `layout.rs`, `dates.rs`) is found by its label, in seven languages: after it, to the right of it, or below it.
+- **Dates such as 03/04/2032** are never guessed. Another date on the page, a printed "DD/MM/YYYY", the machine-readable zone or an order that would be impossible can settle it. Otherwise the app asks.
+- **What the user entered or chose stays.** Only empty fields are filled in, also while the document is being edited. The app asks the user to check what was filled in, until they do (`unchecked`).
+- Pages keep where each line is (`boxes`). Pages read before that was stored are read again.
+- Tests use made-up documents and the specimens of ICAO Doc 9303 only. Never add a real one.
+
+#### Where scanned plaintext is in memory
+
+Besides what the camera table above lists:
+
+| Where | What | How long |
+|---|---|---|
+| Decoded photo or PDF page (Kotlin) | One picture | Until Rust has it. The JPEG is zeroed; the bitmap is freed, not wiped |
+| Unsaved scan (Rust) | Up to 30 photos as JPEG | Until saved, discarded or locked; zeroed |
+| Pictures of a PDF being imported (Rust) | Up to 100 pages as JPEG | Until imported, stopped or locked; zeroed |
+| Pixels while finding, straightening or reading a page (Rust) | One page | A few seconds; zeroed |
+| Inside the text models (Rust) | What they compute from a page, such as its letters | Until the page is done. Freed, not wiped: `rten` has no way to do that |
+| Safe copy being made (Rust) | Its finished pages | Until the screen is left, or locked; zeroed |
+| Shared safe copy (Rust) | One file, without what was blacked out | **Also while locked:** until 10 minutes after it was last read, or the next one; zeroed |
+| Page pictures on screen (Dart) | Decoded pages | In Flutter's image cache; emptied on lock and when a scan is discarded or a document deleted |
+
+### Safe copies (`features/safe_copy/`, `redact.rs`, `safe_copy.rs`, `SafeCopy.kt`)
+
+```
+page picture ──decrypted──> purpose printed ──> parts black ──> new JPEG in Rust memory ──user checks it──> PDF or JPEG in Rust memory
+the app that the user chose ──content URI──> SafeCopyProvider ──JNI──> that memory
+```
+
+"Share a safe copy" on a document's screen. The document itself doesn't change.
+
+- **Real redaction (R9).** A copy is made from the pictures of the pages, never from an imported PDF, so there is no text layer, form or attachment to forget. Black pixels replace the page's before it is encoded, so nothing of what was there is in the file. The new JPEG has no metadata, and the PDF around it only says where the picture goes.
+- **Black means 0, 0, 0** in the finished file. A JPEG is made of blocks of up to 16 pixels, and one that is only partly black would get grey smudges. So a box grows to whole blocks. That also covers the smudges that an earlier compression left around letters. A box that isn't on the page is an error, not skipped.
+- **Suggestions** (`recognise/sensitive.rs`): the document's number and date of birth wherever they are written, also inside the machine-readable zone, that zone as a whole, and the free space next to a label such as "Signature". They come from the stored text and its places, and the fields in the vault, so a number that the user corrected is found as well. The user is told that not everything is found.
+- **The purpose** is printed in grey all over the page, such as "For tenancy application, 22 Dec 2026". Flutter draws that line of text, because the phone has fonts for every script, and Rust prints it. Black boxes go on top. It makes a copy less useful for something else; it can't stop someone who edits the picture.
+- **The user checks the finished pages**, which are read back from Rust exactly as they will be shared, then gets a warning that the copy isn't encrypted.
+- **A copy has an id.** A page that finishes after its copy was dropped is refused, so it can't end up in the next one. If a page fails, there is no copy.
+- **No file, not even in the cache.** `FileProvider` and the sharing plugins need one. Instead `SafeCopyProvider` serves the copy from memory, through `StorageManager.openProxyFileDescriptor`, which other apps can use like a file (a pipe before Android 8). The provider isn't exported: only the app that the user chooses may read, and only this one address, which has a random number in it. The name is always "Document.pdf" or "Document.jpg".
+- **The shared copy outlives the lock.** Choosing an app sends this one to the background, which locks the vault, and the other app reads only after that. So the finished file is kept outside of the vault's session until 10 minutes after it was last read, until another copy is shared, or until Android ends the app. An app that reads it later than that gets an error.
+- iOS has no sharing yet. It needs `UIActivityViewController` with an item provider.
+
+### Reminders and the widget (`features/reminders/`, `Expiry*.kt`, Android)
+
+```
+open vault ──dates (names if chosen)──> Reminders.kt ──> ExpiryPlan, encrypted with a Keystore key ──> file
+once a day: ExpiryWorker ──decrypts the plan──> notifications due today, widget, next run
+```
+
+- **Our own code, not the plugins.** The plan named `home_widget`; `flutter_local_notifications` is the usual choice for the rest. Both keep what they are given in plain text in the app's preferences: texts, dates and names. That breaks R1 and R2.
+- **Settings** are in each vault's sealed settings record: whether to remind, how many days before (90, 30, 7 and 0 at first), and what the widget shows (nothing, the number, or names too). All off until the user turns them on. They come back with a restored backup.
+- **What leaves the vault:** the days on which documents expire, and names only for a widget that shows names. Never the kind of document. `reminderSyncProvider` hands them over at every unlock and after every change of documents or settings, which covers a restore as well.
+- **The file** (`ExpiryFile.kt`, `noBackupFilesDir/expiry.v1`): `version (1) ‖ iv length ‖ iv ‖ AES-256-GCM ciphertext and tag`, AAD `"vaultnest/v1/expiry"`. The key `vaultnest.expiry.v1` is made in the Android Keystore and can't leave it. It needs no user authentication, because it is used while nobody is there. The plaintext is JSON, padded with spaces to a multiple of 4 KiB. If the file or key is damaged, nothing is shown until the next unlock writes it again.
+- **No alarm for each date.** Android lists alarms, and WorkManager keeps its times in a plain database. Both would say when something expires. So `ExpiryWorker` runs every day at about 9:00 and looks into the plan. WorkManager starts it again after a reboot. Android may delay it to save battery.
+- **Missed days** (phone off, or delayed) are made up for with the number of days that are left. The plan remembers for each document the last day that was checked, so nothing is said twice. A document, date or reminder day that is new since that morning's check is looked at once more the same day, within about 15 minutes, because WorkManager leaves that long between two runs. Documents that expire on the same day share a notification.
+- **`ExpiryPlan.kt` has all of the logic** and is always told the time. `ExpiryPlanTest` runs it on a made-up clock.
+- **With a decoy:** there is one plan for the phone, and it belongs to the vault without a decoy of its own. See [The decoy](#the-decoy). A vault that has one never touches the plan, not even to clear it.
+- **With the disguise:** no notifications, and the widget's receiver is disabled, which takes it off the home screen and the list of widgets. After turning the disguise off, the user has to add the widget again. Reminders that came up meanwhile are not made up for.
+- **"Expiring soon"** at the top of the documents is there in every vault. It goes from 90 days ahead to 30 days after.
+- iOS has neither yet. It has to schedule notifications ahead of time, and a WidgetKit widget.
+
 ### Auto-lock and screen protection (R5)
 
 - `VaultLifecycleGuard` locks the vault when the app is hidden or paused. The camera may first finish what it is saving, for at most 3 seconds. `inactive` alone does not lock, because the notification shade and the biometric prompt cause it.
@@ -146,6 +231,7 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 - **New biometric enrolled:** the Keystore throws `KeyPermanentlyInvalidatedException`. The app deletes the key and the wrapped blob, turns biometrics off and asks for the passphrase.
 - **Disable:** removes the open vault's platform slot (`removePlatformKey`) and deletes the Keystore key and blob.
 - **Not backed up:** the wrapped key sits in `noBackupFilesDir`, since the Keystore key can't leave the device.
+- **Not in a vault that has a decoy** (see [The decoy](#the-decoy)).
 - **One per install:** enabling from another vault replaces the stored key. The first vault's slot stays in its header, but its key is gone, so the slot can't be used.
 - **Android 11+ only:** per-use `AUTH_BIOMETRIC_STRONG` keys need API 30. Older devices use the passphrase.
 - **Dart sees only status strings** over the `vaultnest/security` channel. `hasPlatformKey` reports only the open vault, so a decoy reveals nothing about another vault's settings.
@@ -170,6 +256,19 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 - **Camera** (`camera/`): opened from the home screen, Photos & videos or an album, which then gets what is captured. Photo or video, flash, front or back, and the location switch. Back ends a recording before it leaves.
 - **Viewer** (`viewer_screen.dart`): swipe between items, pinch or double-tap to zoom, and videos play when tapped. Photos are decoded at up to 4096 px a side, so a very large one can't exhaust memory.
 - **Deleting items** (`delete_items.dart`): from the viewer, or several at once by selecting them. Always confirmed first, because there is no trash or undo. It calls `VaultRepository.delete` for each item (see [Delete](#delete)) and then clears Flutter's image cache, so decoded copies don't stay there until lock.
+
+### Calculator disguise (`features/disguise/`, Android)
+
+- **Icon and name:** `Disguise.kt` enables one of two launcher activities: `MainActivity` or `CalculatorActivity`, an empty subclass with a calculator icon and the name "Calculator". The plan asked for `activity-alias` entries. Those would work for users, but `flutter run` and the integration tests only find a launcher entry on a real `<activity>`.
+- Android ends the activity whose entry is disabled. So the app locks the vault, switches and closes itself, which also takes the old card off the list of recent apps.
+- **What still says "vault":** the name of the app as a whole (`android:label` on `<application>`), which can't change at runtime. Android uses it in its app settings and permission prompts. In recent apps, the card shows the calculator icon, but Android's own launcher titles the menu behind that icon with the app's name and has TalkBack read "vault Calculator" ([`TaskUtils.getTitle`](https://android.googlesource.com/platform/packages/apps/Launcher3/+/master/quickstep/src/com/android/quickstep/TaskUtils.java)). A neutral name would fix that, but the undisguised app would then ask for the camera under a name its user doesn't know.
+- Android remembers the choice, even if the app's data is cleared. `main()` reads it before the first frame.
+- **The calculator** (`calculator.dart`) works like any other: operator precedence, percent, decimals, sign, backspace. While the app is disguised, the router shows it wherever it would show `/unlock`.
+- **Opening the vault:** at least 6 digits, nothing else, then `=`. The number is shown at once and the PIN is tried in the background. A wrong one is not reported, but counts for the [delays](#wrong-attempt-delays), so typing five long numbers and `=` in a row starts a wait.
+- **Holding `=`** shows the real unlock screen, for patterns, passphrases, biometrics, the recovery phrase and the countdown. Leaving the app or opening a vault puts the calculator back. This is not a secret: it is in the public source.
+- The disguise belongs to the phone, so every vault shows the same setting.
+- The PIN is visible while it is typed, and is an ordinary Dart string, as in `SecretTextField`.
+- With the disguise on, `flutter run` can't start the app. Turn it off first, or run `adb shell pm enable com.example.vault/.MainActivity`.
 
 ### Large vaults
 
@@ -288,7 +387,12 @@ What each protection relies on:
 - There are no names, extensions or dates on disk. Every file's modification time is set to 2000-01-01 (best effort).
 - Each record is bound to its own file name and vault, so swapping records between items or vaults makes them fail to decrypt.
 - Blobs are bound to their vault and blob id, so they can't be swapped either.
-- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed, whether the camera keeps the location and whether the passphrase opens the backup (the last two missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id, document fields (type, expiry date, masked number) and OCR text.
+- **Sizes are padded** before encryption (`core/src/store/padding.rs`), so that a file's size doesn't show which original it is, or which vault it belongs to.
+  - Blobs: zeros up to the next of 8 steps between powers of two, and at least 16 KiB. That costs at most 1/8 for files over 16 KiB, about 6% on average. Most thumbnails end up the same size.
+  - Records: trailing spaces, which JSON allows, with the same steps and at least 1 KiB. Settings records all have the same size, with or without a decoy.
+  - The backup manifest is padded like a blob.
+  - No format changed: the padding is part of the plaintext, and the real size is in the item's sealed record. Items imported before padding stay as they are and can still be read.
+- A record is JSON `{"v":1,"record":{"kind":"item"|"album"|"settings",…}}`. Settings hold whether the recovery phrase was confirmed, whether the camera keeps the location, whether the passphrase opens the backup, the id of the vault's decoy, and the settings for reminders and the widget (all but the first missing in older records, which means no). An item holds: id, type, original name, album, created date, size, content blob id, thumbnail blob id and size, document fields (type, holder, number, masked number, nationality, birth, issue and expiry date, dates that the user has to decide on, and whether what was recognised is still unchecked) and, for each page of a document, a blob id, size, text and where each line of it is.
 - Writes are atomic (temp file, fsync, rename).
 - **Crash cleanup at unlock:** leftover `.tmp` files are deleted. Blobs no record refers to are deleted too, but only if every record decrypted, so a corrupted record never causes data loss.
 - **Records that fail to decrypt** are skipped and counted (`skipped_records()`), not deleted.
@@ -296,9 +400,36 @@ What each protection relies on:
 ### Multiple vaults and the decoy
 
 - Each vault is an independent directory with its own master key.
-- `unlock(passphrase)` runs the KDF against **every** vault, with no early exit, and opens the one that matches. Real and decoy vaults share one unlock screen, and unlock time doesn't depend on which one opened.
+- `unlock(passphrase)` runs the KDF against **every** vault, with no early exit, and opens the one that matches. Real and decoy vaults share one unlock screen.
+- **Unlock time:** loading a vault takes longer the more it holds. With more than one vault, loading is stretched to at least 0.5 s, so a nearly empty decoy doesn't open faster. A vault that needs longer than that to load is still slower. On a 4-core server, 10,000 items with 300 words of OCR text each load in under 0.2 s; phones are slower, and that hasn't been measured. Each extra vault adds one key derivation to every unlock, right or wrong, so someone who times it can tell how many there are.
 - `create_vault` refuses a passphrase that already opens another vault.
 - **Not hidden:** the number of vault directories and their sizes are visible on disk. A decoy resists casual coercion only, as the threat model says.
+
+### The decoy
+
+`core/src/store/decoy.rs`, `app/lib/src/features/decoy/`. A decoy is an ordinary vault. The only link to it is its id in the sealed settings of the vault it was made from.
+
+**Inside the decoy, everything looks as in a vault without one:**
+
+| What | How |
+|---|---|
+| "Decoy vault" on the home screen | There in every vault. In the decoy it says "Off", and making another decoy from there works |
+| Setup | The decoy's recovery phrase is shown once when it is made, and counts as confirmed. Otherwise the decoy would ask about it when first opened |
+| Choosing a PIN that opens another vault | "Choose a different PIN, pattern or passphrase", the same as for the vault's own PIN. Someone who suspects why has a guess confirmed, but could have tried it on the unlock screen. Each decoy made or PIN changed counts for the same delays |
+| Biometric unlock | The unlock screen offers it for the whole install. If it opened the real vault, the switch inside the decoy would say "Off" and contradict that. So making a decoy turns it off for the real vault, and Rust refuses to turn it on again. It can be turned on in the decoy |
+| Reminders and the widget | They would be about documents that the decoy doesn't have. So making a decoy turns them off for the real vault, takes back what is planned or showing, and Rust refuses to turn them on again. They can be turned on in the decoy. Inside the real vault, the settings say why they are off |
+| Backup | Settings and status are per vault. The upload bar only shows while the open vault itself has something to upload |
+| Calculator disguise | One setting for the phone, the same in every vault |
+
+**Making one** needs the current PIN, pattern or passphrase first. **Deleting it** from the real vault overwrites its key slots, which makes the rest unreadable, and then deletes the files. If it was backed up, only its backup state stays until the next run has deleted the backup.
+
+**With backup and restore:**
+
+- Each vault has its own backup, off by default. The storage shows how many vaults are backed up, so the app advises against turning it on in a decoy.
+- A restore opens only the backup whose words were typed and never mentions others. The app offers a restore only when it has no vault yet, so on a new phone the decoy has to be made again. The link in the restored vault then points to nothing, which counts as no decoy.
+- **Known gap:** if the user gave Google permission for one vault's backup, turning on backup in the other doesn't ask again. Asking anyway would let the account change for both.
+
+If a decoy that has its own decoy is deleted, that third vault stays and can only be opened with its own PIN.
 
 ### Wrong-attempt delays
 
@@ -331,8 +462,9 @@ What each protection relies on:
 
 ### Search
 
-- At unlock, the decrypted records feed an in-memory inverted index of names, OCR text and document types.
-- Tokens are runs of letters or digits, lower-cased. A query matches when every query word is a prefix of some token.
+- The first search after an unlock builds an in-memory inverted index of names, text on pages, and document types, holders, nationalities and the last 4 characters of numbers from the decrypted records. Not the unlock itself: with a lot of OCR text the index takes far longer than loading, which would tell a full vault from a nearly empty decoy.
+- Tokens are runs of letters or digits, lower-cased and without accents, so "muller" finds "Müller". A query matches when every query word is a prefix of some token.
+- **Document numbers:** a document's number is taken out of the text of its pages before that is indexed, however it is spaced and even if some letters and digits that look alike were mixed up. Machine-readable lines are left out completely. This can only hide a number that is in the document's "Number" field. Other numbers on a page, and a number in the document's name, can be found.
 - No file content is decrypted to search, and the index is never written to disk.
 - **No searchable encryption on disk:** we deliberately avoid on-disk schemes such as blind indexes, which leak query and access patterns.
 
@@ -352,16 +484,18 @@ What each protection relies on:
 
 ### Delete
 
-- The record is deleted first, then the content and thumbnail blobs.
+- The record is deleted first, then the content, thumbnail and page blobs.
 - Each file is renamed to `.tmp`, overwritten with random bytes, fsynced, then removed. The rename comes first so that a running backup never takes a half-overwritten blob for a good one.
 - On flash storage with wear levelling, old blocks may survive. They are still ciphertext under keys that need the vault secret.
 
 ### Known leaks
 
-- Blob sizes reveal approximate file sizes; no padding yet.
+- Padded blob sizes still reveal roughly how large files are, to within 1/8. Blobs from before padding show it exactly.
+- The number of vaults, and how much each holds.
 - The number of items is visible.
 - Directory modification times change.
 - The wrong-attempt counter is readable.
+- With reminders or the widget on, there is a file that says so. Its content is encrypted, but not with the vault's key (see [Reminders and the widget](#reminders-and-the-widget-featuresreminders-expirykt-android)).
 - With backup on, its state is readable: whether it is on, the Wi-Fi choice, when the last one was, its size, the last problem and the list of blob ids and sizes.
 
 All of these are within what the threat model already concedes to forensic tools.
@@ -382,7 +516,7 @@ All decisions are in `core/src/backup/`, which has no network code. It drives a 
 
 | Remote name | Content |
 |---|---|
-| `<vault id>-b-<blob id>` | A content or thumbnail blob, byte for byte as on disk |
+| `<vault id>-b-<blob id>` | A content, thumbnail or page blob, byte for byte as on disk |
 | `<vault id>-h-<generation>-<tag>` | The head: key slots and the sealed manifest |
 
 - **The provider sees** random ids, sizes, the number of blobs, and when they were uploaded. It can also tell how many vaults are backed up in one account, a decoy included.
@@ -484,3 +618,7 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-21 | `VaultStore::change_passphrase` now needs `verify_passphrase` (current passphrase) or an unlock with the recovery phrase first, once per change. Wrong current passphrases use the wrong-attempt counter; repeated changes are delayed as well. No change to algorithms, parameters or file formats | `core/src/store/tests.rs`: refused when only unlocked (passphrase or platform key), after a wrong, empty or other vault's passphrase, after a re-lock and for a second change; other slots keep working; delays for wrong ones and for repeated changes; locked error |
 | 2026-12-21 | In-vault camera. No change to algorithms, keys or file formats: photos and videos go through the existing import. The sealed `settings` record gains `camera_keeps_location` (defaults to no). `VaultStore::set_thumbnail` replaces a thumbnail blob. A recording is imported while it is made, and must end with an explicit marker, so a cut-off one is never stored as complete | `core/src/store/tests.rs`: setting is sealed, survives a restart, locked errors, old records still load; thumbnail replaced without leftovers, bad image, locked. `core/src/media/`: location removed in both byte orders, unparseable Exif and XMP blanked; every MP4 sample found through the index. `app/rust/src/recording.rs`: read back in full, dropped, empty and locked recordings leave nothing |
 | 2026-12-22 | Encrypted backup and restore. New backup head format v1: a copy of the vault header and a manifest in encrypted file format v1 under MK, bound to vault id, generation and key slots. `VaultHeader::for_backup` leaves out the platform slot and, unless the user allows it, replaces the salt and passphrase slot with random bytes. The sealed `settings` record gains `backup_passphrase` (defaults to no). `secure_delete` renames before overwriting. No change to algorithms, keys, KDF parameters or existing formats | `core/tests/backup_restore.rs`: back up, wipe, restore, every file byte for byte. `core/src/backup/tests.rs`: head round trip, wrong key, tampering, truncation, head under another name, exchanged key slots; PIN refused by default; incremental, interrupted and stale runs; other phone, rollback, damaged vault; damaged, missing and swapped blobs on restore; no plaintext or names in the storage |
+| 2026-12-22 | Decoy vault and size padding. No change to algorithms, keys, KDF parameters or formats. Content, thumbnails and the backup manifest are padded with zeros or spaces before encryption, records with spaces. The sealed item record gains `thumbnail_size` and the sealed `settings` record gains `decoy`. `create_decoy` needs `verify_passphrase`, counts for the change delays and removes the platform slot; `enroll_platform_key` is refused in a vault that has a decoy. `remove_decoy` overwrites the key slots first. With several vaults, loading after unlock takes at least 0.5 s | `core/src/store/decoy_tests.rs`: neither vault sees the other's items, albums or search results, even by id; nothing in the decoy differs from a vault without one; delays; biometrics; removal with and without a backup; load time; same file sizes in both vaults; content of every size around the steps reads back exactly; unpadded items still read, too short ones fail. `core/src/store/padding.rs` unit tests. Existing tampering, truncation and wrong-key tests cover padded files |
+| 2026-12-22 | Documents. No change to algorithms, keys, KDF parameters or formats. Each page of a document is another encrypted blob, padded and bound to its vault and blob id like the others. The sealed item record gains `pages` (blob, size, text) and the document fields `holder`, `number` and `issue_date`. Backup, restore, delete and the clean-up at unlock cover page blobs | `core/src/store/document_tests.rs`: pages, text and fields read back after a restart, nothing of them on disk in plaintext; tampered, truncated and swapped page blobs fail, as does another vault; older records still load; delete and failed imports leave no page behind; locked errors. `core/src/store/decoy_tests.rs`: documents stay in their vault. `core/src/backup/tests.rs`, `core/tests/backup_restore.rs`: documents back up and restore byte for byte, a damaged page counts. `app/rust/src/documents.rs`: locking wipes an unsaved scan and stops reading |
+| 2026-12-22 | Recognised documents. No change to algorithms, keys, KDF parameters or formats. The document fields in the sealed item record gain `nationality`, `birth_date`, `date_questions` and `unchecked`, and each page gains `boxes`. All are missing in older records, which means empty; pages without `boxes` are read again. The search index no longer has a document's full number or machine-readable lines | `core/src/store/document_tests.rs`: the new fields and boxes read back after a restart, older records still load, what the user entered stays, a printed number is only found by its last 4 characters. `core/src/store/search.rs`: numbers with other spacing, misread or short. `core/tests/backup_restore.rs`: backed up and restored with the rest. Existing tampering, truncation and wrong-key tests cover the record, whose encryption is the same |
+| 2026-12-22 | Reminders and the widget. New file outside the vault, `expiry.v1`, only while the user has one of them on: expiry days, and names if chosen, under an AES-256-GCM key made in the Android Keystore (random 12-byte nonce from the Keystore, fixed AAD, padded). It can't use the vault's keys, because it is needed while locked. The sealed `settings` record gains `expiry`, which `create_decoy` turns off and `set_expiry_settings` refuses to turn on in a vault that has a decoy. No change to the vault's algorithms, keys or formats | `ExpiryFileTest` (JVM, not `/core`, since the key is Android's): round trip, wrong key, a changed byte, truncation, no plaintext, new nonce for each write, same size for a few documents, delete drops the key. The Keystore itself needs an on-device check. `core/src/store/decoy_tests.rs`, `document_tests.rs`: off in a vault with a decoy, limits, survives a lock, older records load |

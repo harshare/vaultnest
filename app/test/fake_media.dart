@@ -6,6 +6,8 @@ import 'package:vault/src/features/media/vault_player.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
+import 'fake_vault_repository.dart';
+
 /// A valid 1x1 PNG, so `Image.memory` can decode it in tests.
 final Uint8List tinyPng = Uint8List.fromList(const [
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, //
@@ -36,6 +38,9 @@ class FakeMediaTransfer implements MediaTransfer {
   FakeMediaTransfer(this.repository);
 
   final VaultRepository repository;
+
+  /// Makes [importPdf] fail.
+  TransferFailure? pdfFailure;
 
   /// What the user picks next; empty means they cancel.
   List<PhoneItem> phone = [];
@@ -95,6 +100,29 @@ class FakeMediaTransfer implements MediaTransfer {
       ),
     );
     return ImportedItem(id: stored.id, canDeleteOriginal: item.inGallery);
+  }
+
+  @override
+  Future<ScannedPhoto> scan(int index) async {
+    final item = _picked[index];
+    if (!item.readable) {
+      throw const TransferException(TransferFailure.unreadable);
+    }
+    return ScannedPhoto(
+      page: (repository as FakeVaultRepository).addScanPage(),
+      canDeleteOriginal: item.inGallery,
+    );
+  }
+
+  @override
+  Future<ImportedItem> importPdf({
+    required void Function(double) onProgress,
+  }) async {
+    onProgress(0.5);
+    if (pdfFailure case final failure?) throw TransferException(failure);
+    final item = (repository as FakeVaultRepository)
+        .addDocument(_picked.single.name, pages: 2);
+    return ImportedItem(id: item.id, canDeleteOriginal: false);
   }
 
   @override

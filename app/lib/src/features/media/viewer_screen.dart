@@ -7,6 +7,7 @@ import 'package:vault/src/features/media/export_items.dart';
 import 'package:vault/src/features/media/media_providers.dart';
 import 'package:vault/src/features/media/vault_image.dart';
 import 'package:vault/src/features/media/video_view.dart';
+import 'package:vault/src/features/media/zoomable_image.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -75,6 +76,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final repository = ref.watch(vaultRepositoryProvider);
     final loaded = ref.watch(itemsProvider(widget.source));
     if (_items == null && loaded.hasValue) _start(loaded.requireValue);
     final items = _items;
@@ -126,9 +128,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                 final item = items[i];
                 return item.kind == ItemKind.video
                     ? VideoView(key: ValueKey(item.id), video: item)
-                    : _PhotoView(
+                    : ZoomableImage(
                         key: ValueKey(item.id),
-                        photo: item,
+                        image: VaultImage.photo(repository, item.id),
+                        // Until the photo is decrypted.
+                        placeholder: item.hasThumbnail
+                            ? VaultImage.thumbnail(repository, item.id)
+                            : null,
                         onZoomed: (zoomed) {
                           if (zoomed != _zoomed && i == _page) {
                             setState(() => _zoomed = zoomed);
@@ -137,108 +143,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                       );
               },
             ),
-    );
-  }
-}
-
-class _PhotoView extends ConsumerStatefulWidget {
-  const _PhotoView({required this.photo, required this.onZoomed, super.key});
-
-  final VaultItem photo;
-
-  /// Called when the photo becomes, or stops being, larger than the screen,
-  /// or a second finger lands to make it so.
-  final ValueChanged<bool> onZoomed;
-
-  @override
-  ConsumerState<_PhotoView> createState() => _PhotoViewState();
-}
-
-class _PhotoViewState extends ConsumerState<_PhotoView> {
-  final _transform = TransformationController();
-  final _fingers = <int>{};
-  Offset _doubleTap = Offset.zero;
-
-  bool get _enlarged => _transform.value.getMaxScaleOnAxis() > 1.01;
-
-  @override
-  void initState() {
-    super.initState();
-    _transform.addListener(_report);
-  }
-
-  @override
-  void dispose() {
-    _transform.dispose();
-    super.dispose();
-  }
-
-  void _report() => widget.onZoomed(_enlarged || _fingers.length > 1);
-
-  void _toggleZoom() {
-    if (_enlarged) {
-      _transform.value = Matrix4.identity();
-      return;
-    }
-    const scale = 3.0;
-    // Keeps the tapped point where it is.
-    _transform.value = Matrix4.identity()
-      ..translateByDouble(
-        _doubleTap.dx * (1 - scale),
-        _doubleTap.dy * (1 - scale),
-        0,
-        1,
-      )
-      ..scaleByDouble(scale, scale, 1, 1);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final repository = ref.watch(vaultRepositoryProvider);
-    final photo = widget.photo;
-    return Listener(
-      onPointerDown: (event) {
-        _fingers.add(event.pointer);
-        _report();
-      },
-      onPointerUp: (event) {
-        _fingers.remove(event.pointer);
-        _report();
-      },
-      onPointerCancel: (event) {
-        _fingers.remove(event.pointer);
-        _report();
-      },
-      child: GestureDetector(
-        onDoubleTapDown: (details) => _doubleTap = details.localPosition,
-        onDoubleTap: _toggleZoom,
-        child: InteractiveViewer(
-          transformationController: _transform,
-          maxScale: 8,
-          minScale: 1,
-          child: SizedBox.expand(
-            child: Image(
-              key: const Key('photo'),
-              image: VaultImage.photo(repository, photo.id),
-              fit: BoxFit.contain,
-              // The thumbnail stands in until the photo is decrypted.
-              frameBuilder: (context, child, frame, wasSync) => frame != null
-                  ? child
-                  : photo.hasThumbnail
-                      ? Image(
-                          image: VaultImage.thumbnail(repository, photo.id),
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stack) =>
-                              const SizedBox.shrink(),
-                        )
-                      : const Center(child: CircularProgressIndicator()),
-              errorBuilder: (context, error, stack) => const Center(
-                child: _Message("This photo can't be shown."),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

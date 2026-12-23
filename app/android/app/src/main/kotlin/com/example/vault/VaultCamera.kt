@@ -68,7 +68,8 @@ import java.util.concurrent.Executors
  * What it captures never touches storage unencrypted. CameraX hands over a
  * photo as a JPEG in memory, which is streamed into the Rust core, and a
  * video one encoded frame at a time ([VaultMuxer]). Nothing goes to
- * MediaStore, a temp file or Dart; Dart gets only the new item's id. No name,
+ * MediaStore, a temp file or Dart; Dart gets only the new item's id. Photos of
+ * a document's pages wait in Rust's memory until the scan is saved. No name,
  * location or exception text is logged or sent in an error.
  */
 internal class VaultCamera(
@@ -148,6 +149,7 @@ internal class VaultCamera(
                 result.success(null)
             }
             "takePhoto" -> takePhoto(call.argument<String>("flash"), result)
+            "scanPage" -> scanPage(call.argument<String>("flash"), result)
             "record" -> record(result)
             "stopRecording" -> {
                 session?.recording?.stop()
@@ -383,7 +385,29 @@ internal class VaultCamera(
 
     // ---- photo ----
 
-    private fun takePhoto(flash: String?, result: MethodChannel.Result) {
+    /** Replies with the new item's id. */
+    private fun takePhoto(flash: String?, result: MethodChannel.Result) =
+        capture(flash, result, ::store) { reply(result, it) }
+
+    /** Replies with the new page's id. */
+    private fun scanPage(flash: String?, result: MethodChannel.Result) {
+        val vault = VaultNative.documentSession()
+        capture(flash, result, { image, _ -> addPage(image, vault) }) { reply ->
+            when {
+                reply != null && reply >= 0 -> result.success(reply)
+                reply == -VaultNative.LOCKED -> result.error("locked", null, null)
+                else -> result.error("failed", null, null)
+            }
+        }
+    }
+
+    /** Takes a photo, gives it to [use] on the worker, and its result to [onDone]. */
+    private fun <T : Any> capture(
+        flash: String?,
+        result: MethodChannel.Result,
+        use: (ImageProxy, Session) -> T,
+        onDone: (T?) -> Unit,
+    ) {
         val s = session
         val capture = s?.photo
         if (capture == null) {
@@ -398,8 +422,8 @@ internal class VaultCamera(
         capture.takePicture(worker, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 // Closing it gives the only copy of the JPEG back to Android.
-                val reply = runCatching { image.use { store(it, s) } }.getOrNull()
-                main.post { reply(result, reply) }
+                val reply = runCatching { image.use { use(it, s) } }.getOrNull()
+                main.post { onDone(reply) }
             }
 
             override fun onError(exception: ImageCaptureException) {
@@ -425,6 +449,18 @@ internal class VaultCamera(
             )
         } finally {
             preview?.fill(0)
+        }
+    }
+
+    private fun addPage(image: ImageProxy, vault: Long): Int {
+        val jpeg = image.planes[0].buffer
+        jpeg.rewind()
+        val photo = Previews.ofDocument { ImageDecoder.createSource(jpeg.duplicate()) }
+            ?: ByteArray(jpeg.remaining()).also(jpeg::get)
+        try {
+            return VaultNative.addScanPage(vault, photo)
+        } finally {
+            photo.fill(0)
         }
     }
 

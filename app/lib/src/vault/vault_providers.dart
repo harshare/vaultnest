@@ -92,6 +92,11 @@ class VaultController extends Notifier<VaultState> {
   Future<void> changeSecret(String secret) =>
       _repository.changePassphrase(_bytes(secret));
 
+  /// Creates a decoy for the open vault and returns its 24 recovery words
+  /// (show once). Needs [verifySecret] first. Throws [VaultException].
+  Future<String> createDecoy(String secret) =>
+      _repository.createDecoy(_bytes(secret));
+
   /// Unlocks. Ends in [VaultUnlocked], or [VaultLocked] with an error.
   Future<void> unlock(String passphrase) =>
       _unlockWith(() => _repository.unlock(_bytes(passphrase)));

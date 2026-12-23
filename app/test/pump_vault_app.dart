@@ -3,28 +3,43 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
+import 'package:vault/src/features/disguise/disguise.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
+import 'package:vault/src/features/reminders/reminder_service.dart';
+import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
 import 'fake_backup_service.dart';
 import 'fake_biometrics.dart';
+import 'fake_disguise.dart';
+import 'fake_reminders.dart';
 import 'fake_vault_repository.dart';
 
 /// Starts the whole app on fakes. The recovery check asks for words 2, 9
-/// and 24.
+/// and 24. [disguised] is null on a phone that can't change the icon.
 Future<ProviderContainer> pumpVaultApp(
   WidgetTester tester,
   FakeVaultRepository repository,
   FakeBiometrics biometrics, {
   FakeBackupService? backup,
+  FakeDisguise? disguise,
+  bool? disguised,
+  FakeReminderService? reminders,
+  DateTime Function()? clock,
 }) async {
   final container = ProviderContainer(
     overrides: [
       vaultRepositoryProvider.overrideWithValue(repository),
       biometricUnlockProvider.overrideWithValue(biometrics),
       backupServiceProvider.overrideWithValue(backup ?? FakeBackupService()),
+      disguiseProvider.overrideWithValue(disguise ?? FakeDisguise()),
+      disguisedProvider.overrideWithValue(disguised),
+      reminderServiceProvider.overrideWithValue(
+        reminders ?? FakeReminderService(),
+      ),
+      if (clock != null) clockProvider.overrideWithValue(clock),
       confirmPositionsProvider.overrideWithValue((_) => [1, 8, 23]),
     ],
   );
@@ -51,6 +66,8 @@ Future<void> tapText(WidgetTester tester, String text) async {
     100,
     scrollable: find.byType(Scrollable).first,
   );
+  // It was scrolled to, but hasn't moved there yet.
+  await tester.pump();
   await tester.tap(find.text(text));
   await tester.pumpAndSettle();
 }

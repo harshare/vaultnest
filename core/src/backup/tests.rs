@@ -661,6 +661,47 @@ fn damaged_blobs_are_found_and_the_rest_can_be_restored() {
 }
 
 #[test]
+fn a_document_with_a_damaged_page_keeps_the_rest() {
+    let (mut old, words) = backed_up();
+    let mut request = ImportRequest::new("lease", ItemType::Document, 1_700_000_000);
+    request.pages = vec![vec![1; 100], vec![2; 40_000], vec![3; 100]];
+    let id = old.store.import(&b"%PDF"[..], request).expect("import");
+    old.store
+        .set_page_text(id, 2, "signed".into(), None)
+        .expect("text");
+    let mut remote = Fake::default();
+    old.back_up(&mut remote);
+    assert_eq!(remote.blobs().len(), 4, "the PDF and three pages");
+
+    // The second page is the only large blob.
+    let blobs = remote.blobs();
+    let page = blobs.into_iter().max_by_key(|(f, _)| f.size);
+    page.expect("blob").1[500] ^= 1;
+
+    let mut new = phone();
+    fetch_heads(&new.root, &mut remote).expect("heads");
+    let open = |new: &Phone, remote: &mut Fake| {
+        let secret = RestoreSecret::Recovery(&words);
+        let mut opened = new.store.open_backup(secret).expect("open");
+        let report = opened.download(remote).expect("download");
+        assert_eq!(report.damaged_items, 1, "the user is told");
+        opened
+    };
+    let opened = open(&new, &mut remote);
+    let refused = new.store.finish_restore(opened, false, true);
+    assert_eq!(refused, Err(CoreError::Decrypt));
+    let opened = open(&new, &mut remote);
+    let restored = new.store.finish_restore(opened, true, true);
+    restored.expect("without the damaged page");
+
+    assert_eq!(new.read(id), b"%PDF");
+    assert_eq!(new.store.get(id).expect("get").pages.len(), 2);
+    assert_eq!(*new.store.read_page(id, 0).expect("page"), vec![1; 100]);
+    assert_eq!(*new.store.read_page(id, 1).expect("page"), vec![3; 100]);
+    assert_eq!(new.store.search("signed").expect("search").len(), 1);
+}
+
+#[test]
 fn a_tampered_head_is_refused() {
     let (mut old, words) = backed_up();
     old.add("a", b"a");
