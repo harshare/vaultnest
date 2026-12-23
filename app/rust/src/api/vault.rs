@@ -17,6 +17,7 @@ use vault_core::strength::{self, Strength};
 use vault_core::{CoreError, KdfParams, RecoveryPhrase, VaultStore};
 use zeroize::Zeroize;
 
+use crate::api::expiry::ExpirySettings;
 use crate::frb_generated::StreamSink;
 use crate::shared::SharedStore;
 
@@ -433,6 +434,18 @@ impl VaultApi {
     /// Changes that, for the open vault.
     pub fn set_camera_keeps_location(&self, keep: bool) -> Result<(), VaultError> {
         Ok(self.write()?.set_camera_keeps_location(keep)?)
+    }
+
+    /// What the open vault's documents may show while it is locked. Off
+    /// unless the user turned it on.
+    pub fn expiry_settings(&self) -> Result<ExpirySettings, VaultError> {
+        Ok(self.read()?.expiry_settings()?.into())
+    }
+
+    /// Changes that. Fails with [`VaultError::InvalidInput`] if something is
+    /// turned on while the vault has a decoy.
+    pub fn set_expiry_settings(&self, settings: ExpirySettings) -> Result<(), VaultError> {
+        Ok(self.write()?.set_expiry_settings(settings.into())?)
     }
 
     // There is deliberately no unlock_with_platform_key or

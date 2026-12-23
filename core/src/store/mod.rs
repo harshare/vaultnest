@@ -48,9 +48,9 @@ use crate::recovery::RecoveryPhrase;
 use crate::vault::VaultHeader;
 
 pub use model::{
-    mask_number, Album, AlbumId, BlobId, DateField, DateQuestion, DocumentFields, ImportRequest,
-    ItemId, ItemMeta, ItemType, LineBox, ListFilter, PageMeta, PageText, Recognition, VaultId,
-    UNNAMED_DOCUMENT,
+    mask_number, Album, AlbumId, BlobId, DateField, DateQuestion, DocumentFields, ExpirySettings,
+    ExpiryWidget, ImportRequest, ItemId, ItemMeta, ItemType, LineBox, ListFilter, PageMeta,
+    PageText, Recognition, VaultId, UNNAMED_DOCUMENT,
 };
 pub use thumbnail::THUMBNAIL_MAX_SIDE;
 
@@ -366,6 +366,23 @@ impl VaultStore {
     pub fn set_camera_keeps_location(&mut self, keep: bool) -> Result<()> {
         self.session_mut()?
             .change_settings(|s| s.camera_keeps_location = keep)
+    }
+
+    /// What the open vault's documents may show while it is locked. Off unless
+    /// the user turned it on.
+    pub fn expiry_settings(&self) -> Result<ExpirySettings> {
+        Ok(self.session()?.settings.expiry.clone())
+    }
+
+    /// Changes that. Fails with [`CoreError::InvalidInput`] if the days make
+    /// no sense, or if something is turned on while the vault has a decoy (see
+    /// [`VaultStore::create_decoy`]).
+    pub fn set_expiry_settings(&mut self, mut settings: ExpirySettings) -> Result<()> {
+        settings.tidy()?;
+        if settings.is_on() && self.has_decoy()? {
+            return Err(CoreError::InvalidInput);
+        }
+        self.session_mut()?.change_settings(|s| s.expiry = settings)
     }
 
     /// Unlocks with a recovery phrase.
@@ -837,6 +854,7 @@ impl Session {
                 camera_keeps_location: false,
                 backup_passphrase: false,
                 decoy: None,
+                expiry: ExpirySettings::default(),
             },
             skipped_records: 0,
             change_allowed: false,
@@ -1041,7 +1059,7 @@ impl Session {
     }
 
     fn change_settings(&mut self, change: impl FnOnce(&mut VaultSettings)) -> Result<()> {
-        let previous = self.settings;
+        let previous = self.settings.clone();
         change(&mut self.settings);
         let result = self.write_settings();
         if result.is_err() {

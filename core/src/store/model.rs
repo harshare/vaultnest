@@ -499,8 +499,75 @@ pub(crate) enum Record {
     Settings(VaultSettings),
 }
 
+/// What the vault's documents may show outside the vault, while it is locked:
+/// reminders before they expire, and the widget on the home screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExpirySettings {
+    /// Whether to remind the user.
+    pub remind: bool,
+    /// How many days before a document expires, latest first. 0 is the day
+    /// itself.
+    pub days_before: Vec<u16>,
+    /// What the widget shows.
+    pub widget: ExpiryWidget,
+}
+
+/// What the widget on the home screen shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExpiryWidget {
+    /// Nothing about the vault.
+    Off,
+    /// How many documents expire soon.
+    Count,
+    /// Their names too.
+    Names,
+}
+
+impl Default for ExpirySettings {
+    fn default() -> Self {
+        Self {
+            remind: false,
+            days_before: vec![90, 30, 7, 0],
+            widget: ExpiryWidget::Off,
+        }
+    }
+}
+
+impl ExpirySettings {
+    /// Most reminders for one document.
+    const MAX_REMINDERS: usize = 10;
+    /// Earliest reminder.
+    const MAX_DAYS: u16 = 366;
+
+    /// Whether anything leaves the vault.
+    pub fn is_on(&self) -> bool {
+        self.remind || self.widget != ExpiryWidget::Off
+    }
+
+    /// Turns everything off and keeps the chosen days.
+    pub(crate) fn turn_off(&mut self) {
+        self.remind = false;
+        self.widget = ExpiryWidget::Off;
+    }
+
+    /// Sorts the days. Fails if there are too many, one is too far ahead, or
+    /// there are none to remind on.
+    pub(crate) fn tidy(&mut self) -> Result<()> {
+        self.days_before.sort_unstable_by(|a, b| b.cmp(a));
+        self.days_before.dedup();
+        if self.days_before.len() > Self::MAX_REMINDERS
+            || self.days_before.iter().any(|d| *d > Self::MAX_DAYS)
+            || (self.remind && self.days_before.is_empty())
+        {
+            return Err(CoreError::InvalidInput);
+        }
+        Ok(())
+    }
+}
+
 /// Per-vault state that is not about any item. Sealed like every record.
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct VaultSettings {
     /// Record id.
     pub id: ItemId,
@@ -520,6 +587,9 @@ pub(crate) struct VaultSettings {
     /// was made from inside it.
     #[serde(default)]
     pub decoy: Option<VaultId>,
+    /// Missing in records written before there were reminders.
+    #[serde(default)]
+    pub expiry: ExpirySettings,
 }
 
 pub(crate) const RECORD_VERSION: u8 = 1;

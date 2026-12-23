@@ -21,6 +21,7 @@ import 'package:vault/src/features/media/media_providers.dart';
 import 'package:vault/src/features/media/viewer_screen.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/onboarding/setup_screen.dart';
+import 'package:vault/src/features/reminders/reminders_screen.dart';
 import 'package:vault/src/features/security/change_secret_screen.dart';
 import 'package:vault/src/features/unlock/recovery_unlock_screen.dart';
 import 'package:vault/src/features/unlock/unlock_screen.dart';
@@ -130,6 +131,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/documents',
         builder: (context, state) => const DocumentsScreen(),
         routes: [
+          GoRoute(
+            path: 'reminders',
+            builder: (context, state) => const RemindersScreen(),
+          ),
           GoRoute(
             path: 'scan',
             builder: (context, state) => const ScanScreen(),

@@ -1,8 +1,11 @@
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vault/src/features/reminders/reminder_service.dart';
+import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/vault/vault_providers.dart';
+import 'package:vault/src/vault/vault_repository.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
 /// What the user still has to do before reaching the open vault.
@@ -113,9 +116,23 @@ class SetupController extends Notifier<SetupStep?> {
     final vault = ref.read(vaultControllerProvider);
     final repository = ref.read(vaultRepositoryProvider);
     final biometrics = ref.read(biometricUnlockProvider);
+    final reminders = ref.read(reminderServiceProvider);
     final hadBiometrics = await repository.hasPlatformKey();
-    final words =
-        await ref.read(vaultControllerProvider.notifier).createDecoy(secret);
+    // From now on only the decoy may have reminders, so what is planned or
+    // showing for this vault has to go. First, in case the app stops halfway:
+    // a vault with a decoy never touches them again.
+    await reminders.clear();
+    final String words;
+    try {
+      words =
+          await ref.read(vaultControllerProvider.notifier).createDecoy(secret);
+    } on VaultException {
+      ref.invalidate(reminderSyncProvider);
+      rethrow;
+    }
+    // Rust turned them off. Again, in case a document changed meanwhile.
+    ref.invalidate(expirySettingsProvider);
+    await reminders.clear();
     // Rust removed it from this vault. Now the phone's key can go as well.
     if (hadBiometrics) await biometrics.disable();
     // Unless it locked meanwhile.

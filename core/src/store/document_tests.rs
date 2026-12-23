@@ -452,3 +452,50 @@ fn pages_without_boxes_are_read_again() {
     assert!(!page(r#","boxes":[]"#).is_unread());
     assert!(!page(r#","boxes":[[1,[0,0,9,0,9,9,0,9]]]"#).is_unread());
 }
+
+#[test]
+fn expiry_settings_are_checked_and_survive_a_lock() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut store = VaultStore::open(dir.path()).expect("open");
+    store.create_vault(b"secret", KdfParams::TEST).expect("new");
+    assert_eq!(store.expiry_settings().unwrap_err(), CoreError::Locked);
+    assert_eq!(
+        store.set_expiry_settings(ExpirySettings::default()),
+        Err(CoreError::Locked)
+    );
+    store.unlock(b"secret").expect("unlock");
+    let fresh = store.expiry_settings().expect("settings");
+    assert!(!fresh.is_on());
+    assert_eq!(fresh.days_before, [90, 30, 7, 0]);
+
+    let with = |days: &[u16]| ExpirySettings {
+        remind: true,
+        days_before: days.to_vec(),
+        widget: ExpiryWidget::Count,
+    };
+    for wrong in [&[][..], &[367], &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]] {
+        assert_eq!(
+            store.set_expiry_settings(with(wrong)),
+            Err(CoreError::InvalidInput)
+        );
+    }
+    store
+        .set_expiry_settings(with(&[0, 14, 180, 14]))
+        .expect("set");
+    store.lock();
+    store.unlock(b"secret").expect("unlock again");
+    assert_eq!(
+        store.expiry_settings().expect("settings"),
+        with(&[180, 14, 0])
+    );
+}
+
+#[test]
+fn settings_from_before_reminders_can_be_read() {
+    let id = "00112233445566778899aabbccddeeff";
+    let old = format!(r#"{{"kind":"settings","id":"{id}","recovery_confirmed":true}}"#);
+    let Ok(Record::Settings(settings)) = serde_json::from_str(&old) else {
+        panic!("not settings");
+    };
+    assert_eq!(settings.expiry, ExpirySettings::default());
+}

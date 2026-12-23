@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/decoy/decoy_screen.dart';
 import 'package:vault/src/features/documents/add_documents.dart';
 import 'package:vault/src/features/documents/document_form.dart';
 import 'package:vault/src/features/documents/document_providers.dart';
 import 'package:vault/src/features/documents/document_type.dart';
 import 'package:vault/src/features/media/vault_image.dart';
+import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -115,7 +117,16 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Documents'),
-        actions: const [LockButton()],
+        actions: [
+          // Not on phones that can't have them.
+          if (ref.watch(remindersAllowedProvider).value != null)
+            IconButton(
+              onPressed: () => context.push('/documents/reminders'),
+              tooltip: 'Reminders',
+              icon: const Icon(Icons.notifications_outlined),
+            ),
+          const LockButton(),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _adding ? null : _add,
@@ -138,6 +149,37 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
+  }
+
+  /// What expires soon, and a way to be reminded of it.
+  List<Widget> _expiring(List<VaultItem> all) {
+    final now = ref.watch(clockProvider)();
+    final soon = expiringSoon(all, now);
+    return [
+      if (soon.isNotEmpty) ...[
+        const _Header('Expiring soon'),
+        for (final item in soon) _ExpiringTile(item, daysLeft(item, now)!),
+      ],
+      if (_reminderHint(all, now) case final hint?)
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.notifications_none),
+          title: Text(hint),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push('/documents/reminders'),
+        ),
+    ];
+  }
+
+  /// If there is something to remind of and the user could be, but isn't.
+  String? _reminderHint(List<VaultItem> all, DateTime now) {
+    final settings = ref.watch(expirySettingsProvider).value;
+    final allowed = ref.watch(remindersAllowedProvider).value;
+    if (settings == null || allowed == null) return null;
+    if (ref.watch(hasDecoyProvider).value ?? true) return null;
+    if (!all.any((item) => (daysLeft(item, now) ?? -1) >= 0)) return null;
+    if (!settings.remind) return 'Get a reminder before documents expire';
+    return allowed ? null : 'Reminders are blocked by Android';
   }
 
   Widget _list(List<VaultItem> all) {
@@ -200,6 +242,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
               'Reading new pages on this phone, to recognise and search them',
             ),
           ),
+        if (found == null) ..._expiring(all),
         if (shown.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -211,21 +254,48 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
               if (DocumentType.of(item.document?.docType) == type) item,
           ]
               case final items when items.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  type.plural,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-            ),
+            _Header(type.plural),
             for (final item in items) _DocumentTile(item, type),
           ],
       ],
     );
   }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        child: Semantics(
+          header: true,
+          child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+        ),
+      );
+}
+
+/// Under "Expiring soon". The document is in the list below as well.
+class _ExpiringTile extends StatelessWidget {
+  const _ExpiringTile(this.item, this.daysLeft);
+
+  final VaultItem item;
+  final int daysLeft;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        key: Key('expiring-${item.id}'),
+        dense: true,
+        leading: Icon(
+          daysLeft < 0 ? Icons.event_busy_outlined : Icons.event_outlined,
+          color: daysLeft <= 7 ? Theme.of(context).colorScheme.error : null,
+        ),
+        title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(expiryText(daysLeft)),
+        onTap: () => context.push('/documents/item/${item.id}'),
+      );
 }
 
 class _DocumentTile extends ConsumerWidget {
@@ -237,11 +307,12 @@ class _DocumentTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final document = item.document;
+    final isExpired = (daysLeft(item, ref.watch(clockProvider)()) ?? 0) < 0;
     final details = [
       if (document?.holder case final holder?) holder,
       if (document?.maskedNumber case final number?) number,
       if (document?.expiryDate case final day?)
-        'Expires ${formatDay(context, day)}',
+        '${isExpired ? 'Expired' : 'Expires'} ${formatDay(context, day)}',
       if (document?.unchecked ?? false) 'Check the details',
     ].join(' · ');
     return ListTile(

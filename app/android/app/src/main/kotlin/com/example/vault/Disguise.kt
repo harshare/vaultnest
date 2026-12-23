@@ -32,6 +32,7 @@ internal object Disguise {
             enable(context, vault, true)
             enable(context, calculator, false)
         }
+        Expiry.matchDisguise(context)
     }
 
     private fun enable(context: Context, component: ComponentName, on: Boolean) =

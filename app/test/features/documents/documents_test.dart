@@ -190,10 +190,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Driving licences'), findsOneWidget);
     expect(find.textContaining('AB1234567'), findsNothing);
-    expect(find.textContaining('Alex Doe · •••• 4567 · Expires '), findsOne);
+    // The 15th of this month can be over.
+    expect(
+      find.textContaining(RegExp('Alex Doe · •••• 4567 · Expire[sd] ')),
+      findsOne,
+    );
 
     // A date can be taken out, and can't make things impossible.
-    await tapText(tester, 'Licence');
+    await tester.tap(find.byKey(const Key('tile-item0')));
+    await tester.pumpAndSettle();
     await tapTip(tester, 'Edit');
     await tapTip(tester, 'Remove expires date');
     await tester.tap(find.byKey(const Key('day-Expires')));

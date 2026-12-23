@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:vault/src/rust/api/documents.dart';
+import 'package:vault/src/rust/api/expiry.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
@@ -82,6 +83,37 @@ class FakeVaultRepository implements VaultRepository {
   Future<void> setCameraKeepsLocation({required bool keep}) async {
     _requireUnlocked();
     keepsLocation = keep;
+  }
+
+  /// What each vault may show while it is locked.
+  final Map<String, ExpirySettings> _expiry = {};
+
+  static final _expiryOff = ExpirySettings(
+    remind: false,
+    daysBefore: Uint16List.fromList([90, 30, 7, 0]),
+    widget: ExpiryWidget.off,
+  );
+
+  @override
+  Future<ExpirySettings> expirySettings() async {
+    _requireUnlocked();
+    return _expiry[_open] ?? _expiryOff;
+  }
+
+  @override
+  Future<void> setExpirySettings(ExpirySettings settings) async {
+    _write();
+    final isOn = settings.remind || settings.widget != ExpiryWidget.off;
+    if (isOn && await hasDecoy()) {
+      throw const VaultException(VaultError.invalidInput);
+    }
+    _expiry[_open] = ExpirySettings(
+      remind: settings.remind,
+      daysBefore: Uint16List.fromList(
+        [...settings.daysBefore]..sort((a, b) => b.compareTo(a)),
+      ),
+      widget: settings.widget,
+    );
   }
 
   /// What [recoveryPhraseConfirmed] reports; [createVault] clears it.
@@ -181,6 +213,7 @@ class FakeVaultRepository implements VaultRepository {
     }
     _changeAllowed = false;
     platformKeyEnrolled = false;
+    _expiry.remove(_open);
     decoyPassphrase = secret;
     return fakeWords('decoy');
   }

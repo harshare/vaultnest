@@ -28,6 +28,9 @@ impl VaultStore {
     /// Biometric unlock is removed from the open vault: the unlock screen
     /// offers it for the whole install, so inside the decoy it would be plain
     /// that it opens something else. It can be turned on in the decoy.
+    ///
+    /// For the same reason, reminders and the widget are turned off: they
+    /// would be about documents that the decoy doesn't have.
     pub fn create_decoy(&mut self, passphrase: &[u8], params: KdfParams) -> Result<RecoveryPhrase> {
         if passphrase.is_empty() {
             return Err(CoreError::EmptyPassphrase);
@@ -50,7 +53,10 @@ impl VaultStore {
         }
         // First the link. If we stop before the vault exists, there is no
         // decoy; the other way round there would be one nobody can remove.
-        session.change_settings(|s| s.decoy = Some(decoy))?;
+        session.change_settings(|s| {
+            s.decoy = Some(decoy);
+            s.expiry.turn_off();
+        })?;
         session.spend_change();
         let created = self.write_new_vault(decoy, passphrase, params, true)?;
         Ok(created.recovery_phrase)

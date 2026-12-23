@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:vault/src/rust/api/documents.dart';
 import 'package:vault/src/rust/api/documents.dart' as rust;
+import 'package:vault/src/rust/api/expiry.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/rust/api/vault.dart' as rust;
 
@@ -93,6 +94,14 @@ abstract interface class VaultRepository {
 
   /// Changes that.
   Future<void> setCameraKeepsLocation({required bool keep});
+
+  /// What the open vault's documents may show while it is locked: reminders
+  /// and the widget. Off unless the user turned it on.
+  Future<ExpirySettings> expirySettings();
+
+  /// Changes that. Rust refuses to turn something on while the vault has a
+  /// decoy, and [createDecoy] turns it off.
+  Future<void> setExpirySettings(ExpirySettings settings);
 
   /// Locks, zeroizing keys, metadata and the index in Rust. Running imports,
   /// exports and reads are stopped, not waited for.
@@ -347,6 +356,13 @@ class BridgeVaultRepository implements VaultRepository {
   @override
   Future<void> setCameraKeepsLocation({required bool keep}) =>
       _guard(_api.setCameraKeepsLocation(keep: keep));
+
+  @override
+  Future<ExpirySettings> expirySettings() => _guard(_api.expirySettings());
+
+  @override
+  Future<void> setExpirySettings(ExpirySettings settings) =>
+      _guard(_api.setExpirySettings(settings: settings));
 
   @override
   Future<void> lock() => _guard(_api.lock());
