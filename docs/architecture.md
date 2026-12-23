@@ -139,9 +139,9 @@ Runs once, when the last page of a document has been read. It takes lines of tex
 
 - **What kind it is** (`kind.rs`): a machine-readable zone decides. Otherwise words that are typical for a kind are counted, double if they are printed large, and so are the numbered fields of European driving licences. If that isn't clear, it is "Other". This is behind the `Classifier` trait, so that a model on the phone can take its place.
 - **Machine-readable zones** (`mrz.rs`, ICAO Doc 9303): passports (TD3) and ID cards (TD1), also older cards (TD2) and visas (MRV-A, MRV-B). A number or date only counts if its own check digit confirms it. Letters and digits that look alike are exchanged where the format says which it must be. In document numbers that isn't known, so little is exchanged there: one wrong number in ten has the right check digit by chance. If it stays unconfirmed, the number printed on the page is used.
-- **Everything else** (`fields.rs`, `layout.rs`, `dates.rs`) is found by its label, in seven languages: after it, to the right of it, or below it.
+- **Everything else** (`fields.rs`, `layout.rs`, `dates.rs`) is found by its label, in seven languages: after it, to the right of it, or below it. A name in a table can go on in the next line.
 - **Dates such as 03/04/2032** are never guessed. Another date on the page, a printed "DD/MM/YYYY", the machine-readable zone or an order that would be impossible can settle it. Otherwise the app asks.
-- **What the user entered or chose stays.** Only empty fields are filled in, also while the document is being edited. The app asks the user to check what was filled in, until they do (`unchecked`).
+- **What the user entered or chose stays.** Only empty fields are filled in, also while the document is being edited. The app asks the user to check what was filled in, until they do (`unchecked`). If the expiry date has passed, it asks about that date, because a misread year would also mean no reminders. A year that was misread as another one in the future can't be noticed.
 - Pages keep where each line is (`boxes`). Pages read before that was stored are read again.
 - Tests use made-up documents and the specimens of ICAO Doc 9303 only. Never add a real one.
 
@@ -486,7 +486,7 @@ If a decoy that has its own decoy is deleted, that third vault stays and can onl
 ### Search
 
 - The first search after an unlock builds an in-memory inverted index of names, text on pages, and document types, holders, nationalities and the last 4 characters of numbers from the decrypted records. Not the unlock itself: with a lot of OCR text the index takes far longer than loading, which would tell a full vault from a nearly empty decoy.
-- Tokens are runs of letters or digits, lower-cased and without accents, so "muller" finds "Müller". A query matches when every query word is a prefix of some token.
+- Tokens are runs of letters or digits, lower-cased and without accents, so "muller" finds "Müller". Letters such as ł, ø, đ and ß count as l, o, d and ss. A query matches when every query word is a prefix of some token.
 - **Document numbers:** a document's number is taken out of the text of its pages before that is indexed, however it is spaced and even if some letters and digits that look alike were mixed up. Machine-readable lines are left out completely. This can only hide a number that is in the document's "Number" field. Other numbers on a page, and a number in the document's name, can be found.
 - No file content is decrypted to search, and the index is never written to disk.
 - **No searchable encryption on disk:** we deliberately avoid on-disk schemes such as blind indexes, which leak query and access patterns.

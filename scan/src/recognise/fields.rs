@@ -630,7 +630,7 @@ pub(super) fn holder(layout: &Layout, kind: DocumentKind, mrz: Option<&Mrz>) -> 
     let value = |text: &[char]| name_in(text);
     let find = |labels: &[&str]| {
         let mut labels = labels.iter().flat_map(|label| layout.find(label));
-        labels.find_map(|label| value_of(layout, &label, value))
+        labels.find_map(|label| name_of(layout, &label))
     };
     let code = |code| {
         let is_licence = kind == DocumentKind::DrivingLicence;
@@ -722,6 +722,25 @@ fn value_of(
     let rest = std::iter::once(layout.after(label));
     rest.chain(layout.near(label))
         .find_map(|span| read(layout.chars(&span)))
+}
+
+/// The name that a label is about. In a table it may take two lines.
+fn name_of(layout: &Layout, label: &Span) -> Option<String> {
+    let rest = std::iter::once(layout.after(label));
+    let mut spans = rest.chain(layout.near(label));
+    let (span, name) = spans.find_map(|span| {
+        let name = name_in(layout.chars(&span))?;
+        Some((span, name))
+    })?;
+    let more = layout
+        .continued(label, &span)
+        .and_then(|next| name_in(layout.chars(&next)))
+        // Two whole names, or a name and an address, are more likely.
+        .filter(|more| !name.contains(' ') || !more.contains(' '));
+    Some(match more {
+        Some(more) => join(&name, &more),
+        None => name,
+    })
 }
 
 /// A numbered field of a driving licence, such as "5. DOE99901015AB9".
