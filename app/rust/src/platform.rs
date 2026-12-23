@@ -11,12 +11,14 @@
 #![cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android
 
 use std::io::{Read, Write};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use vault_core::backup::{self, Needs, Remote, RunReport};
 use vault_core::media::location::WithoutLocation;
 use vault_core::media::mp4::{Mp4Info, TrackKind};
 use vault_core::store::ImportRequest;
-use vault_core::{PlatformKey, VaultStore};
+use vault_core::{CoreError, PlatformKey, VaultStore};
 
 use crate::api::vault::{parse_item, VaultError};
 use crate::recording::Recording;
@@ -115,6 +117,48 @@ pub(crate) fn read_at(id: &str, offset: u64, buf: &mut [u8]) -> Result<usize, Va
     Ok(active()?.read()?.read_at(parse_item(id)?, offset, buf)?)
 }
 
+// Backups run in the background, without Dart and with the vault locked, so
+// these take the root directory and use no store.
+
+/// What the vaults under `root` need for their next backup.
+pub(crate) fn backup_needs(root: &Path) -> Result<Needs, CoreError> {
+    backup::needs(root)
+}
+
+/// Whether there is something to upload or delete.
+pub(crate) fn backup_pending(root: &Path) -> Result<bool, CoreError> {
+    backup::pending(root)
+}
+
+/// Uploads what is new, for every vault with backup on.
+pub(crate) fn run_backup(
+    root: &Path,
+    metered: bool,
+    remote: &mut dyn Remote,
+) -> Result<RunReport, CoreError> {
+    backup::run(root, metered, remote)
+}
+
+/// First step of a restore: downloads what is needed to try a secret.
+pub(crate) fn fetch_backups(root: &Path, remote: &mut dyn Remote) -> Result<(), CoreError> {
+    backup::fetch_heads(root, remote)
+}
+
+/// Third step, after Dart opened the backup: downloads and verifies its
+/// content. Returns how many items are damaged.
+pub(crate) fn download_backup(remote: &mut dyn Remote) -> Result<usize, CoreError> {
+    let mut outcome = Err(CoreError::Locked);
+    // `VaultError` is too coarse for what the user should do next.
+    let _ = active()
+        .map_err(|_| CoreError::Locked)?
+        .with_restore(|opened| {
+            outcome = opened.download(remote).map(|r| r.damaged_items);
+            Ok(())
+        })
+        .map_err(|_| outcome = Err(CoreError::Locked));
+    outcome
+}
+
 /// Unlocks whichever vault has this platform key. The caller zeroizes its
 /// copy of the key bytes; `key` zeroizes itself.
 pub(crate) fn unlock_with_platform_key(key: &PlatformKey) -> Result<(), VaultError> {
@@ -128,10 +172,29 @@ pub(crate) fn enroll_platform_key(key: &PlatformKey) -> Result<(), VaultError> {
 
 #[cfg(test)]
 mod tests {
+    use vault_core::backup::{RemoteError, RemoteFile};
     use vault_core::store::ItemType;
 
     use super::*;
     use crate::api::vault::VaultApi;
+
+    /// Storage that is never there.
+    struct Nowhere;
+
+    impl Remote for Nowhere {
+        fn list(&mut self) -> Result<Vec<RemoteFile>, RemoteError> {
+            Err(RemoteError::Unavailable)
+        }
+        fn upload(&mut self, _: &str, _: &Path) -> Result<(), RemoteError> {
+            Err(RemoteError::Unavailable)
+        }
+        fn download(&mut self, _: &str, _: &Path, _: u64) -> Result<(), RemoteError> {
+            Err(RemoteError::Unavailable)
+        }
+        fn delete(&mut self, _: &str) -> Result<(), RemoteError> {
+            Err(RemoteError::Unavailable)
+        }
+    }
 
     // ACTIVE is process-global, so the whole flow is one test.
     #[test]
@@ -206,6 +269,12 @@ mod tests {
         assert_eq!(read_at(&item, 0, &mut buf), Err(VaultError::Locked));
         assert_eq!(export(&item, &mut Vec::new()), Err(VaultError::Locked));
         assert_eq!(import(&b"x"[..], request()), Err(VaultError::Locked));
+
+        // Restoring needs a backup that Dart opened, and a cancelled one is
+        // gone.
+        let mut nowhere = Nowhere;
+        assert_eq!(download_backup(&mut nowhere), Err(CoreError::Locked));
+        assert_eq!(api.finish_restore(false, true), Err(VaultError::Locked));
 
         // Once Dart drops the handle, biometric unlock finds no store.
         drop(api);

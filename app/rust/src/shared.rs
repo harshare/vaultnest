@@ -7,8 +7,9 @@
 
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use vault_core::backup::OpenedBackup;
 use vault_core::store::{ImportRequest, ItemId};
 use vault_core::VaultStore;
 
@@ -18,6 +19,17 @@ pub(crate) struct SharedStore {
     store: RwLock<VaultStore>,
     /// Lock requests waiting for running operations to stop.
     locking: AtomicUsize,
+    /// The backup being restored. It holds that vault's key.
+    restoring: Mutex<Restoring>,
+}
+
+#[derive(Default)]
+struct Restoring {
+    /// Taken out while it downloads.
+    opened: Option<OpenedBackup>,
+    /// Counts cancellations, so a download that was cancelled doesn't put its
+    /// backup back.
+    epoch: usize,
 }
 
 impl SharedStore {
@@ -25,6 +37,7 @@ impl SharedStore {
         Self {
             store: RwLock::new(store),
             locking: AtomicUsize::new(0),
+            restoring: Mutex::default(),
         }
     }
 
@@ -42,6 +55,49 @@ impl SharedStore {
         let result = self.write().map(|mut store| store.lock());
         self.locking.fetch_sub(1, Ordering::SeqCst);
         result
+    }
+
+    /// Keeps an opened backup for the next steps of a restore.
+    pub(crate) fn start_restore(&self, opened: OpenedBackup) {
+        self.restoring().opened = Some(opened);
+    }
+
+    /// Runs `step` on it, without holding up [`SharedStore::cancel_restore`].
+    pub(crate) fn with_restore<T>(
+        &self,
+        step: impl FnOnce(&mut OpenedBackup) -> vault_core::Result<T>,
+    ) -> Result<T, VaultError> {
+        let (mut opened, epoch) = {
+            let mut restoring = self.restoring();
+            let opened = restoring.opened.take().ok_or(VaultError::Locked)?;
+            (opened, restoring.epoch)
+        };
+        let result = step(&mut opened);
+        let mut restoring = self.restoring();
+        if restoring.epoch != epoch {
+            return Err(VaultError::Locked);
+        }
+        restoring.opened = Some(opened);
+        Ok(result?)
+    }
+
+    /// Takes it for the last step.
+    pub(crate) fn take_restore(&self) -> Result<OpenedBackup, VaultError> {
+        self.restoring().opened.take().ok_or(VaultError::Locked)
+    }
+
+    /// Drops it and its key: at once, or as soon as a running step notices
+    /// that it was stopped. What was downloaded stays, as ciphertext.
+    pub(crate) fn cancel_restore(&self) {
+        let mut restoring = self.restoring();
+        restoring.epoch += 1;
+        restoring.opened = None;
+    }
+
+    fn restoring(&self) -> std::sync::MutexGuard<'_, Restoring> {
+        self.restoring
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Encrypts `input` into the vault and returns the new item's id. The
@@ -125,10 +181,12 @@ impl<W: Write> Write for Interruptible<'_, W> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
     use std::sync::mpsc;
     use std::sync::Arc;
     use std::time::Duration;
 
+    use vault_core::backup::{self, Remote, RemoteError, RemoteFile, RestoreSecret};
     use vault_core::store::{ItemType, ListFilter};
     use vault_core::KdfParams;
 
@@ -181,5 +239,75 @@ mod tests {
         assert!(!shared.read().expect("read").is_unlocked());
         let blobs = dir.path().join("vaults").join(vault.to_hex()).join("blobs");
         assert_eq!(std::fs::read_dir(blobs).expect("blobs").count(), 0);
+    }
+
+    #[test]
+    fn a_cancelled_restore_drops_the_key_even_while_downloading() {
+        let phone = tempfile::tempdir().expect("tempdir");
+        let cloud = tempfile::tempdir().expect("tempdir");
+        let mut remote = Folder(cloud.path().to_owned());
+        let mut old = VaultStore::open(phone.path()).expect("open");
+        let created = old.create_vault(b"correct horse", KdfParams::MOBILE);
+        let words = created.expect("create").recovery_phrase;
+        old.unlock(b"correct horse").expect("unlock");
+        old.enable_backup(true).expect("on");
+        backup::run(phone.path(), false, &mut remote).expect("back up");
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        backup::fetch_heads(dir.path(), &mut remote).expect("fetch");
+        let shared = SharedStore::new(VaultStore::open(dir.path()).expect("open"));
+        let open = || {
+            let store = shared.read().expect("read");
+            store.open_backup(RestoreSecret::Recovery(&words))
+        };
+
+        shared.start_restore(open().expect("open"));
+        let result = shared.with_restore(|opened| {
+            shared.cancel_restore();
+            opened.download(&mut remote)
+        });
+        assert_eq!(result, Err(VaultError::Locked));
+        assert!(shared.take_restore().is_err());
+
+        shared.start_restore(open().expect("open"));
+        shared
+            .with_restore(|opened| opened.download(&mut remote))
+            .expect("download");
+        let opened = shared.take_restore().expect("still there");
+        let mut store = shared.write().expect("write");
+        store.finish_restore(opened, false, true).expect("finish");
+        assert!(store.is_unlocked());
+    }
+
+    /// Backup storage in a directory.
+    struct Folder(PathBuf);
+
+    impl Remote for Folder {
+        fn list(&mut self) -> Result<Vec<RemoteFile>, RemoteError> {
+            let entries = std::fs::read_dir(&self.0).map_err(|_| RemoteError::Failed)?;
+            Ok(entries
+                .map(|e| {
+                    let e = e.expect("entry");
+                    let name = e.file_name().into_string().expect("name");
+                    RemoteFile {
+                        id: name.clone(),
+                        name,
+                        size: e.metadata().expect("metadata").len(),
+                    }
+                })
+                .collect())
+        }
+        fn upload(&mut self, name: &str, path: &Path) -> Result<(), RemoteError> {
+            std::fs::copy(path, self.0.join(name)).expect("copy");
+            Ok(())
+        }
+        fn download(&mut self, id: &str, path: &Path, _: u64) -> Result<(), RemoteError> {
+            std::fs::copy(self.0.join(id), path).expect("copy");
+            Ok(())
+        }
+        fn delete(&mut self, id: &str) -> Result<(), RemoteError> {
+            std::fs::remove_file(self.0.join(id)).expect("remove");
+            Ok(())
+        }
     }
 }

@@ -1,15 +1,18 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/backup/backup_service.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/features/security/secret_text_field.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
+import '../test/fake_backup_service.dart';
 import '../test/fake_media.dart';
 
 const _pin = '839201';
@@ -17,10 +20,10 @@ const _newPin = '471082';
 const _newPattern = [1, 6, 5, 2, 8, 4, 0];
 
 /// The whole app against the real Rust vault: create, recovery phrase,
-/// import, delete originals, album, viewer, delete, lock. Shared by
-/// `integration_test/app_flow_test.dart` (on a device or emulator) and `test/bridge_host_test.dart` (on the host,
-/// with a host build of `vault_bridge`). `RustLib.init` must already have
-/// run.
+/// import, delete originals, album, viewer, delete, lock, backup settings.
+/// Shared by `integration_test/app_flow_test.dart` (on a device or emulator)
+/// and `test/bridge_host_test.dart` (on the host, with a host build of
+/// `vault_bridge`). `RustLib.init` must already have run.
 void appFlowChecks() {
   late Directory root;
 
@@ -56,11 +59,13 @@ void appFlowChecks() {
         PhoneItem('broken.png', readable: false),
         PhoneItem('two.png'),
       ];
+    final backup = FakeBackupService();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           vaultRepositoryProvider.overrideWithValue(repository),
           mediaTransferProvider.overrideWithValue(transfer),
+          backupServiceProvider.overrideWithValue(backup),
         ],
         child: const VaultApp(),
       ),
@@ -95,14 +100,12 @@ void appFlowChecks() {
     }
     await _tap(tester, find.text('Continue'));
     // Saved without a spinner, so a slow disk can outlast `_settle`.
-    await _waitFor(
-      tester,
-      find.textContaining(RegExp(r'^(Not now|Open my vault)$')),
-    );
-    if (find.text('Not now').evaluate().isNotEmpty) {
-      await _tap(tester, find.text('Not now')); // biometrics, on a device
+    await _waitFor(tester, find.text('Not now'));
+    // Biometrics come first on a device that has them.
+    if (find.text('Encrypted backup').evaluate().isEmpty) {
+      await _tap(tester, find.text('Not now'));
     }
-    await _tap(tester, find.text('Open my vault'));
+    await _tap(tester, find.text('Not now')); // backup
 
     await tester.tap(find.text('Photos & videos'));
     await _settle(tester);
@@ -200,6 +203,26 @@ void appFlowChecks() {
     await _enter(tester, 'passphrase', _newPin);
     await _tap(tester, find.text('Unlock'));
     expect(find.text('Photos & videos'), findsOneWidget);
+
+    // Backup settings are kept by the real vault, over a lock as well.
+    await _tap(tester, find.text('Encrypted backup'));
+    await _tap(tester, find.text('Turn on backup'));
+    await _waitFor(tester, find.text('Back up now'));
+    await _tap(tester, find.text('Only on Wi-Fi'));
+    expect(backup.schedules.last, isFalse);
+    await tester.runAsync(repository.lock);
+    await tester.runAsync(
+      () => repository.unlock(Uint8List.fromList(_newPin.codeUnits)),
+    );
+    final status = await tester.runAsync(repository.backupStatus);
+    expect(status?.wifiOnly, isFalse);
+    expect(status?.passphraseOpens, isFalse);
+    expect(status?.lastBackup, isNull);
+    expect(status?.pending, isTrue);
+    await _tap(tester, find.text('Turn off and delete backup'));
+    await tester.tap(find.text('Turn off and delete'));
+    await _settle(tester);
+    await _waitFor(tester, find.text('Turn on backup'));
   });
 }
 

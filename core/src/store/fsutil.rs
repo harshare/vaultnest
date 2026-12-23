@@ -62,10 +62,19 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 
 /// Overwrites a file with random bytes, syncs, then deletes it.
 ///
+/// It is renamed to a temporary name first. So under its own name a file is
+/// either intact or gone, never half overwritten, which a backup running
+/// meanwhile relies on; and what a crash leaves is removed on unlock.
+///
 /// On flash storage with wear levelling and file-based encryption the old
 /// blocks may survive anyway, so this is best effort. The real protection
 /// is that every blob is ciphertext under keys that require the vault secret.
 pub(crate) fn secure_delete(path: &Path) -> Result<()> {
+    let doomed = tmp_path(path);
+    let path = match fs::rename(path, &doomed) {
+        Ok(()) => doomed.as_path(),
+        Err(_) => path,
+    };
     match overwrite(path) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),

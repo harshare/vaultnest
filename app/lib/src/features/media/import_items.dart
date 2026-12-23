@@ -63,9 +63,14 @@ Future<void> importItems(
         if (item.canDeleteOriginal) (index: index, id: item.id),
     ];
     if (originals.isEmpty) return;
+    final backedUp = await _backupIsOn(container);
+    if (!context.mounted) return;
     final agreed = await showDialog<bool>(
       context: context,
-      builder: (context) => _DeleteOriginalsDialog(count: originals.length),
+      builder: (context) => _DeleteOriginalsDialog(
+        count: originals.length,
+        backedUp: backedUp,
+      ),
     );
     if (agreed != true || !context.mounted) return;
 
@@ -121,10 +126,22 @@ Future<void> importItems(
   }
 }
 
+Future<bool> _backupIsOn(ProviderContainer container) async {
+  try {
+    final status = await container.read(vaultRepositoryProvider).backupStatus();
+    return status != null && !status.deleting;
+  } on VaultException {
+    return false;
+  }
+}
+
 class _DeleteOriginalsDialog extends StatelessWidget {
-  const _DeleteOriginalsDialog({required this.count});
+  const _DeleteOriginalsDialog({required this.count, required this.backedUp});
 
   final int count;
+
+  /// Whether backup is on. These items are uploaded only later, though.
+  final bool backedUp;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +153,8 @@ class _DeleteOriginalsDialog extends StatelessWidget {
         '${one ? 'original is' : 'originals are'} still in your gallery, '
         'unencrypted. Android will ask you to confirm. Deleting '
         "${one ? 'it' : 'them'} can't be undone, and the vault has the only "
-        "copy after that. The vault isn't backed up yet.",
+        'copy ${backedUp ? 'until its next backup.' : 'after that. Backup is '
+            'off.'}',
       ),
       actions: [
         TextButton(

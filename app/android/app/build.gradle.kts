@@ -54,6 +54,16 @@ dependencies {
     // parse yet; 1.1.0 has the same BiometricPrompt API used here.
     implementation("androidx.biometric:biometric:1.1.0")
 
+    // Encrypted backup: background uploads, and permission for the app's own
+    // Google Drive folder. The Drive API itself is called over plain HTTPS.
+    implementation("androidx.work:work-runtime:2.12.0")
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // Android's own org.json is only a stub in JVM tests.
+    testImplementation("org.json:json:20261213")
+
     // The in-vault camera. "strictly" because VaultMuxer.kt uses a part of
     // camera-video that isn't public API: check that class before raising it.
     val camerax = "1.7.0"

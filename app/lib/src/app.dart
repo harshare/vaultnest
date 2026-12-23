@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/backup/backup_service.dart';
 import 'package:vault/src/router.dart';
 import 'package:vault/src/vault/vault_lifecycle.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -17,6 +20,10 @@ class VaultApp extends ConsumerWidget {
         PaintingBinding.instance.imageCache
           ..clear()
           ..clearLiveImages();
+      }
+      // Locking sealed the changes for the backup; now they can be uploaded.
+      if (previous is VaultUnlocked && next is VaultLocked) {
+        unawaited(ref.read(backupServiceProvider).scheduleQuietly());
       }
     });
     return MaterialApp.router(

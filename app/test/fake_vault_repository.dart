@@ -360,4 +360,106 @@ class FakeVaultRepository implements VaultRepository {
       bytes,
     );
   }
+
+  /// The open vault's backup. Tests change it directly.
+  BackupStatus? backup;
+
+  /// Calls that change the backup, in order.
+  final List<String> backupCalls = [];
+
+  void _changeBackup(
+    String call, {
+    bool? wifiOnly,
+    bool? passphraseOpens,
+    bool? deleting,
+    bool keepProblem = false,
+  }) {
+    _write();
+    backupCalls.add(call);
+    final old = backup;
+    backup = BackupStatus(
+      wifiOnly: wifiOnly ?? old?.wifiOnly ?? true,
+      passphraseOpens: passphraseOpens ?? old?.passphraseOpens ?? false,
+      lastBackup: old?.lastBackup,
+      size: old?.size ?? 0,
+      pending: true,
+      deleting: deleting ?? false,
+      problem: keepProblem ? old?.problem : null,
+    );
+  }
+
+  @override
+  Future<void> enableBackup({required bool wifiOnly}) async =>
+      _changeBackup('enable', wifiOnly: wifiOnly);
+
+  @override
+  Future<void> disableBackup() async =>
+      _changeBackup('disable', deleting: true);
+
+  @override
+  Future<BackupStatus?> backupStatus() async {
+    _requireUnlocked();
+    return backup;
+  }
+
+  @override
+  Future<void> setBackupPassphrase({required bool opens}) async =>
+      _changeBackup('passphrase', passphraseOpens: opens);
+
+  @override
+  Future<void> prepareBackup() async =>
+      _changeBackup('prepare', keepProblem: true);
+
+  @override
+  Future<void> takeOverBackup() async => _changeBackup('takeOver');
+
+  @override
+  Future<void> dismissBackupWarning() async => _changeBackup('dismiss');
+
+  /// What a restore finds.
+  BackupSummary stored =
+      const BackupSummary(createdAt: 1766300000, items: 12, size: 3400000);
+
+  /// Whether [passphrase] opens the stored backup, not just the words.
+  bool storedOpensWithPassphrase = false;
+  bool? _restoring;
+  bool? restoredWithoutDamaged;
+
+  /// Whether Rust would hold the key of a backup being restored.
+  bool get isRestoring => _restoring != null;
+
+  @override
+  Future<BackupSummary> openBackup(Uint8List bytes) async {
+    if (!storedOpensWithPassphrase ||
+        String.fromCharCodes(bytes) != passphrase) {
+      throw const VaultException(VaultError.wrongSecretOrCorrupted);
+    }
+    _restoring = false;
+    return stored;
+  }
+
+  @override
+  Future<BackupSummary> openBackupWithRecoveryPhrase(String words) async {
+    if (words != recoveryWords) {
+      throw const VaultException(VaultError.wrongSecretOrCorrupted);
+    }
+    _restoring = true;
+    return stored;
+  }
+
+  @override
+  Future<String> finishRestore({required bool withoutDamaged}) async {
+    final byWords = _restoring;
+    if (byWords == null) throw const VaultException(VaultError.locked);
+    _restoring = null;
+    if (failWrites) throw const VaultException(VaultError.storage);
+    restoredWithoutDamaged = withoutDamaged;
+    hasVault = true;
+    _opened();
+    _changeAllowed = byWords;
+    return 'v1';
+  }
+
+  @override
+  void cancelRestore() => _restoring = null;
 }

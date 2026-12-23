@@ -263,10 +263,10 @@ class _BackupStepState extends ConsumerState<_BackupStep> {
       _error = null;
     });
     try {
-      await ref.read(backupServiceProvider).turnOn();
-      if (mounted) ref.read(setupProvider.notifier).finish();
+      final on = await turnOnBackup(ref);
+      if (mounted && on) ref.read(setupProvider.notifier).finish();
     } on Exception {
-      if (mounted) setState(() => _error = "Backup couldn't be turned on.");
+      if (mounted) setState(() => _error = kBackupNotTurnedOn);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -274,7 +274,7 @@ class _BackupStepState extends ConsumerState<_BackupStep> {
 
   @override
   Widget build(BuildContext context) {
-    final available = ref.watch(backupServiceProvider).isAvailable;
+    final available = ref.watch(backupAvailableProvider).value ?? false;
     final finish = ref.read(setupProvider.notifier).finish;
     return _StepScaffold(
       children: [
@@ -283,12 +283,10 @@ class _BackupStepState extends ConsumerState<_BackupStep> {
           Icons.cloud_outlined,
           'Encrypted backup',
           available
-              ? 'Keep an encrypted copy in case you lose this phone. Files '
-                  'are encrypted here first, so the backup provider cannot '
-                  'read them.'
-              : "Backup isn't available yet. Until it is, this phone holds "
-                  "the only copy of your vault, so don't delete originals "
-                  "you can't lose.",
+              ? kBackupExplanation
+              : "Backup needs Google Play services, which this phone doesn't "
+                  'have. This phone holds the only copy of your vault, so '
+                  "don't delete originals you can't lose.",
         ),
         if (_error case final error?) _errorText(context, error),
         const SizedBox(height: 24),

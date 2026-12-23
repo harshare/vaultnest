@@ -6,9 +6,9 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `parse_album`, `parse_item`, `rate`, `read`, `to_item`, `to_request`, `write`
+// These functions are ignored because they are not marked as `pub`: `open_backup_with`, `parse_album`, `parse_item`, `rate`, `read`, `to_i64`, `to_item`, `to_request`, `write`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SinkWriter`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `write`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `write`
 
 /// Version of `vault_core`, for the diagnostics screen.
 String coreVersion() => RustLib.instance.api.crateApiVaultCoreVersion();
@@ -32,9 +32,16 @@ String maskNumber({required String number}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>>
 abstract class VaultApi implements RustOpaqueInterface {
+  /// The open vault's backup, or `None` if it is off.
+  Future<BackupStatus?> backupStatus();
+
   /// Whether the in-vault camera notes where photos and videos were taken.
   /// Off unless the user turned it on.
   Future<bool> cameraKeepsLocation();
+
+  /// Stops a restore and drops its key. What was downloaded stays, as
+  /// ciphertext, so that the next attempt continues there.
+  void cancelRestore();
 
   /// Replaces the open vault's passphrase. Needs
   /// [`VaultApi::verify_passphrase`] or an unlock with the recovery phrase
@@ -61,9 +68,25 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Deletes an album; its items stay in the vault.
   Future<void> deleteAlbum({required String id});
 
+  /// Turns it off. The next background run deletes what is stored.
+  Future<void> disableBackup();
+
+  /// Forgets a [`BackupProblem::RolledBack`] warning.
+  Future<void> dismissBackupWarning();
+
+  /// Turns backup on for the open vault, or changes whether it waits for
+  /// Wi-Fi. Kotlin does the uploading (`BackupWorker.kt`).
+  Future<void> enableBackup({required bool wifiOnly});
+
   /// Wrong passphrases entered since the previous unlock, to show to the
   /// user. 0 while locked.
   Future<int> failedAttemptsBeforeUnlock();
+
+  /// Last step of a restore, once Kotlin has downloaded it: puts the vault
+  /// in place, opens it and returns its id. Fails if items are damaged,
+  /// unless `without_damaged` leaves them out.
+  Future<String> finishRestore(
+      {required bool withoutDamaged, required bool wifiOnly});
 
   /// One item.
   Future<VaultItem> get_({required String id});
@@ -101,6 +124,17 @@ abstract class VaultApi implements RustOpaqueInterface {
   static Future<VaultApi> open({required String root}) =>
       RustLib.instance.api.crateApiVaultVaultApiOpen(root: root);
 
+  /// Second step of a restore, once Kotlin has fetched the backups: finds
+  /// the one this PIN, pattern or passphrase opens.
+  Future<BackupSummary> openBackup({required List<int> passphrase});
+
+  /// Same with the 24-word recovery phrase.
+  Future<BackupSummary> openBackupWithRecoveryPhrase({required String words});
+
+  /// Seals what the next backup uploads, if the vault changed. Locking
+  /// does this too.
+  Future<void> prepareBackup();
+
   /// Streams an item's plaintext to Dart in chunks of up to 64 KiB.
   ///
   /// The stream always finishes with exactly one event whose `end` is
@@ -134,11 +168,17 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Prefix search over names, OCR text and document types.
   Future<List<VaultItem>> search({required String query});
 
+  /// Whether the PIN, pattern or passphrase should open the backup too.
+  Future<void> setBackupPassphrase({required bool opens});
+
   /// Changes that, for the open vault.
   Future<void> setCameraKeepsLocation({required bool keep});
 
   /// Moves an item into an album, or out with `None`.
   Future<void> setItemAlbum({required String id, String? albumId});
+
+  /// Lets this phone replace what another phone backed up.
+  Future<void> takeOverBackup();
 
   /// Unlocks whichever vault the passphrase opens. Returns its id.
   Future<String> unlock({required List<int> passphrase});
@@ -160,6 +200,113 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Checks the open vault's current passphrase, which allows one
   /// [`VaultApi::change_passphrase`].
   Future<void> verifyPassphrase({required List<int> passphrase});
+}
+
+/// Why backups are not going through, or something the user should know.
+enum BackupProblem {
+  /// Sign in or give permission again.
+  signIn,
+
+  /// The backup storage is full.
+  storageFull,
+
+  /// Another phone has backed up this vault since. Waits for
+  /// [`VaultApi::take_over_backup`].
+  otherPhone,
+
+  /// Items in the vault can't be read. The last good backup is kept.
+  damaged,
+
+  /// The stored backup was older than the last one made here, and was
+  /// replaced. A warning, until [`VaultApi::dismiss_backup_warning`].
+  rolledBack,
+
+  /// Anything else.
+  failed,
+  ;
+}
+
+/// Backup of the open vault.
+class BackupStatus {
+  final bool wifiOnly;
+
+  /// Whether the PIN, pattern or passphrase opens the backup, besides the
+  /// recovery phrase.
+  final bool passphraseOpens;
+
+  /// Unix seconds.
+  final PlatformInt64? lastBackup;
+
+  /// Bytes stored.
+  final PlatformInt64 size;
+
+  /// Whether something waits to be uploaded.
+  final bool pending;
+
+  /// Turned off, but not deleted yet.
+  final bool deleting;
+  final BackupProblem? problem;
+
+  const BackupStatus({
+    required this.wifiOnly,
+    required this.passphraseOpens,
+    this.lastBackup,
+    required this.size,
+    required this.pending,
+    required this.deleting,
+    this.problem,
+  });
+
+  @override
+  int get hashCode =>
+      wifiOnly.hashCode ^
+      passphraseOpens.hashCode ^
+      lastBackup.hashCode ^
+      size.hashCode ^
+      pending.hashCode ^
+      deleting.hashCode ^
+      problem.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BackupStatus &&
+          runtimeType == other.runtimeType &&
+          wifiOnly == other.wifiOnly &&
+          passphraseOpens == other.passphraseOpens &&
+          lastBackup == other.lastBackup &&
+          size == other.size &&
+          pending == other.pending &&
+          deleting == other.deleting &&
+          problem == other.problem;
+}
+
+/// A backup that was opened to restore it.
+class BackupSummary {
+  /// Unix seconds.
+  final PlatformInt64 createdAt;
+  final int items;
+
+  /// Bytes to download.
+  final PlatformInt64 size;
+
+  const BackupSummary({
+    required this.createdAt,
+    required this.items,
+    required this.size,
+  });
+
+  @override
+  int get hashCode => createdAt.hashCode ^ items.hashCode ^ size.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BackupSummary &&
+          runtimeType == other.runtimeType &&
+          createdAt == other.createdAt &&
+          items == other.items &&
+          size == other.size;
 }
 
 /// Result of creating a vault.
@@ -371,6 +518,12 @@ enum VaultError {
 
   /// No such item or album.
   notFound,
+
+  /// Items in the vault can't be read, so it isn't backed up.
+  backupDamaged,
+
+  /// The backed up vault is already on this phone.
+  alreadyRestored,
 
   /// Invalid argument (empty name, bad id).
   invalidInput,

@@ -6,6 +6,7 @@
 //! <root>/vaults/<vault id>/header            key slots (VaultHeader v1)
 //! <root>/vaults/<vault id>/records/<id>      one sealed metadata record per item or album
 //! <root>/vaults/<vault id>/blobs/<blob id>   content and thumbnails, chunked file format v1
+//! <root>/vaults/<vault id>/backup/           only if backup is on (see [`crate::backup`])
 //! ```
 //!
 //! No names, extensions or dates appear on disk; every file's modification
@@ -18,7 +19,8 @@
 //! are held in memory; [`VaultStore::lock`] drops and zeroizes all of them.
 
 mod attempts;
-mod fsutil;
+mod backup;
+pub(crate) mod fsutil;
 pub mod model;
 mod search;
 mod thumbnail;
@@ -33,6 +35,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 use crate::aead;
+use crate::backup::files::BackupDir;
 use crate::error::{CoreError, Result};
 use crate::file::{decrypt_bytes, decrypt_file, encrypt_file, ChunkReader};
 use crate::kdf::KdfParams;
@@ -50,11 +53,11 @@ use attempts::Attempts;
 use model::{Record, RecordFile, VaultSettings, RECORD_VERSION};
 use search::SearchIndex;
 
-const VAULTS_DIR: &str = "vaults";
+pub(crate) const VAULTS_DIR: &str = "vaults";
 const ATTEMPTS_FILE: &str = "attempts";
 const HEADER_FILE: &str = "header";
 const RECORDS_DIR: &str = "records";
-const BLOBS_DIR: &str = "blobs";
+pub(crate) const BLOBS_DIR: &str = "blobs";
 const LABEL_RECORD: &[u8] = b"vaultnest/v1/record";
 /// Photos up to this size are held in memory at import to make a thumbnail.
 /// Larger ones are streamed and get no generated thumbnail.
@@ -166,6 +169,8 @@ impl VaultStore {
         }
         params.validate()?;
         self.check_passphrase_unused(passphrase, None)?;
+        // Starting afresh instead of finishing a restore.
+        self.discard_restore();
 
         let created = VaultHeader::create(passphrase, params)?;
         let vault_id = VaultId::random();
@@ -355,8 +360,14 @@ impl VaultStore {
 
     /// Locks: drops and zeroizes the master key, all metadata and the
     /// search index. Safe to call when already locked.
+    ///
+    /// If backup is on and something changed, the sealed metadata for it is
+    /// written first, because that needs the key.
     pub fn lock(&mut self) {
-        self.session = None;
+        if let Some(session) = self.session.take() {
+            // Best effort: locking matters more. The next lock tries again.
+            let _ = session.prepare_backup();
+        }
         self.failed_before_unlock = 0;
     }
 
@@ -550,6 +561,7 @@ impl VaultStore {
     pub fn delete(&mut self, id: ItemId) -> Result<()> {
         let s = self.session_mut()?;
         let meta = s.items.get(&id).cloned().ok_or(CoreError::NotFound)?;
+        s.mark_changed()?;
         // Record first: if we crash after this, the blobs are orphans and
         // are removed at the next unlock.
         fsutil::secure_delete(&s.record_path(id.as_bytes()))?;
@@ -613,6 +625,7 @@ impl VaultStore {
             meta.album = None;
             s.save_item(meta)?;
         }
+        s.mark_changed()?;
         fsutil::secure_delete(&s.record_path(id.as_bytes()))?;
         s.albums.remove(&id);
         Ok(())
@@ -685,13 +698,17 @@ impl VaultStore {
             }
         }
         let (vault_id, header, master_key) = found.ok_or(CoreError::Decrypt)?;
-        let mut session = Session::load(vault_id, self.vault_dir(vault_id), header, master_key)?;
+        let session = Session::load(vault_id, self.vault_dir(vault_id), header, master_key)?;
+        self.open_session(session);
+        Ok(vault_id)
+    }
+
+    fn open_session(&mut self, mut session: Session) {
         self.sessions += 1;
         session.serial = self.sessions;
         self.session = Some(session);
         self.failed_before_unlock = self.attempts.failures();
         self.attempts.clear();
-        Ok(vault_id)
     }
 }
 
@@ -715,6 +732,7 @@ impl Session {
                 id: ItemId::random(),
                 recovery_confirmed,
                 camera_keeps_location: false,
+                backup_passphrase: false,
             },
             skipped_records: 0,
             change_allowed: false,
@@ -891,7 +909,14 @@ impl Session {
         )
     }
 
+    /// Notes that the last sealed backup head is out of date. Before the
+    /// change itself, so a crash in between can't lose the note.
+    fn mark_changed(&self) -> Result<()> {
+        BackupDir::of(&self.dir).mark_changed()
+    }
+
     fn write_header(&self, header: &VaultHeader) -> Result<()> {
+        self.mark_changed()?;
         fsutil::write_atomic(&self.dir.join(HEADER_FILE), &header.to_bytes())
     }
 
@@ -909,6 +934,7 @@ impl Session {
     }
 
     fn write_record(&self, record_id: &[u8; 16], record: &RecordRef<'_>) -> Result<()> {
+        self.mark_changed()?;
         let file = RecordFileRef {
             v: RECORD_VERSION,
             record,
@@ -981,13 +1007,17 @@ impl Session {
         self.dir.join(BLOBS_DIR).join(blob.to_hex())
     }
 
-    /// File id bound into each blob: vault id || blob id.
     fn blob_file_id(&self, blob: BlobId) -> [u8; 32] {
-        let mut id = [0u8; 32];
-        id[..16].copy_from_slice(self.vault_id.as_bytes());
-        id[16..].copy_from_slice(blob.as_bytes());
-        id
+        blob_file_id(self.vault_id, blob)
     }
+}
+
+/// File id bound into each blob: vault id || blob id.
+pub(crate) fn blob_file_id(vault: VaultId, blob: BlobId) -> [u8; 32] {
+    let mut id = [0u8; 32];
+    id[..16].copy_from_slice(vault.as_bytes());
+    id[16..].copy_from_slice(blob.as_bytes());
+    id
 }
 
 #[derive(serde::Serialize)]
@@ -1019,7 +1049,7 @@ fn valid_name(name: &str) -> Result<String> {
     }
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)

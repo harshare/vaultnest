@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/backup/backup_service.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
+import 'fake_backup_service.dart';
 import 'fake_biometrics.dart';
 import 'fake_vault_repository.dart';
 
@@ -15,12 +17,14 @@ import 'fake_vault_repository.dart';
 Future<ProviderContainer> pumpVaultApp(
   WidgetTester tester,
   FakeVaultRepository repository,
-  FakeBiometrics biometrics,
-) async {
+  FakeBiometrics biometrics, {
+  FakeBackupService? backup,
+}) async {
   final container = ProviderContainer(
     overrides: [
       vaultRepositoryProvider.overrideWithValue(repository),
       biometricUnlockProvider.overrideWithValue(biometrics),
+      backupServiceProvider.overrideWithValue(backup ?? FakeBackupService()),
       confirmPositionsProvider.overrideWithValue((_) => [1, 8, 23]),
     ],
   );

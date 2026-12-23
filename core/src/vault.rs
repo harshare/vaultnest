@@ -34,7 +34,8 @@ pub const VAULT_FORMAT_VERSION: u8 = 1;
 
 const KDF_PREFIX_LEN: usize = 4 + 1 + 12 + SALT_LEN;
 const KEY_CHECK_LEN: usize = SEALED_OVERHEAD;
-const FIXED_LEN: usize = KDF_PREFIX_LEN + KEY_CHECK_LEN + 2 * WRAPPED_KEY_LEN + 1;
+/// Length of a header without a platform slot.
+pub(crate) const FIXED_LEN: usize = KDF_PREFIX_LEN + KEY_CHECK_LEN + 2 * WRAPPED_KEY_LEN + 1;
 
 const LABEL_KEY_CHECK: &[u8] = b"vaultnest/v1/key-check";
 const LABEL_PASSPHRASE: &[u8] = b"vaultnest/v1/slot/passphrase";
@@ -165,6 +166,22 @@ impl VaultHeader {
         let phrase = RecoveryPhrase::generate()?;
         self.recovery_slot = wrap_recovery_slot(master_key, &phrase)?;
         Ok(phrase)
+    }
+
+    /// The header to put in a backup. The platform slot is left out: its key
+    /// can't leave the phone. Unless `with_passphrase`, the passphrase slot
+    /// is replaced by random bytes, which no passphrase opens and which look
+    /// the same, so a short PIN can't be guessed from the backup.
+    pub(crate) fn for_backup(&self, with_passphrase: bool) -> Self {
+        let mut header = self.clone();
+        header.platform_slot = None;
+        if !with_passphrase {
+            header.salt = aead::random_array();
+            let mut slot = aead::random_array::<WRAPPED_KEY_LEN>();
+            slot[0] = aead::FORMAT_VERSION;
+            header.passphrase_slot = slot.to_vec();
+        }
+        header
     }
 
     /// Serializes the header (format v1).

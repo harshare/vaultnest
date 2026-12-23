@@ -88,7 +88,10 @@ class _FirstRunState extends ConsumerState<_FirstRun> {
   @override
   Widget build(BuildContext context) {
     if (!_welcomed) {
-      return WelcomePages(onDone: () => setState(() => _welcomed = true));
+      return WelcomePages(
+        onDone: () => setState(() => _welcomed = true),
+        onRestore: () => context.go('/unlock/restore'),
+      );
     }
     final vault = ref.watch(vaultControllerProvider);
     return _Centered(

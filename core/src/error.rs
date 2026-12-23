@@ -4,6 +4,8 @@
 
 use thiserror::Error;
 
+use crate::backup::RemoteError;
+
 /// Errors returned by `vault_core`.
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 pub enum CoreError {
@@ -56,6 +58,22 @@ pub enum CoreError {
     /// An argument was invalid (for example an empty name).
     #[error("invalid input")]
     InvalidInput,
+    /// The backup storage failed.
+    #[error("backup storage error: {0:?}")]
+    Remote(RemoteError),
+    /// Another backup run is active.
+    #[error("a backup is already running")]
+    BackupBusy,
+    /// The storage holds no backup.
+    #[error("no backup found")]
+    BackupNotFound,
+    /// Part of the vault can't be read, so it isn't backed up: that would
+    /// replace the last good copy.
+    #[error("vault is damaged, not backing up")]
+    BackupDamaged,
+    /// The backed up vault is already in this install.
+    #[error("vault already exists")]
+    AlreadyRestored,
     /// Reading the input or writing the output failed.
     #[error("i/o error: {0:?}")]
     Io(std::io::ErrorKind),
@@ -64,6 +82,12 @@ pub enum CoreError {
 impl From<std::io::Error> for CoreError {
     fn from(err: std::io::Error) -> Self {
         Self::Io(err.kind())
+    }
+}
+
+impl From<RemoteError> for CoreError {
+    fn from(err: RemoteError) -> Self {
+        Self::Remote(err)
     }
 }
 
