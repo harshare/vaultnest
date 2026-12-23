@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     id("com.android.application")
@@ -71,6 +72,20 @@ gradle.taskGraph.whenReady {
         )
         if (problems.isNotEmpty()) {
             throw GradleException("No release bundle: ${problems.joinToString("; ")}.")
+        }
+    }
+}
+
+// For tool/licences.dart: the libraries in the release build, and their files.
+tasks.register("releaseLibraries") {
+    val classpath = configurations.named("releaseRuntimeClasspath")
+    doLast {
+        val downloaded = classpath.get().incoming.artifactView {
+            componentFilter { it is ModuleComponentIdentifier }
+        }
+        for (artifact in downloaded.artifacts) {
+            val id = artifact.id.componentIdentifier as ModuleComponentIdentifier
+            println("library ${id.moduleIdentifier} ${artifact.file}")
         }
     }
 }

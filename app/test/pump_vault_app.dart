@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
+import 'package:vault/src/features/about/privacy_policy_screen.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
 import 'package:vault/src/features/camera/vault_camera.dart';
 import 'package:vault/src/features/crash_reports/crash_reports.dart';
@@ -37,6 +38,7 @@ Future<ProviderContainer> pumpVaultApp(
   FakeCrashReports? crashes,
   DateTime Function()? clock,
   DemoStore? store,
+  String? policy,
 }) async {
   final container = ProviderContainer(
     overrides: [
@@ -52,6 +54,7 @@ Future<ProviderContainer> pumpVaultApp(
       reminderServiceProvider.overrideWithValue(
         reminders ?? FakeReminderService(),
       ),
+      if (policy != null) privacyPolicyProvider.overrideWith((ref) => policy),
       if (clock != null) clockProvider.overrideWithValue(clock),
       vaultCameraProvider.overrideWithValue(FakeVaultCamera(repository)),
       confirmPositionsProvider.overrideWithValue((_) => [1, 8, 23]),

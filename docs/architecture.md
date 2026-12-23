@@ -225,6 +225,13 @@ unlock, at most once a day while the user has Pro ──> "what does this user o
 - **Google learns** which Google account bought which product of this app, and when the app asks about it: at most about once a day while the user has Pro. The app passes on the product id and nothing else, no account or vault id. The purchase shows in the user's Google Play order history, with the app's name also while the app is disguised. The paywall says so.
 - **The library's own reports are cut off.** It sends Google how it is used, through a library called "datatransport". That one looks in the manifest for where to send things, and drops every report if it finds nothing. `AndroidManifest.xml` removes the entry, and `no_network_test.dart` checks that. We read this in the code of billing 9.2.1 and datatransport 3.1.8: check again when raising the version.
 
+### Privacy policy and licences (`features/about/`)
+
+Both are on the home screen, the same in every vault, and need no network.
+
+- **Privacy policy:** `app/assets/privacy-policy.md`, a copy of `docs/privacy-policy.md`. A test compares them. `LegalText` shows the little Markdown it uses. Links can't be tapped: the app opens nothing outside of itself.
+- **Licences:** Flutter's `LicensePage`. Flutter collects those of the Dart packages. `tool/licences.dart` collects those of the Rust crates, the Android libraries (with what Google built into its closed ones) and the text models into `app/licences/libraries.txt`, which `pubspec.yaml` names. `tool/release.sh`, and so the CI, checks that the file is up to date.
+
 ### Crash reports (`features/crash_reports/`, `Crashes.kt`, `panics.rs`)
 
 ```
@@ -318,7 +325,7 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 
 - **Icon and name:** `Disguise.kt` enables one of two launcher activities: `MainActivity` or `CalculatorActivity`, an empty subclass with a calculator icon and the name "Calculator". The plan asked for `activity-alias` entries. Those would work for users, but `flutter run` and the integration tests only find a launcher entry on a real `<activity>`.
 - Android ends the activity whose entry is disabled. So the app locks the vault, switches and closes itself, which also takes the old card off the list of recent apps.
-- **What still says "vault":** the name of the app as a whole (`android:label` on `<application>`), which can't change at runtime. Android uses it in its app settings and permission prompts. In recent apps, the card shows the calculator icon, but Android's own launcher titles the menu behind that icon with the app's name and has TalkBack read "Vaultnest Calculator" ([`TaskUtils.getTitle`](https://android.googlesource.com/platform/packages/apps/Launcher3/+/master/quickstep/src/com/android/quickstep/TaskUtils.java)). A neutral name would fix that, but the undisguised app would then ask for the camera under a name its user doesn't know.
+- **What still says "vault":** the name and icon of the app as a whole (`android:label` and `android:icon` on `<application>`), which can't change at runtime. Android uses them in its app settings, and the name in permission prompts. In recent apps, the card shows the calculator icon, but Android's own launcher titles the menu behind that icon with the app's name and has TalkBack read "Vaultnest Calculator" ([`TaskUtils.getTitle`](https://android.googlesource.com/platform/packages/apps/Launcher3/+/master/quickstep/src/com/android/quickstep/TaskUtils.java)). A neutral name would fix that, but the undisguised app would then ask for the camera under a name its user doesn't know.
 - Android remembers the choice, even if the app's data is cleared. `main()` reads it before the first frame.
 - **The calculator** (`calculator.dart`) works like any other: operator precedence, percent, decimals, sign, backspace. While the app is disguised, the router shows it wherever it would show `/unlock`.
 - **Opening the vault:** at least 6 digits, nothing else, then `=`. The number is shown at once and the PIN is tried in the background. A wrong one is not reported, but counts for the [delays](#wrong-attempt-delays), so typing five long numbers and `=` in a row starts a wait.

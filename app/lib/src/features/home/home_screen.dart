@@ -1,5 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/about/licences_screen.dart';
+import 'package:vault/src/features/about/privacy_policy_screen.dart';
 import 'package:vault/src/features/backup/backup_screen.dart';
 import 'package:vault/src/features/camera/open_camera.dart';
 import 'package:vault/src/features/crash_reports/crash_reports_screen.dart';
@@ -58,6 +60,8 @@ class HomeScreen extends StatelessWidget {
           const DisguiseTile(),
           const ProTile(),
           const CrashReportsTile(),
+          const PrivacyPolicyTile(),
+          const LicencesTile(),
         ],
       ),
     );
