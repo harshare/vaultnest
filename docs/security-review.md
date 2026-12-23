@@ -2,15 +2,15 @@
 
 Review of `/core`, `/scan`, `/app/rust` and `/app` on 2026-12-23, at commit dcb5cc7, by Claude (Prompt 16 of the plan). `threat-model.md` was the checklist, read as a hostile reviewer would. It is a review by an AI model of code that was also written with AI, so it doesn't replace an external audit. What such an audit should look at first is [at the end](#for-an-external-auditor).
 
-**Result:** the one high finding is fixed, but not yet tested on a phone. All six medium findings are fixed, with tests. No critical ones were found: nothing that lets someone without the vault's secret read a well-protected vault, and no misuse of the ciphers.
+**Result:** the one high finding is fixed and was tested on a phone. All six medium findings are fixed, with tests. No critical ones were found: nothing that lets someone without the vault's secret read a well-protected vault, and no misuse of the ciphers.
 
-What was not done: no attack on a running app, no measurements on a phone, no check on a device of the fixes in Kotlin and the manifest, and no review of iOS, which isn't built yet.
+What was not done: no attack on a running app, no measurements on a phone, and no review of iOS, which isn't built yet.
 
 ## Findings
 
 | # | Severity | Finding | Status |
 |---|---|---|---|
-| 1 | High | A PIN or pattern can be guessed from a copy of the files | Fixed, to be tested on a phone |
+| 1 | High | A PIN or pattern can be guessed from a copy of the files | Fixed |
 | 2 | Medium | Android could copy the vault's files to a new phone | Fixed |
 | 3 | Medium | Error and panic texts could reach the system log | Fixed |
 | 4 | Medium | Someone holding an open vault could add their own way in | Fixed |
@@ -31,6 +31,7 @@ What was not done: no attack on a running app, no measurements on a phone, no ch
 - The threat model already said so. It is still the weakest point of the design, because most people will choose a PIN.
 - **Plan at the time:** mix a key into the derivation that only exists in the phone's Keystore, so that guessing needs the phone. This changes the header format, existing vaults have to be upgraded, and a mistake or a Keystore that loses its key would lock people out of their PIN (the recovery words would still work). So it gets its own change, and must not be merged before the upgrade was tested, also on a real phone.
 - **Fix:** the passphrase slot also needs an HMAC key in the Android Keystore ("The device key" in `architecture.md`). Existing vaults are changed over at the next correct PIN. *Tests:* `core/src/store/device_tests.rs`, `core/src/vault.rs`, and with the real Keystore `app/integration_test/security_test.dart`.
+- **Tested on a phone** (moto g73 5G, Android 14, hardware-backed keys but no StrongBox, 2026-12-23): a vault with a PIN from before opened twice after the update, with its photo and video. A new vault opened with its 24 words, and with its pattern after a restart. On an Android 16 emulator, vaults with a PIN and with patterns of both grids were changed over and also opened with their 24 words. **Not tested:** a phone with StrongBox, a restart after a vault was changed over, and a backup that the PIN opens.
 - **What is left:** a backup that the user lets the PIN open, copies made before the change, and someone who can run code as the app on the phone itself. How fast a phone's Keystore answers, and so how long a PIN lasts against that, has to be measured.
 
 ### Medium
