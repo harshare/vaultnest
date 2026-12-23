@@ -185,7 +185,8 @@ https://developer.android.com/studio/terms.html
 
 Future<void> _addAndroidLibraries(Licences licences, String apache) async {
   final output = await _run(
-    './gradlew',
+    // In full: macOS looks for a relative path in the wrong directory.
+    File('android/gradlew').absolute.path,
     ['--quiet', ':app:releaseLibraries'],
     directory: 'android',
   );
