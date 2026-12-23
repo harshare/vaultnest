@@ -3,6 +3,7 @@ package com.example.vault
 import android.content.ContentUris
 import android.content.ContentValues
 import android.graphics.ImageDecoder
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -34,7 +35,8 @@ import java.util.concurrent.Executors
  * Content goes straight between a content URI's stream and the Rust core
  * ([VaultNative]), a chunk at a time. It never enters Dart, and no copy is
  * written anywhere on import. Dart knows picked items only by their position
- * in the pick. No name, URI or exception text is logged or sent in an error.
+ * in the pick. PDFs are drawn page by page in memory, by Android's own
+ * renderer. No name, URI or exception text is logged or sent in an error.
  */
 internal class MediaTransfer(
     private val activity: FragmentActivity,
@@ -49,7 +51,7 @@ internal class MediaTransfer(
     private val worker = Executors.newSingleThreadExecutor()
 
     private var picked = emptyList<Picked>()
-    private var pickingFiles = false
+    private var picking = ""
     private var exportTree: Uri? = null
 
     /** The call waiting for a system screen to close. */
@@ -65,6 +67,9 @@ internal class MediaTransfer(
         ActivityResultContracts.OpenMultipleDocuments(),
         ::onPicked,
     )
+    private val pickPdf = activity.registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { onPicked(listOfNotNull(it)) }
     private val confirmDelete = activity.registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { answer(it.resultCode == android.app.Activity.RESULT_OK) }
@@ -88,11 +93,16 @@ internal class MediaTransfer(
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "pick" -> waitFor(result) {
-                pickingFiles = call.arguments == "files"
-                if (pickingFiles) {
-                    pickFiles.launch(arrayOf("*/*"))
-                } else {
-                    pickMedia.launch(
+                picking = call.arguments as? String ?: ""
+                when (picking) {
+                    "files" -> pickFiles.launch(arrayOf("*/*"))
+                    "pdf" -> pickPdf.launch(arrayOf(PDF))
+                    "photos" -> pickMedia.launch(
+                        PickVisualMediaRequest(
+                            ActivityResultContracts.PickVisualMedia.ImageOnly,
+                        ),
+                    )
+                    else -> pickMedia.launch(
                         PickVisualMediaRequest(
                             ActivityResultContracts.PickVisualMedia.ImageAndVideo,
                         ),
@@ -100,14 +110,12 @@ internal class MediaTransfer(
                 }
             }
             "import" -> {
-                val item = picked.getOrNull(call.argument<Int>("index") ?: -1)
-                if (item == null) {
-                    result.error("unreadable", null, null)
-                    return
-                }
-                cancelled = false
                 val album = call.argument<String>("albumId")
-                inBackground(result) { import(item, album) }
+                withPicked(call, result) { import(it, album) }
+            }
+            "scan" -> withPicked(call, result) { scan(it, VaultNative.documentSession()) }
+            "importPdf" -> withPicked(call, result) {
+                importPdf(it, VaultNative.documentSession())
             }
             "cancelImport" -> {
                 cancelled = true
@@ -134,6 +142,17 @@ internal class MediaTransfer(
             }
             else -> result.notImplemented()
         }
+    }
+
+    /** Runs [work] in the background on the picked item that [call] names. */
+    private fun withPicked(call: MethodCall, result: MethodChannel.Result, work: (Picked) -> Any) {
+        val item = picked.getOrNull(call.argument<Int>("index") ?: -1)
+        if (item == null) {
+            result.error("unreadable", null, null)
+            return
+        }
+        cancelled = false
+        inBackground(result) { work(item) }
     }
 
     /** Runs [launch], which opens a system screen; [answer] replies later. */
@@ -177,7 +196,7 @@ internal class MediaTransfer(
     private fun onPicked(uris: List<Uri>) {
         picked = uris.map { uri ->
             val kind = when {
-                pickingFiles -> KIND_FILE
+                picking == "files" || picking == "pdf" -> KIND_FILE
                 resolver.getType(uri)?.startsWith("video/") == true -> KIND_VIDEO
                 else -> KIND_PHOTO
             }
@@ -202,20 +221,117 @@ internal class MediaTransfer(
         } finally {
             preview?.fill(0)
         }
-        if (!VaultNative.isId(reply)) {
-            throw TransferException(
-                when {
-                    cancelled -> "cancelled"
-                    stream.failed -> "unreadable"
-                    reply == VaultNative.LOCKED.toString() -> "locked"
-                    else -> "failed"
-                },
-            )
-        }
+        checkImported(reply, stream)
         // If less arrived than the phone says there is, keep the original.
         val complete = details.size == null || stream.count >= details.size
         return mapOf("id" to reply, "deletable" to (complete && original(item) != null))
     }
+
+    private fun checkImported(reply: String, stream: CountingInput) {
+        if (VaultNative.isId(reply)) return
+        throw TransferException(
+            when {
+                cancelled -> "cancelled"
+                stream.failed -> "unreadable"
+                reply == VaultNative.LOCKED.toString() -> "locked"
+                else -> "failed"
+            },
+        )
+    }
+
+    /**
+     * Adds a photo to the scan. Returns the page's id, and whether the
+     * original can be deleted.
+     */
+    private fun scan(item: Picked, vault: Long): Map<String, Any> {
+        val photo = Previews.ofDocument { ImageDecoder.createSource(resolver, item.uri) }
+            ?: readAll(item.uri)
+        val page = try {
+            VaultNative.addScanPage(vault, photo)
+        } finally {
+            photo.fill(0)
+        }
+        if (page < 0) {
+            throw TransferException(
+                when (-page) {
+                    VaultNative.LOCKED -> "locked"
+                    VaultNative.WRONG_KEY -> "unreadable"
+                    else -> "failed"
+                },
+            )
+        }
+        return mapOf("page" to page, "deletable" to (original(item) != null))
+    }
+
+    /** The core decodes JPEG and PNG itself. Only for Android 8 and older. */
+    private fun readAll(uri: Uri): ByteArray {
+        val size = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1
+        if (size !in 1..MAX_PHOTO_BYTES) throw TransferException("unreadable")
+        val bytes = ByteArray(size.toInt())
+        val input = resolver.openInputStream(uri) ?: throw TransferException("unreadable")
+        input.use {
+            var n = 0
+            while (n < bytes.size) {
+                val read = it.read(bytes, n, bytes.size - n)
+                if (read < 0) throw TransferException("unreadable")
+                n += read
+            }
+        }
+        return bytes
+    }
+
+    /** Imports a PDF as a document, with a picture of each page. Replies like [import]. */
+    private fun importPdf(item: Picked, vault: Long): Map<String, Any> {
+        VaultNative.clearPdf()
+        try {
+            drawPages(item.uri, vault)
+            val details = details(item)
+            val input = resolver.openInputStream(item.uri) ?: throw TransferException("unreadable")
+            val stream = CountingInput(input, null)
+            val reply = stream.use {
+                VaultNative.importPdf(vault, it, details.name, details.createdAt)
+            }
+            checkImported(reply, stream)
+            return mapOf("id" to reply, "deletable" to false)
+        } finally {
+            VaultNative.clearPdf()
+        }
+    }
+
+    private fun drawPages(uri: Uri, vault: Long) {
+        val file = resolver.openFileDescriptor(uri, "r") ?: throw TransferException("unreadable")
+        // Fails for a password, and for damaged files.
+        val pdf = try {
+            PdfRenderer(file)
+        } catch (e: Exception) {
+            file.close()
+            throw TransferException("unreadable")
+        }
+        pdf.use {
+            val count = pdf.pageCount
+            if (count == 0) throw TransferException("unreadable")
+            if (count > MAX_PDF_PAGES) throw TransferException("tooLong")
+            for (i in 0 until count) {
+                if (cancelled) throw TransferException("cancelled")
+                val picture = pdf.openPage(i).use(Previews::ofPdfPage)
+                    ?: throw TransferException("unreadable")
+                val status = try {
+                    VaultNative.addPdfPage(vault, picture)
+                } finally {
+                    picture.fill(0)
+                }
+                if (status != VaultNative.OK) {
+                    throw TransferException(
+                        if (status == VaultNative.LOCKED) "locked" else "failed",
+                    )
+                }
+                reportProgress((i + 1.0) / count)
+            }
+        }
+    }
+
+    private fun reportProgress(fraction: Double) =
+        activity.runOnUiThread { channel.invokeMethod("progress", fraction) }
 
     private fun details(item: Picked): Details {
         var name: String? = null
@@ -419,8 +535,7 @@ internal class MediaTransfer(
             val now = SystemClock.uptimeMillis()
             if (total != null && now - reportedAt >= PROGRESS_INTERVAL_MS) {
                 reportedAt = now
-                val fraction = (count.toDouble() / total).coerceAtMost(1.0)
-                activity.runOnUiThread { channel.invokeMethod("progress", fraction) }
+                reportProgress((count.toDouble() / total).coerceAtMost(1.0))
             }
             return n
         }
@@ -433,6 +548,11 @@ internal class MediaTransfer(
         const val KIND_VIDEO = VaultNative.KIND_VIDEO
         const val KIND_FILE = VaultNative.KIND_FILE
 
+        const val PDF = "application/pdf"
+
+        /** Must match `MAX_PDF_PAGES` in app/rust/src/documents.rs. */
+        const val MAX_PDF_PAGES = 100
+        const val MAX_PHOTO_BYTES = 64L * 1024 * 1024
         const val PROGRESS_INTERVAL_MS = 100
         const val EXPORT_FOLDER = "Vaultnest"
 

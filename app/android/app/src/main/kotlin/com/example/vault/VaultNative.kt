@@ -101,6 +101,36 @@ internal object VaultNative {
     /** Drops an unfinished video, if there is one. Nothing of it is kept. */
     @JvmStatic external fun cancelRecording()
 
+    /**
+     * What the functions for documents need, or a negated status code. It is
+     * good until the vault locks, so that nothing ends in a vault opened
+     * later.
+     */
+    @JvmStatic external fun documentSession(): Long
+
+    /**
+     * Adds a photo (JPEG or PNG) to the scan that is being made, which is
+     * only in memory. Returns the new page's id, or a negated status code.
+     */
+    @JvmStatic external fun addScanPage(session: Long, photo: ByteArray): Int
+
+    /**
+     * Adds the picture of the next page of a PDF, before [importPdf]. Returns
+     * a status code.
+     */
+    @JvmStatic external fun addPdfPage(session: Long, jpeg: ByteArray): Int
+
+    /** Encrypts a PDF into the vault with those pictures. Replies like [importStream]. */
+    @JvmStatic external fun importPdf(
+        session: Long,
+        input: InputStream,
+        name: String,
+        createdAt: Long,
+    ): String
+
+    /** Drops the pictures added so far. */
+    @JvmStatic external fun clearPdf()
+
     /** Gives an item a thumbnail. Returns a status code. */
     @JvmStatic external fun setThumbnail(id: String, jpeg: ByteArray): Int
 

@@ -6,6 +6,7 @@
 #[cfg(target_os = "android")]
 mod android;
 pub mod api;
+mod documents;
 mod platform;
 mod recording;
 mod shared;

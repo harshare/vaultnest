@@ -17,10 +17,11 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use vault_core::backup::{self, Needs, Remote, RunReport};
 use vault_core::media::location::WithoutLocation;
 use vault_core::media::mp4::{Mp4Info, TrackKind};
-use vault_core::store::ImportRequest;
+use vault_core::store::{DocumentFields, ImportRequest};
 use vault_core::{CoreError, PlatformKey, VaultStore};
 
 use crate::api::vault::{parse_item, VaultError};
+use crate::documents::Session;
 use crate::recording::Recording;
 use crate::shared::SharedStore;
 
@@ -93,6 +94,40 @@ pub(crate) fn finish_recording() -> Result<String, VaultError> {
 /// Drops it, if there is one. Nothing of it is kept.
 pub(crate) fn cancel_recording() {
     *RECORDING.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+/// The time until the next lock, which the functions below need, so that a
+/// photo or PDF can't end in a vault opened later.
+pub(crate) fn document_session() -> Result<Session, VaultError> {
+    active()?.session()
+}
+
+/// Adds a photo (JPEG or PNG) to the scan and returns the new page's id.
+pub(crate) fn add_scan_page(session: Session, photo: &[u8]) -> Result<u32, VaultError> {
+    active()?.add_scan_page(session, photo)
+}
+
+/// Adds the picture of the next page of a PDF, before [`import_pdf`].
+pub(crate) fn add_pdf_page(session: Session, jpeg: &[u8]) -> Result<(), VaultError> {
+    active()?.add_pdf_page(session, jpeg)
+}
+
+/// Encrypts a PDF into the open vault, with those pictures, and returns the
+/// new document's id.
+pub(crate) fn import_pdf(
+    session: Session,
+    input: impl Read,
+    mut request: ImportRequest,
+) -> Result<String, VaultError> {
+    request.document = Some(DocumentFields::default());
+    Ok(active()?.import_pdf(session, input, request)?.to_hex())
+}
+
+/// Drops the pictures added so far.
+pub(crate) fn clear_pdf() {
+    if let Ok(store) = active() {
+        store.clear_pdf();
+    }
 }
 
 /// Gives an item a thumbnail made from a JPEG.
@@ -238,6 +273,23 @@ mod tests {
             import_without_location(&b"not a jpeg"[..], photo),
             Err(VaultError::Storage)
         );
+
+        // And documents.
+        assert_eq!(
+            document_session().and_then(|s| add_scan_page(s, b"not a photo")),
+            Err(VaultError::InvalidInput)
+        );
+        let session = document_session().expect("session");
+        let pdf = || ImportRequest::new("a.pdf", ItemType::Document, 0);
+        add_pdf_page(session, b"dropped").expect("page");
+        clear_pdf();
+        assert_eq!(
+            import_pdf(session, &b"%PDF-"[..], pdf()),
+            Err(VaultError::InvalidInput)
+        );
+        add_pdf_page(session, b"picture").expect("page");
+        let document = import_pdf(session, &b"%PDF-"[..], pdf()).expect("import");
+        assert_eq!(api.read_page(document, 0), Ok(b"picture".to_vec()));
 
         // Media goes the same way.
         let request = || ImportRequest::new("a.mp4", ItemType::Video, 0);

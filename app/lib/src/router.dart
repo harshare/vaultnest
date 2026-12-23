@@ -8,6 +8,12 @@ import 'package:vault/src/features/decoy/decoy_screen.dart';
 import 'package:vault/src/features/disguise/calculator_screen.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
 import 'package:vault/src/features/disguise/disguise_screen.dart';
+import 'package:vault/src/features/documents/corners_screen.dart';
+import 'package:vault/src/features/documents/document_screen.dart';
+import 'package:vault/src/features/documents/documents_screen.dart';
+import 'package:vault/src/features/documents/edit_document_screen.dart';
+import 'package:vault/src/features/documents/new_document_screen.dart';
+import 'package:vault/src/features/documents/scan_screen.dart';
 import 'package:vault/src/features/home/home_screen.dart';
 import 'package:vault/src/features/media/albums_screen.dart';
 import 'package:vault/src/features/media/items_screen.dart';
@@ -117,6 +123,47 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: ':id',
             builder: (context, state) =>
                 ViewerScreen(id: state.pathParameters['id']!),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/documents',
+        builder: (context, state) => const DocumentsScreen(),
+        routes: [
+          GoRoute(
+            path: 'scan',
+            builder: (context, state) => const ScanScreen(),
+          ),
+          GoRoute(
+            path: 'new',
+            builder: (context, state) => const NewDocumentScreen(),
+            routes: [
+              GoRoute(
+                path: ':page',
+                builder: (context, state) => CornersScreen(
+                  page: int.tryParse(state.pathParameters['page']!) ?? -1,
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: 'item/:id',
+            builder: (context, state) =>
+                DocumentScreen(id: state.pathParameters['id']!),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (context, state) =>
+                    EditDocumentScreen(id: state.pathParameters['id']!),
+              ),
+              GoRoute(
+                path: 'page/:page',
+                builder: (context, state) => DocumentPagesScreen(
+                  id: state.pathParameters['id']!,
+                  page: int.tryParse(state.pathParameters['page']!) ?? 0,
+                ),
+              ),
+            ],
           ),
         ],
       ),

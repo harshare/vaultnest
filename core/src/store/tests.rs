@@ -77,6 +77,9 @@ fn doc_request(name: &str, ocr: &str) -> ImportRequest {
         doc_type: "passport".into(),
         expiry_date: Some(1_900_000_000),
         masked_number: Some(mask_number("X1234567")),
+        holder: None,
+        number: None,
+        issue_date: None,
     });
     r
 }

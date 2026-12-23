@@ -7,6 +7,7 @@ import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
 import 'fake_media.dart';
+import 'fake_vault_repository.dart';
 
 /// A [VaultCamera] that saves a tiny picture into [repository].
 class FakeVaultCamera implements VaultCamera {
@@ -76,6 +77,13 @@ class FakeVaultCamera implements VaultCamera {
   Future<String> takePhoto(Flash flash) {
     flashes.add(flash);
     return _save('IMG.jpg', ItemKind.photo);
+  }
+
+  @override
+  Future<int> scanPage(Flash flash) async {
+    if (failure case final failure?) throw CameraException(failure);
+    flashes.add(flash);
+    return (repository as FakeVaultRepository).addScanPage();
   }
 
   @override

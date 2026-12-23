@@ -8,7 +8,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use vault_core::backup::{self, Remote, RemoteError, RemoteFile, RestoreSecret};
-use vault_core::store::{AlbumId, ImportRequest, ItemId, ItemMeta, ItemType, ListFilter};
+use vault_core::store::{
+    AlbumId, DocumentFields, ImportRequest, ItemId, ItemMeta, ItemType, ListFilter,
+};
 use vault_core::{KdfParams, RecoveryPhrase, VaultStore};
 
 /// Storage in a directory, like a Drive folder that also survives the test's
@@ -73,6 +75,9 @@ fn everything(store: &VaultStore) -> Everything {
         .map(|meta| {
             let mut data = Vec::new();
             store.read_stream(meta.id, &mut data).expect("read");
+            for page in 0..meta.pages.len() {
+                data.extend_from_slice(&store.read_page(meta.id, page).expect("page"));
+            }
             (meta.id, (meta, data))
         })
         .collect();
@@ -120,16 +125,36 @@ fn back_up_wipe_restore_and_compare_every_byte() {
         let id = store.import(&data[..], request).expect("import");
         originals.insert(id, data);
     }
+    // A document: its pages are files of their own.
+    let mut request = ImportRequest::new("Passport", ItemType::Document, 1_750_000_000);
+    request.document = Some(DocumentFields {
+        doc_type: "passport".into(),
+        holder: Some("Zo\u{EB} Example".into()),
+        number: Some("X1234567".into()),
+        issue_date: Some(1_600_000_000),
+        expiry_date: Some(1_900_000_000),
+        masked_number: None,
+    });
+    request.pages = vec![content(50, 300_000), content(51, 10)];
+    let mut data = content(52, 310_000);
+    let id = store.import(&data[..], request.clone()).expect("import");
+    store
+        .set_page_text(id, 1, "Given names Zo\u{EB}".into())
+        .expect("text");
+    request.pages.iter().for_each(|p| data.extend_from_slice(p));
+    originals.insert(id, data);
     store.lock();
     let report = backup::run(phone.path(), false, &mut remote).expect("backup");
     assert_eq!(report.completed, 1);
 
     // A second, incremental backup: one more, one less, one moved.
     store.unlock(passphrase).expect("unlock");
-    let gone = *originals.keys().next().expect("an item");
+    let mut plain = originals.keys().copied().filter(|other| *other != id);
+    let gone = plain.next().expect("an item");
+    let moved = plain.next().expect("an item");
+    drop(plain);
     store.delete(gone).expect("delete");
     originals.remove(&gone);
-    let moved = *originals.keys().next().expect("an item");
     store.set_item_album(moved, None).expect("move");
     let data = content(99, 70_000);
     let request = ImportRequest::new("late.pdf", ItemType::File, 1_800_000_000);
@@ -165,6 +190,7 @@ fn back_up_wipe_restore_and_compare_every_byte() {
     }
     assert!(restored == expected, "metadata differs");
     assert_eq!(store.skipped_records(), Ok(0));
+    assert_eq!(store.search("passport zoe").expect("search").len(), 1);
 
     // It survives a restart, still opens with the words, and the new phone
     // carries on backing up.

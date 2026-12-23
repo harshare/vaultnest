@@ -91,6 +91,10 @@ abstract interface class VaultCamera {
   /// Takes a photo and returns its item id once it is in the vault.
   Future<String> takePhoto(Flash flash);
 
+  /// Takes a photo of a document and returns its page id once it is in the
+  /// unsaved scan, with the page found in it.
+  Future<int> scanPage(Flash flash);
+
   /// Records until [stopRecording], and returns the item id once the video is
   /// in the vault. [onStarted] is called when it really starts.
   Future<String> record({required VoidCallback onStarted});
@@ -179,6 +183,11 @@ class PlatformVaultCamera implements VaultCamera {
   @override
   Future<String> takePhoto(Flash flash) async =>
       _id(await _invoke<String>('takePhoto', {'flash': flash.name}));
+
+  @override
+  Future<int> scanPage(Flash flash) async =>
+      await _invoke<int>('scanPage', {'flash': flash.name}) ??
+      (throw const CameraException(CameraFailure.failed));
 
   @override
   Future<String> record({required VoidCallback onStarted}) async {

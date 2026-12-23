@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::aead;
 use crate::backup::files::BackupDir;
@@ -49,7 +49,7 @@ use crate::vault::VaultHeader;
 
 pub use model::{
     mask_number, Album, AlbumId, BlobId, DocumentFields, ImportRequest, ItemId, ItemMeta, ItemType,
-    ListFilter, VaultId,
+    ListFilter, PageMeta, VaultId,
 };
 pub use thumbnail::THUMBNAIL_MAX_SIDE;
 
@@ -533,19 +533,59 @@ impl VaultStore {
         let meta = s.items.get(&id).ok_or(CoreError::NotFound)?;
         match meta.thumbnail_blob {
             None => Ok(None),
-            Some(blob) => {
-                let sealed = fs::read(s.blob_path(blob))?;
-                let mut thumbnail = decrypt_bytes(&s.master_key, &s.blob_file_id(blob), &sealed)?;
-                if let Some(size) = meta.thumbnail_size {
-                    let size = usize::try_from(size).map_err(|_| CoreError::Malformed)?;
-                    if thumbnail.len() < size {
-                        return Err(CoreError::Decrypt);
-                    }
-                    thumbnail.truncate(size);
-                }
-                Ok(Some(thumbnail))
-            }
+            Some(blob) => s.read_blob(blob, meta.thumbnail_size).map(Some),
         }
+    }
+
+    /// The decrypted picture (JPEG) of a document's page, counted from 0.
+    pub fn read_page(&self, id: ItemId, page: usize) -> Result<Zeroizing<Vec<u8>>> {
+        let s = self.session()?;
+        let meta = s.items.get(&id).ok_or(CoreError::NotFound)?;
+        let page = meta.pages.get(page).ok_or(CoreError::NotFound)?;
+        s.read_blob(page.blob, Some(page.size))
+    }
+
+    /// The next page whose text hasn't been read yet, newest document first.
+    pub fn next_unread_page(&self) -> Result<Option<(ItemId, usize)>> {
+        let s = self.session()?;
+        let unread = |m: &ItemMeta| m.pages.iter().position(|p| p.text.is_none());
+        Ok(s.items
+            .values()
+            .filter_map(|m| Some((m.created_at, m.id, unread(m)?)))
+            .max_by_key(|(created_at, id, _)| (*created_at, *id))
+            .map(|(_, id, page)| (id, page)))
+    }
+
+    /// Stores the text recognised on a page, which makes it searchable. An
+    /// empty one means that there is none.
+    pub fn set_page_text(&mut self, id: ItemId, page: usize, text: String) -> Result<()> {
+        let text = Zeroizing::new(text);
+        let s = self.session_mut()?;
+        let mut meta = s.items.get(&id).cloned().ok_or(CoreError::NotFound)?;
+        let target = meta.pages.get_mut(page).ok_or(CoreError::NotFound)?;
+        target.text = Some(text.to_string());
+        s.save_item(meta)
+    }
+
+    /// Changes a document's name and fields. The masked number follows from
+    /// the number. Fails with [`CoreError::InvalidInput`] if the item isn't a
+    /// document or the name is empty.
+    pub fn update_document(
+        &mut self,
+        id: ItemId,
+        name: &str,
+        mut fields: DocumentFields,
+    ) -> Result<()> {
+        let s = self.session_mut()?;
+        let mut meta = s.items.get(&id).cloned().ok_or(CoreError::NotFound)?;
+        if meta.item_type != ItemType::Document {
+            return Err(CoreError::InvalidInput);
+        }
+        meta.name.zeroize();
+        meta.name = valid_name(name)?;
+        fields.tidy();
+        meta.document = Some(fields);
+        s.save_item(meta)
     }
 
     /// Gives an item a thumbnail made from `source` (JPEG or PNG), in place
@@ -611,9 +651,8 @@ impl VaultStore {
             index.remove(&meta);
         }
         *s.reader.get_mut().unwrap_or_else(PoisonError::into_inner) = None;
-        fsutil::secure_delete(&s.blob_path(meta.content_blob))?;
-        if let Some(thumb) = meta.thumbnail_blob {
-            fsutil::secure_delete(&s.blob_path(thumb))?;
+        for blob in meta.blobs() {
+            fsutil::secure_delete(&s.blob_path(blob))?;
         }
         Ok(())
     }
@@ -854,7 +893,22 @@ impl Session {
             .thumbnail
             .take()
             .map(Zeroizing::new)
-            .and_then(|source| thumbnail::make_thumbnail(&source));
+            .and_then(|source| thumbnail::make_thumbnail(&source))
+            .or_else(|| thumbnail::make_thumbnail(request.pages.first()?));
+        let mut pages = Vec::with_capacity(request.pages.len());
+        for page in &request.pages {
+            let blob = BlobId::random();
+            blobs.0.push(self.blob_path(blob));
+            let size = self.write_blob(blob, &page[..])?;
+            pages.push(PageMeta {
+                blob,
+                size,
+                text: None,
+            });
+        }
+        if let Some(fields) = &mut request.document {
+            fields.tidy();
+        }
 
         let size = if request.item_type == ItemType::Photo && thumbnail.is_none() {
             let mut buffer = Zeroizing::new(Vec::new());
@@ -895,6 +949,7 @@ impl Session {
                 thumbnail_size,
                 document: request.document.take(),
                 ocr_text: request.ocr_text.take(),
+                pages,
             },
             blobs,
         })
@@ -924,6 +979,21 @@ impl Session {
             let _ = fsutil::secure_delete(&tmp);
         }
         written
+    }
+
+    /// Decrypts a small blob into memory and takes the padding off. Blobs
+    /// from before padding have no known `size`.
+    fn read_blob(&self, blob: BlobId, size: Option<u64>) -> Result<Zeroizing<Vec<u8>>> {
+        let sealed = fs::read(self.blob_path(blob))?;
+        let mut content = decrypt_bytes(&self.master_key, &self.blob_file_id(blob), &sealed)?;
+        if let Some(size) = size {
+            let size = usize::try_from(size).map_err(|_| CoreError::Malformed)?;
+            if content.len() < size {
+                return Err(CoreError::Decrypt);
+            }
+            content.truncate(size);
+        }
+        Ok(content)
     }
 
     /// Writes an item record and updates the in-memory state and index.
@@ -1032,8 +1102,7 @@ impl Session {
     fn remove_orphan_blobs(&self) -> Result<()> {
         let mut referenced = std::collections::HashSet::new();
         for meta in self.items.values() {
-            referenced.insert(meta.content_blob);
-            referenced.extend(meta.thumbnail_blob);
+            referenced.extend(meta.blobs());
         }
         for entry in fs::read_dir(self.dir.join(BLOBS_DIR))? {
             let entry = entry?;
@@ -1121,5 +1190,7 @@ pub(crate) fn now() -> i64 {
 
 #[cfg(test)]
 mod decoy_tests;
+#[cfg(test)]
+mod document_tests;
 #[cfg(test)]
 mod tests;

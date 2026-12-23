@@ -163,6 +163,13 @@ impl VaultStore {
                         meta.thumbnail_blob = None;
                         meta.thumbnail_size = None;
                     }
+                    if meta.pages.iter().any(|p| damaged.contains(&p.blob)) {
+                        if !without_damaged {
+                            return Err(CoreError::Decrypt);
+                        }
+                        // The document itself is fine, so keep it.
+                        meta.pages.retain(|p| !damaged.contains(&p.blob));
+                    }
                     session.write_record(meta.id.as_bytes(), &RecordRef::Item(&meta))?;
                 }
                 Record::Album(album) => {
@@ -225,10 +232,7 @@ impl Session {
         }
         let mut blobs = Vec::new();
         for meta in self.items.values() {
-            for id in [Some(meta.content_blob), meta.thumbnail_blob]
-                .into_iter()
-                .flatten()
-            {
+            for id in meta.blobs() {
                 let Ok(size) = self.blob_len(id) else {
                     return self.backup_damaged(&backup);
                 };

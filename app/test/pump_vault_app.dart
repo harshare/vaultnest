@@ -57,6 +57,8 @@ Future<void> tapText(WidgetTester tester, String text) async {
     100,
     scrollable: find.byType(Scrollable).first,
   );
+  // It was scrolled to, but hasn't moved there yet.
+  await tester.pump();
   await tester.tap(find.text(text));
   await tester.pumpAndSettle();
 }

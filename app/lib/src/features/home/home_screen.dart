@@ -36,11 +36,10 @@ class HomeScreen extends StatelessWidget {
             subtitle: const Text('Straight into the vault, not the gallery'),
             onTap: () => context.push('/camera'),
           ),
-          const ListTile(
-            leading: Icon(Icons.description_outlined),
-            title: Text('Documents'),
-            subtitle: Text('Coming soon'),
-            enabled: false,
+          ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('Documents'),
+            onTap: () => context.push('/documents'),
           ),
           const Divider(),
           const BackupTile(),

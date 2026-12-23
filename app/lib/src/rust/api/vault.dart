@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'documents.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `open_backup_with`, `parse_album`, `parse_item`, `rate`, `read`, `to_i64`, `to_item`, `to_request`, `write`
@@ -26,12 +27,14 @@ SecretStrength checkPattern({required List<int> pattern}) =>
 SecretStrength checkPassphrase({required List<int> passphrase}) =>
     RustLib.instance.api.crateApiVaultCheckPassphrase(passphrase: passphrase);
 
-/// Masks a document number to its last 4 characters.
-String maskNumber({required String number}) =>
-    RustLib.instance.api.crateApiVaultMaskNumber(number: number);
-
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<VaultApi>>
 abstract class VaultApi implements RustOpaqueInterface {
+  /// Changes how a page is cut out. Fails if the corners don't form one.
+  void adjustScanPage(
+      {required int id,
+      required List<double> corners,
+      required int quarterTurns});
+
   /// The open vault's backup, or `None` if it is off.
   Future<BackupStatus?> backupStatus();
 
@@ -47,6 +50,9 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// [`VaultApi::verify_passphrase`] or an unlock with the recovery phrase
   /// first.
   Future<void> changePassphrase({required List<int> passphrase});
+
+  /// Drops the scan.
+  void clearScan();
 
   /// Records that the user wrote down the current recovery phrase.
   Future<void> confirmRecoveryPhrase();
@@ -78,6 +84,9 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Forgets a [`BackupProblem::RolledBack`] warning.
   Future<void> dismissBackupWarning();
+
+  /// A document's fields, with its full number.
+  Future<DocumentDetails> documentDetails({required String id});
 
   /// Turns backup on for the open vault, or changes whether it waits for
   /// Wi-Fi. Kotlin does the uploading (`BackupWorker.kt`).
@@ -143,6 +152,14 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// does this too.
   Future<void> prepareBackup();
 
+  /// Reads the text of one page that hasn't been read yet, which takes
+  /// seconds, and makes it searchable. Returns its document's id, or `None`
+  /// if every page is done. Locking stops it.
+  Future<String?> readNextText();
+
+  /// The picture (JPEG) of a document's page, counted from 0.
+  Future<Uint8List> readPage({required String id, required int page});
+
   /// Streams an item's plaintext to Dart in chunks of up to 64 KiB.
   ///
   /// The stream always finishes with exactly one event whose `end` is
@@ -169,6 +186,9 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// Removes the platform key slot.
   Future<void> removePlatformKey();
 
+  /// Takes a page out of the scan.
+  void removeScanPage({required int id});
+
   /// Renames an album.
   Future<void> renameAlbum({required String id, required String name});
 
@@ -176,7 +196,25 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// words. Show once, never store. The old phrase stops working.
   Future<String> renewRecoveryPhrase();
 
-  /// Prefix search over names, OCR text and document types.
+  /// Saves the scan as a document: an encrypted PDF and pictures of its
+  /// pages. The scan stays if that fails.
+  Future<VaultItem> saveScan(
+      {required String name,
+      required PlatformInt64 createdAt,
+      required DocumentDetails details});
+
+  /// The pages of the scan that is being made, in order. It is only in
+  /// memory, and locking wipes it.
+  List<ScannedPage> scanPages();
+
+  /// The photo a page is cut from (JPEG).
+  Future<Uint8List> scanPhoto({required int id});
+
+  /// The page cut out and straightened (JPEG), at most `max_side` long.
+  Future<Uint8List> scanPreview({required int id, required int maxSide});
+
+  /// Prefix search over names, text on pages, and document types and
+  /// holders.
   Future<List<VaultItem>> search({required String query});
 
   /// Whether the PIN, pattern or passphrase should open the backup too.
@@ -200,6 +238,12 @@ abstract class VaultApi implements RustOpaqueInterface {
 
   /// Unlocks with the 24-word recovery phrase.
   Future<String> unlockWithRecoveryPhrase({required String words});
+
+  /// Changes a document's name and fields.
+  Future<void> updateDocument(
+      {required String id,
+      required String name,
+      required DocumentDetails details});
 
   /// Number of vaults in this install.
   Future<int> vaultCount();
@@ -344,25 +388,38 @@ class CreatedVault {
           recoveryWords == other.recoveryWords;
 }
 
-/// Document fields.
+/// A document as lists show it.
 class DocumentInfo {
   final String docType;
+  final String? holder;
 
-  /// Unix seconds.
+  /// Day of expiry as Unix seconds (midnight UTC).
   final PlatformInt64? expiryDate;
 
-  /// Already masked, e.g. "•••• 1234". Use [`mask_number`].
+  /// E.g. "•••• 1234". `VaultApi::document_details` has it in full.
   final String? maskedNumber;
+  final int pageCount;
+
+  /// Pages whose text can't be searched yet.
+  final int unreadPages;
 
   const DocumentInfo({
     required this.docType,
+    this.holder,
     this.expiryDate,
     this.maskedNumber,
+    required this.pageCount,
+    required this.unreadPages,
   });
 
   @override
   int get hashCode =>
-      docType.hashCode ^ expiryDate.hashCode ^ maskedNumber.hashCode;
+      docType.hashCode ^
+      holder.hashCode ^
+      expiryDate.hashCode ^
+      maskedNumber.hashCode ^
+      pageCount.hashCode ^
+      unreadPages.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -370,8 +427,11 @@ class DocumentInfo {
       other is DocumentInfo &&
           runtimeType == other.runtimeType &&
           docType == other.docType &&
+          holder == other.holder &&
           expiryDate == other.expiryDate &&
-          maskedNumber == other.maskedNumber;
+          maskedNumber == other.maskedNumber &&
+          pageCount == other.pageCount &&
+          unreadPages == other.unreadPages;
 }
 
 /// What to import.
@@ -382,7 +442,6 @@ class ImportOptions {
   /// Unix seconds.
   final PlatformInt64 createdAt;
   final String? albumId;
-  final DocumentInfo? document;
   final String? ocrText;
 
   /// JPEG/PNG preview rendered by the app (video, HEIC, PDF). Re-encoded.
@@ -393,7 +452,6 @@ class ImportOptions {
     required this.kind,
     required this.createdAt,
     this.albumId,
-    this.document,
     this.ocrText,
     this.thumbnail,
   });
@@ -404,7 +462,6 @@ class ImportOptions {
       kind.hashCode ^
       createdAt.hashCode ^
       albumId.hashCode ^
-      document.hashCode ^
       ocrText.hashCode ^
       thumbnail.hashCode;
 
@@ -417,7 +474,6 @@ class ImportOptions {
           kind == other.kind &&
           createdAt == other.createdAt &&
           albumId == other.albumId &&
-          document == other.document &&
           ocrText == other.ocrText &&
           thumbnail == other.thumbnail;
 }

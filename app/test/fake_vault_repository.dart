@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:vault/src/rust/api/documents.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
@@ -262,6 +263,7 @@ class FakeVaultRepository implements VaultRepository {
   Future<void> lock() async {
     lockCalls++;
     _unlocked = false;
+    _scan.clear();
   }
 
   void _requireUnlocked() {
@@ -301,7 +303,9 @@ class FakeVaultRepository implements VaultRepository {
     final q = query.toLowerCase();
     return [
       for (final (item, _) in _items.values)
-        if (item.name.toLowerCase().contains(q)) item,
+        if (item.name.toLowerCase().contains(q) ||
+            (_texts[item.id]?.toLowerCase().contains(q) ?? false))
+          item,
     ];
   }
 
@@ -399,6 +403,176 @@ class FakeVaultRepository implements VaultRepository {
       ),
       bytes,
     );
+  }
+
+  final List<ScannedPage> _scan = [];
+  int _nextPage = 0;
+
+  /// Fields of the documents, and the text that was read on them.
+  final Map<String, DocumentDetails> _details = {};
+  final Map<String, String> _texts = {};
+
+  /// What [readNextText] finds on every page.
+  String textOnPages = '';
+
+  /// Completes the next [readNextText]; lets tests see it running.
+  Completer<void>? readGate;
+
+  /// Makes the running [readNextText] fail once it goes on, as after a lock.
+  bool failNextRead = false;
+
+  @override
+  int maxScanPages = 30;
+
+  /// What Android does once it has a photo of a page.
+  int addScanPage() {
+    _requireUnlocked();
+    _scan.add(
+      ScannedPage(
+        id: _nextPage++,
+        width: 300,
+        height: 400,
+        corners: Float64List.fromList([0.1, 0.1, 0.9, 0.1, 0.9, 0.9, 0.1, 0.9]),
+        quarterTurns: 0,
+      ),
+    );
+    return _scan.last.id;
+  }
+
+  @override
+  List<ScannedPage> scanPages() => [..._scan];
+
+  @override
+  Future<Uint8List> scanPhoto(int page) async => Uint8List.fromList(thumbnail!);
+
+  @override
+  Future<Uint8List> scanPreview(int page, {required int maxSide}) async =>
+      Uint8List.fromList(thumbnail!);
+
+  @override
+  void adjustScanPage(int page, List<double> corners, int quarterTurns) {
+    // The real check is tested in vault_scan.
+    if (corners[0] >= corners[2]) {
+      throw const VaultException(VaultError.invalidInput);
+    }
+    final i = _scan.indexWhere((p) => p.id == page);
+    _scan[i] = ScannedPage(
+      id: page,
+      width: _scan[i].width,
+      height: _scan[i].height,
+      corners: Float64List.fromList(corners),
+      quarterTurns: quarterTurns,
+    );
+  }
+
+  @override
+  void removeScanPage(int page) => _scan.removeWhere((p) => p.id == page);
+
+  @override
+  void clearScan() => _scan.clear();
+
+  @override
+  Future<VaultItem> saveScan(String name, DocumentDetails details) async {
+    _write();
+    final item = addDocument(name, pages: _scan.length, details: details);
+    _scan.clear();
+    return item;
+  }
+
+  /// Puts a document into the open vault. Its pages haven't been read yet.
+  VaultItem addDocument(
+    String name, {
+    int pages = 1,
+    DocumentDetails details = const DocumentDetails(docType: ''),
+  }) {
+    final id = 'item${_nextId++}';
+    _details[id] = details;
+    return _putDocument(id, name, pages, unread: pages);
+  }
+
+  VaultItem _putDocument(
+    String id,
+    String name,
+    int pages, {
+    required int unread,
+  }) {
+    final details = _details[id]!;
+    final number = details.number;
+    final item = VaultItem(
+      id: id,
+      kind: ItemKind.document,
+      name: name,
+      createdAt: 0,
+      size: 1000,
+      hasThumbnail: thumbnail != null,
+      document: DocumentInfo(
+        docType: details.docType,
+        holder: details.holder,
+        expiryDate: details.expiryDate,
+        maskedNumber: number == null
+            ? null
+            : '•••• ${number.substring(number.length - 4)}',
+        pageCount: pages,
+        unreadPages: unread,
+      ),
+    );
+    _items[id] = (item, Uint8List(0));
+    return item;
+  }
+
+  @override
+  Future<DocumentDetails> documentDetails(String id) async {
+    _requireUnlocked();
+    return _details[id] ?? (throw const VaultException(VaultError.notFound));
+  }
+
+  @override
+  Future<void> updateDocument(
+    String id,
+    String name,
+    DocumentDetails details,
+  ) async {
+    _write();
+    String? tidy(String? text) => (text ?? '').isEmpty ? null : text;
+    _details[id] = DocumentDetails(
+      docType: details.docType,
+      holder: tidy(details.holder),
+      number: tidy(details.number),
+      issueDate: details.issueDate,
+      expiryDate: details.expiryDate,
+    );
+    final old = _items[id]!.$1.document!;
+    _putDocument(id, name, old.pageCount, unread: old.unreadPages);
+  }
+
+  @override
+  Future<Uint8List> readPage(String id, int page) async {
+    _requireUnlocked();
+    return Uint8List.fromList(thumbnail!);
+  }
+
+  @override
+  Future<String?> readNextText() async {
+    _requireUnlocked();
+    for (final (item, _) in [..._items.values]) {
+      final document = item.document;
+      if (document == null || document.unreadPages == 0) continue;
+      await readGate?.future;
+      _requireUnlocked();
+      if (failNextRead) {
+        failNextRead = false;
+        throw const VaultException(VaultError.locked);
+      }
+      _texts[item.id] = '${_texts[item.id] ?? ''} $textOnPages';
+      _putDocument(
+        item.id,
+        item.name,
+        document.pageCount,
+        unread: document.unreadPages - 1,
+      );
+      return item.id;
+    }
+    return null;
   }
 
   /// The open vault's backup. Tests change it directly.

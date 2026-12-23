@@ -2,8 +2,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault/src/rust/api/vault.dart';
 
-/// What to choose from the phone.
-enum PickKind { media, files }
+/// What to choose from the phone. The names must match `MediaTransfer.kt`.
+enum PickKind {
+  /// Photos and videos.
+  media,
+  files,
+
+  /// Photos of a document.
+  photos,
+
+  /// One PDF.
+  pdf,
+}
 
 /// Why moving something in or out of the vault failed.
 enum TransferFailure {
@@ -15,6 +25,9 @@ enum TransferFailure {
 
   /// The phone couldn't read the picked item.
   unreadable,
+
+  /// A PDF with more pages than a document can have.
+  tooLong,
 
   /// Not available on this device.
   unsupported,
@@ -43,6 +56,17 @@ class ImportedItem {
   final bool canDeleteOriginal;
 }
 
+/// A photo that is now a page of the scan.
+class ScannedPhoto {
+  const ScannedPhoto({required this.page, required this.canDeleteOriginal});
+
+  /// The page's id.
+  final int page;
+
+  /// Like [ImportedItem.canDeleteOriginal].
+  final bool canDeleteOriginal;
+}
+
 /// Moves items between the phone and the vault.
 ///
 /// Their content never enters Dart: Android streams it straight to and from
@@ -62,7 +86,17 @@ abstract interface class MediaTransfer {
     String? albumId,
   });
 
-  /// Makes a running [import] stop with [TransferFailure.cancelled].
+  /// Adds the picked photo at [index] to the unsaved scan.
+  Future<ScannedPhoto> scan(int index);
+
+  /// Encrypts the picked PDF into the vault as a document, with a picture of
+  /// each page.
+  Future<ImportedItem> importPdf({
+    required void Function(double) onProgress,
+  });
+
+  /// Makes a running [import] or [importPdf] stop with
+  /// [TransferFailure.cancelled].
   Future<void> cancelImport();
 
   /// Asks the user, on an Android screen, to delete the originals at
@@ -105,12 +139,39 @@ class PlatformMediaTransfer implements MediaTransfer {
     required void Function(double) onProgress,
     String? albumId,
   }) async {
+    return await _import(
+      'import',
+      {'index': index, 'albumId': albumId},
+      onProgress,
+    );
+  }
+
+  @override
+  Future<ImportedItem> importPdf({
+    required void Function(double) onProgress,
+  }) =>
+      _import('importPdf', const {'index': 0}, onProgress);
+
+  @override
+  Future<ScannedPhoto> scan(int index) async {
+    final reply = await _invoke<Map<Object?, Object?>>(
+      'scan',
+      {'index': index},
+    );
+    if (reply case {'page': final int page, 'deletable': final bool can}) {
+      return ScannedPhoto(page: page, canDeleteOriginal: can);
+    }
+    throw const TransferException(TransferFailure.failed);
+  }
+
+  Future<ImportedItem> _import(
+    String method,
+    Map<String, Object?> arguments,
+    void Function(double) onProgress,
+  ) async {
     _onProgress = onProgress;
     try {
-      final reply = await _invoke<Map<Object?, Object?>>(
-        'import',
-        {'index': index, 'albumId': albumId},
-      );
+      final reply = await _invoke<Map<Object?, Object?>>(method, arguments);
       if (reply case {'id': final String id, 'deletable': final bool can}) {
         return ImportedItem(id: id, canDeleteOriginal: can);
       }
@@ -137,7 +198,11 @@ class PlatformMediaTransfer implements MediaTransfer {
   @override
   Future<void> export(VaultItem item) => _invoke<void>('export', {
         'id': item.id,
-        'name': item.name,
+        // Only the PDF of a document is exported, whatever it is called.
+        'name': item.kind == ItemKind.document &&
+                !item.name.toLowerCase().endsWith('.pdf')
+            ? '${item.name}.pdf'
+            : item.name,
         'createdAt': item.createdAt,
         // Must match MediaTransfer.kt.
         'kind': switch (item.kind) {

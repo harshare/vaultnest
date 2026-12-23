@@ -8,7 +8,8 @@ No accounts, no ads, no third-party tracking SDKs. All content is encrypted on d
 ## Repo layout
 
 - `/core`: Rust crate `vault_core`. All crypto and encrypted storage. No UI, no platform code.
-- `/app`: Flutter app (Android first, iOS later). `/app/rust` is the `vault_bridge` crate that exposes `/core` to Dart through flutter_rust_bridge.
+- `/scan`: Rust crate `vault_scan`. Finds pages in photos, reads their text and writes PDFs. In memory only: no files, no network, no crypto.
+- `/app`: Flutter app (Android first, iOS later). `/app/rust` is the `vault_bridge` crate that exposes `/core` and `/scan` to Dart through flutter_rust_bridge.
 - `/docs`: `threat-model.md`, `architecture.md`.
 
 ## Security rules (non-negotiable)
@@ -32,6 +33,10 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
+
+### /scan (Rust)
+
+Same commands as `/core`, in `scan`. The text models are in `scan/models/`; its README says how they were made.
 
 ### /app/rust (bridge crate)
 
@@ -73,6 +78,9 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - Bridge streams report failure in-stream (final event with `end`/`error`), never by returning `Err` from a stream function.
 - Never write plaintext to disk. The only exception is an export the user confirmed. Media goes between Android and Rust through `MediaTransfer.kt`, `VaultPlayer.kt` and `VaultCamera.kt`, never through Dart or a temp file.
 - CameraX is pinned: `VaultMuxer.kt` uses a hook that isn't public API. Check it when raising the version, and run `integration_test/camera_test.dart` on a device.
+- **Documents:** no network anywhere in scanning, importing, reading or searching. `scan/tests/no_network.rs` and `app/test/no_network_test.dart` enforce it; don't loosen their lists. No ML Kit: it sends usage data to Google.
+- Unsaved scans live in `app/rust/src/documents.rs` and are wiped on lock. Anything slow there must take a `Session` first and check it before it stores a result, and must not hold the store's lock while it computes.
+- Limits of the free version come from `entitlementsProvider`. They only stop things from being added.
 - Backup logic lives in `core/src/backup/` behind the `Remote` trait; `DriveRemote.kt` only moves ciphertext. Uploads run while the vault is locked, so they must never need a key. `core/tests/backup_restore.rs` must pass before every release.
 - Show photos and thumbnails with `VaultImage`, not `Image.memory`. Wrap long work in `VaultController.whileBusy`, and system screens in `whileAway`.
 - **Decoy:** nothing in the UI may show that another vault exists, or that this one is a decoy. Settings and status come from the open vault only; anything that belongs to the whole phone (a stored key, a running upload) must not contradict them. `docs/architecture.md`, "The decoy", lists how each feature does this.

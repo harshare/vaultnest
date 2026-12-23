@@ -12,9 +12,7 @@ use std::sync::{Arc, RwLockReadGuard, RwLockWriteGuard};
 
 use flutter_rust_bridge::frb;
 use vault_core::backup::{self, RestoreSecret};
-use vault_core::store::{
-    self, AlbumId, DocumentFields, ImportRequest, ItemId, ItemMeta, ItemType, ListFilter,
-};
+use vault_core::store::{AlbumId, ImportRequest, ItemId, ItemMeta, ItemType, ListFilter};
 use vault_core::strength::{self, Strength};
 use vault_core::{CoreError, KdfParams, RecoveryPhrase, VaultStore};
 use zeroize::Zeroize;
@@ -181,14 +179,18 @@ impl From<ItemType> for ItemKind {
     }
 }
 
-/// Document fields.
+/// A document as lists show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentInfo {
     pub doc_type: String,
-    /// Unix seconds.
+    pub holder: Option<String>,
+    /// Day of expiry as Unix seconds (midnight UTC).
     pub expiry_date: Option<i64>,
-    /// Already masked, e.g. "•••• 1234". Use [`mask_number`].
+    /// E.g. "•••• 1234". `VaultApi::document_details` has it in full.
     pub masked_number: Option<String>,
+    pub page_count: u32,
+    /// Pages whose text can't be searched yet.
+    pub unread_pages: u32,
 }
 
 /// One item's metadata.
@@ -223,7 +225,6 @@ pub struct ImportOptions {
     /// Unix seconds.
     pub created_at: i64,
     pub album_id: Option<String>,
-    pub document: Option<DocumentInfo>,
     pub ocr_text: Option<String>,
     /// JPEG/PNG preview rendered by the app (video, HEIC, PDF). Re-encoded.
     pub thumbnail: Option<Vec<u8>>,
@@ -297,16 +298,10 @@ pub struct BackupSummary {
     pub size: i64,
 }
 
-/// Masks a document number to its last 4 characters.
-#[frb(sync)]
-pub fn mask_number(number: String) -> String {
-    store::mask_number(&number)
-}
-
 /// Handle to all vaults under one directory. Opaque to Dart.
 #[frb(opaque)]
 pub struct VaultApi {
-    store: Arc<SharedStore>,
+    pub(crate) store: Arc<SharedStore>,
 }
 
 impl VaultApi {
@@ -520,7 +515,8 @@ impl VaultApi {
         Ok(self.read()?.list(filter)?.iter().map(to_item).collect())
     }
 
-    /// Prefix search over names, OCR text and document types.
+    /// Prefix search over names, text on pages, and document types and
+    /// holders.
     pub fn search(&self, query: String) -> Result<Vec<VaultItem>, VaultError> {
         Ok(self.read()?.search(&query)?.iter().map(to_item).collect())
     }
@@ -744,11 +740,6 @@ pub(crate) fn parse_album(id: &str) -> Result<AlbumId, VaultError> {
 fn to_request(o: ImportOptions) -> Result<ImportRequest, VaultError> {
     let mut request = ImportRequest::new(o.name, o.kind.into(), o.created_at);
     request.album = o.album_id.as_deref().map(parse_album).transpose()?;
-    request.document = o.document.map(|d| DocumentFields {
-        doc_type: d.doc_type,
-        expiry_date: d.expiry_date,
-        masked_number: d.masked_number,
-    });
     request.ocr_text = o.ocr_text;
     request.thumbnail = o.thumbnail;
     Ok(request)
@@ -758,7 +749,7 @@ fn to_i64(size: u64) -> i64 {
     i64::try_from(size).unwrap_or(i64::MAX)
 }
 
-fn to_item(m: &ItemMeta) -> VaultItem {
+pub(crate) fn to_item(m: &ItemMeta) -> VaultItem {
     VaultItem {
         id: m.id.to_hex(),
         kind: m.item_type.into(),
@@ -769,8 +760,11 @@ fn to_item(m: &ItemMeta) -> VaultItem {
         has_thumbnail: m.thumbnail_blob.is_some(),
         document: m.document.as_ref().map(|d| DocumentInfo {
             doc_type: d.doc_type.clone(),
+            holder: d.holder.clone(),
             expiry_date: d.expiry_date,
             masked_number: d.masked_number.clone(),
+            page_count: m.pages.len() as u32,
+            unread_pages: m.pages.iter().filter(|p| p.text.is_none()).count() as u32,
         }),
         ocr_text: m.ocr_text.clone(),
     }

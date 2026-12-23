@@ -376,6 +376,7 @@ fn unpadded_items_can_still_be_read_and_short_ones_fail() {
     );
     let meta: ItemMeta = serde_json::from_str(&old).expect("parse");
     assert_eq!(meta.thumbnail_size, None);
+    assert!(meta.pages.is_empty());
 }
 
 /// Backup storage in memory: names and sizes.
