@@ -258,3 +258,54 @@ fn both_vaults_need_the_key_and_keep_different_passphrases() {
     f.device.set_broken(false);
     assert_eq!(change(&mut f, b"195027"), Ok(()));
 }
+
+#[test]
+fn a_new_recovery_phrase_works_without_the_device_key() {
+    // Also for a vault that is changed over at the same time.
+    for old in [false, true] {
+        let (mut f, words) = if old {
+            let (f, created) = old_vault();
+            (f, created.recovery_phrase)
+        } else {
+            let mut f = fixture();
+            let created = f.store.create_vault(PIN, KdfParams::TEST).expect("create");
+            (f, created.recovery_phrase)
+        };
+        let vault = f.store.unlock_with_recovery_phrase(&words).expect("words");
+        f.store.confirm_recovery_phrase().expect("confirm");
+        f.store.verify_passphrase(PIN).expect("verify");
+        assert!(f.header(vault).is_device_bound());
+
+        // Stopping halfway keeps the old phrase.
+        let lost = f.store.renew_recovery_phrase().expect("renew");
+        assert_eq!(f.store.unlock(PIN), Ok(vault));
+        let mut other = f.elsewhere(None);
+        assert_eq!(
+            other.unlock_with_recovery_phrase(&lost),
+            Err(CoreError::Decrypt)
+        );
+        assert_eq!(other.unlock_with_recovery_phrase(&words), Ok(vault));
+
+        f.store.verify_passphrase(PIN).expect("verify");
+        let new = f.store.renew_recovery_phrase().expect("renew");
+        f.store.confirm_recovery_phrase().expect("confirm");
+        assert!(f.header(vault).is_device_bound());
+        assert_eq!(f.store.unlock(PIN), Ok(vault), "the PIN stays");
+        let mut other = f.elsewhere(None);
+        assert_eq!(
+            other.unlock_with_recovery_phrase(&words),
+            Err(CoreError::Decrypt)
+        );
+        assert_eq!(other.unlock_with_recovery_phrase(&new), Ok(vault));
+
+        // The way back in when the phone has lost its key.
+        let device = Arc::new(FakeDevice::new());
+        let mut reset = f.elsewhere(Some(device));
+        assert_eq!(reset.unlock(PIN), Err(LOST));
+        reset.unlock_with_recovery_phrase(&new).expect("new words");
+        reset
+            .change_passphrase(b"another", KdfParams::TEST)
+            .expect("new PIN");
+        assert_eq!(reset.unlock(b"another"), Ok(vault));
+    }
+}

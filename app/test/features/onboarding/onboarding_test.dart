@@ -46,17 +46,15 @@ void main() {
     await tapText(tester, 'Create vault');
   }
 
-  Future<void> answer(WidgetTester tester, List<String> words) async {
-    for (final (i, word) in words.indexed) {
-      await enter(tester, 'word$i', word);
-    }
+  Future<void> answer(WidgetTester tester, String words) async {
+    await enter(tester, 'recovery', words);
     await tapText(tester, 'Continue');
   }
 
   Future<void> toBiometrics(WidgetTester tester) async {
     await toPhrase(tester);
     await tapText(tester, "I've written them down");
-    await answer(tester, ['word2', 'word9', 'word24']);
+    await answer(tester, repo.recoveryWords);
   }
 
   testWidgets('three welcome screens, then create', (tester) async {
@@ -156,45 +154,61 @@ void main() {
     expect(find.text('Draw your pattern to unlock.'), findsOneWidget);
   });
 
-  testWidgets('three words must match before continuing', (tester) async {
+  testWidgets('all words must match before continuing', (tester) async {
     await toPhrase(tester);
-    expect(find.text('24. word24'), findsOneWidget);
+    expect(find.text('24. wordx'), findsOneWidget);
     await tapText(tester, "I've written them down");
-    expect(find.text('Word 2'), findsOneWidget);
-    expect(find.text('Word 9'), findsOneWidget);
-    expect(find.text('Word 24'), findsOneWidget);
-    expect(find.textContaining('word24'), findsNothing);
+    expect(find.textContaining('wordx'), findsNothing);
 
-    await answer(tester, ['word2', 'word8', 'word24']);
-    expect(find.textContaining("Those words don't match"), findsOneWidget);
+    final wrong = repo.recoveryWords.split(' ');
+    wrong[8] = 'wordtypo';
+    await answer(tester, wrong.join(' '));
+    expect(
+      find.textContaining('Word 9 ("wordtypo") isn\'t the word we showed you'),
+      findsOneWidget,
+    );
+    wrong[2] = 'wordd';
+    await answer(tester, wrong.join(' '));
+    expect(
+      find.textContaining('Words 3 ("wordd") and 9 ("wordtypo") aren\'t'),
+      findsOneWidget,
+    );
     expect(repo.phraseConfirmed, isFalse);
 
+    // Another look keeps what was typed.
     await tapText(tester, 'Show the words again');
-    expect(find.text('9. word9'), findsOneWidget);
+    expect(find.text('9. wordi'), findsOneWidget);
+    expect(find.text('Stop and keep my old words'), findsNothing);
     await tapText(tester, "I've written them down");
-    await answer(tester, [' Word2', 'WORD9 ', 'word24']);
+    expect(find.text(wrong.join(' ')), findsOneWidget);
+    expect(find.text('24 of 24 words'), findsOneWidget);
+
+    await answer(tester, ' ${repo.recoveryWords.toUpperCase()}\n');
     expect(repo.phraseConfirmed, isTrue);
     expect(container.read(setupProvider), isA<SetupBiometrics>());
+  });
+
+  testWidgets('the words are in one column', (tester) async {
+    await toPhrase(tester);
+    final places = [
+      for (final (i, word) in repo.recoveryWords.split(' ').indexed)
+        tester.getTopLeft(
+          find.text('${i + 1}. $word', skipOffstage: false),
+        ),
+    ];
+    for (var i = 1; i < places.length; i++) {
+      expect(places[i].dx, places.first.dx);
+      expect(places[i].dy, greaterThan(places[i - 1].dy));
+    }
   });
 
   testWidgets('a failed save does not count as confirmed', (tester) async {
     await toPhrase(tester);
     await tapText(tester, "I've written them down");
     repo.failWrites = true;
-    await answer(tester, ['word2', 'word9', 'word24']);
+    await answer(tester, repo.recoveryWords);
     expect(find.text('Something went wrong. Try again.'), findsOneWidget);
     expect(container.read(setupProvider), isA<SetupConfirmPhrase>());
-  });
-
-  testWidgets('picks three different random words, in order', (tester) async {
-    final plain = ProviderContainer();
-    addTearDown(plain.dispose);
-    for (var i = 0; i < 50; i++) {
-      final positions = plain.read(confirmPositionsProvider)(24);
-      expect(positions.toSet().length, 3);
-      expect(positions, orderedEquals([...positions]..sort()));
-      expect(positions.every((p) => p >= 0 && p < 24), isTrue);
-    }
   });
 
   testWidgets('biometrics: turning on enrols, then backup, then home', (
@@ -274,15 +288,15 @@ void main() {
     await tester.tap(find.byTooltip('Lock vault'));
     await tester.pumpAndSettle();
     expect(container.read(setupProvider), isNull);
-    expect(find.textContaining('word1'), findsNothing);
+    expect(find.textContaining('worda'), findsNothing);
 
     await enter(tester, 'passphrase', '839201');
     await tapText(tester, 'Unlock');
     expect(find.text('Finish saving your recovery phrase'), findsOneWidget);
     await tapText(tester, 'Show new recovery phrase');
-    expect(find.text('1. fresh1'), findsOneWidget);
+    expect(find.text('1. fresha'), findsOneWidget);
     await tapText(tester, "I've written them down");
-    await answer(tester, ['fresh2', 'fresh9', 'fresh24']);
+    await answer(tester, FakeVaultRepository.fakeWords('fresh'));
     expect(repo.phraseConfirmed, isTrue);
     expect(container.read(vaultControllerProvider), isA<VaultUnlocked>());
   });

@@ -19,11 +19,13 @@ class SetupScreen extends ConsumerWidget {
     return switch (ref.watch(setupProvider)) {
       SetupNewSecret() => const _NewSecretStep(),
       SetupInterrupted() => const _InterruptedStep(),
-      SetupShowPhrase(:final words) => RecoveryPhraseScreen(words: words),
+      SetupShowPhrase(:final words, :final replacing) =>
+        RecoveryPhraseScreen(words: words, replacing: replacing),
       SetupDecoyPhrase(:final words) =>
         RecoveryPhraseScreen(words: words, forDecoy: true),
-      SetupConfirmPhrase(:final positions) =>
-        ConfirmPhraseScreen(positions: positions),
+      SetupConfirmPhrase(:final typed, :final replacing) =>
+        ConfirmPhraseScreen(typed: typed, replacing: replacing),
+      SetupPhraseReplaced() => const _PhraseReplacedStep(),
       SetupBiometrics() => const _BiometricStep(),
       SetupBackup() => const _BackupStep(),
       // For the frame before the router leaves this screen.
@@ -128,8 +130,8 @@ class _NewSecretStepState extends ConsumerState<_NewSecretStep> {
       children: [
         NewSecretForm(
           title: 'Choose a new PIN, pattern or passphrase',
-          message: 'It replaces the one you forgot. Your recovery phrase '
-              'stays the same.',
+          message: 'It replaces your old PIN, pattern or passphrase, which '
+              'will no longer work. Your recovery phrase stays the same.',
           submitLabel: 'Save',
           busy: _busy,
           error: _error,
@@ -186,6 +188,34 @@ class _InterruptedStepState extends ConsumerState<_InterruptedStep> {
         FilledButton(
           onPressed: _busy ? null : _renew,
           child: const Text('Show new recovery phrase'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PhraseReplacedStep extends ConsumerWidget {
+  const _PhraseReplacedStep();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final backup = ref.watch(backupStatusProvider).value;
+    return _StepScaffold(
+      children: [
+        ..._heading(
+          context,
+          Icons.check_circle_outline,
+          'Your new recovery words work now',
+          backup == null || backup.deleting
+              ? 'The old ones no longer do, so throw them away.'
+              : 'The old ones no longer open this vault. Keep them until the '
+                  'next backup is finished: the one you have now still opens '
+                  'with them. Then throw them away.',
+        ),
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: ref.read(setupProvider.notifier).phraseReplacedDone,
+          child: const Text('Done'),
         ),
       ],
     );

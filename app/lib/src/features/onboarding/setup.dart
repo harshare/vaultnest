@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault/src/features/reminders/reminder_service.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
@@ -26,19 +24,34 @@ final class SetupInterrupted extends SetupStep {
 
 /// Show the recovery phrase.
 final class SetupShowPhrase extends SetupStep {
-  const SetupShowPhrase(this.words);
+  const SetupShowPhrase(this.words, {this.typed = '', this.replacing = false});
 
   final List<String> words;
+
+  /// What the user has typed back so far, to go on with after another look.
+  final String typed;
+
+  /// Whether the words are to replace ones that still work, so the user can
+  /// stop here and keep those.
+  final bool replacing;
 }
 
-/// Ask for a few of the words, to check they were written down.
+/// Ask for all the words, to check they were written down.
 final class SetupConfirmPhrase extends SetupStep {
-  const SetupConfirmPhrase(this.words, this.positions);
+  const SetupConfirmPhrase(
+    this.words, {
+    this.typed = '',
+    this.replacing = false,
+  });
 
   final List<String> words;
+  final String typed;
+  final bool replacing;
+}
 
-  /// Indexes into [words] to ask for, ascending.
-  final List<int> positions;
+/// The new recovery phrase has replaced the old one.
+final class SetupPhraseReplaced extends SetupStep {
+  const SetupPhraseReplaced();
 }
 
 /// Show the recovery phrase of a decoy that was just made.
@@ -57,17 +70,6 @@ final class SetupBiometrics extends SetupStep {
 final class SetupBackup extends SetupStep {
   const SetupBackup();
 }
-
-/// How many words the user has to type back.
-const confirmWordCount = 3;
-
-/// Picks which words to ask for. Overridden in tests.
-final confirmPositionsProvider = Provider<List<int> Function(int wordCount)>(
-  (ref) => (wordCount) {
-    final all = List.generate(wordCount, (i) => i)..shuffle(Random.secure());
-    return all.take(confirmWordCount).toList()..sort();
-  },
-);
 
 /// The current setup step, or `null` when there is nothing left to do. The
 /// router shows `/setup` while it is set. Cleared on lock, which also drops
@@ -152,7 +154,7 @@ class SetupController extends Notifier<SetupStep?> {
     _advance(from: const SetupNewSecret(), to: null);
   }
 
-  /// Replaces the lost recovery phrase and shows the new one. Throws
+  /// Makes a new recovery phrase for the lost one and shows it. Throws
   /// `VaultException` on failure.
   Future<void> renewPhrase() async {
     final words = await ref.read(vaultRepositoryProvider).renewRecoveryPhrase();
@@ -162,39 +164,76 @@ class SetupController extends Notifier<SetupStep?> {
     );
   }
 
-  /// The user says the words are written down: ask for some of them.
+  /// Makes new words for the open vault and shows them. The old ones work
+  /// until [confirmWords]. Needs `VaultController.verifySecret` first. Throws
+  /// `VaultException` on failure.
+  Future<void> replacePhrase() async {
+    final vault = ref.read(vaultControllerProvider);
+    final words = await ref.read(vaultRepositoryProvider).renewRecoveryPhrase();
+    // Unless it locked meanwhile.
+    if (identical(ref.read(vaultControllerProvider), vault)) {
+      state = SetupShowPhrase(words.split(' '), replacing: true);
+    }
+  }
+
+  /// Stops that: the old words stay.
+  Future<void> keepOldPhrase() async {
+    final replacing = switch (state) {
+      SetupShowPhrase(:final replacing) => replacing,
+      SetupConfirmPhrase(:final replacing) => replacing,
+      _ => false,
+    };
+    if (!replacing) return;
+    state = null;
+    try {
+      await ref.read(vaultRepositoryProvider).cancelRecoveryPhrase();
+    } on VaultException {
+      // Locked, which forgets them as well.
+    }
+  }
+
+  /// The user says the words are written down: ask for them.
   void askForWords() {
-    if (state case SetupShowPhrase(:final words)) {
-      state = SetupConfirmPhrase(
-        words,
-        ref.read(confirmPositionsProvider)(words.length),
-      );
+    if (state
+        case SetupShowPhrase(:final words, :final typed, :final replacing)) {
+      state = SetupConfirmPhrase(words, typed: typed, replacing: replacing);
     }
   }
 
-  /// Back from the question to the full phrase.
-  void showWordsAgain() {
-    if (state case SetupConfirmPhrase(:final words)) {
-      state = SetupShowPhrase(words);
+  /// Back from the question to the full phrase. Keeps what was [typed].
+  void showWordsAgain(String typed) {
+    if (state case SetupConfirmPhrase(:final words, :final replacing)) {
+      state = SetupShowPhrase(words, typed: typed, replacing: replacing);
     }
   }
 
-  /// Checks [answers] against the asked-for words. Moves on and returns
-  /// true if all match. Throws `VaultException` if that can't be saved.
-  Future<bool> confirmWords(List<String> answers) async {
+  /// Compares [answers] with the phrase and returns the positions that are
+  /// wrong, counted from 0. Moves on if there are none. Throws
+  /// `VaultException` if that can't be saved.
+  Future<List<int>> confirmWords(List<String> answers) async {
     final step = state;
-    if (step is! SetupConfirmPhrase) return false;
-    for (final (i, position) in step.positions.indexed) {
-      if (answers[i].trim().toLowerCase() != step.words[position]) return false;
-    }
+    if (step is! SetupConfirmPhrase) return const [];
+    final wrong = [
+      for (final (i, word) in step.words.indexed)
+        if (i >= answers.length || answers[i] != word) i,
+    ];
+    if (wrong.isNotEmpty) return wrong;
     await ref.read(vaultRepositoryProvider).confirmRecoveryPhrase();
-    final offerBiometrics = await _canOfferBiometrics();
-    _advance(
-      from: step,
-      to: offerBiometrics ? const SetupBiometrics() : const SetupBackup(),
-    );
-    return true;
+    final SetupStep next;
+    if (step.replacing) {
+      next = const SetupPhraseReplaced();
+    } else if (await _canOfferBiometrics()) {
+      next = const SetupBiometrics();
+    } else {
+      next = const SetupBackup();
+    }
+    _advance(from: step, to: next);
+    return const [];
   }
+
+  /// The user has read that the new words work now.
+  void phraseReplacedDone() =>
+      _advance(from: const SetupPhraseReplaced(), to: null);
 
   /// Biometrics turned on, or "Not now".
   void biometricsDone() =>

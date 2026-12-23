@@ -132,12 +132,25 @@ class FakeVaultRepository implements VaultRepository {
   /// Makes this call fail with [VaultError.storage].
   bool failWrites = false;
 
-  static String fakeWords(String prefix) =>
-      [for (var i = 1; i <= 24; i++) '$prefix$i'].join(' ');
+  /// [prefix] with a letter from a to x.
+  static String fakeWords(String prefix) => [
+        for (var i = 0; i < 24; i++) '$prefix${String.fromCharCode(97 + i)}',
+      ].join(' ');
+
+  /// From [renewRecoveryPhrase], until it is confirmed.
+  String? newRecoveryWords;
+
+  /// Words with "typo" in them are not on the list.
+  @override
+  List<int> unknownRecoveryWords(String words) => [
+        for (final (i, word) in words.split(' ').indexed)
+          if (word.contains('typo')) i,
+      ];
 
   void _opened(String vault) {
     _open = vault;
     _failuresBefore = failures;
+    newRecoveryWords = null;
     failures = 0;
     _changeAllowed = false;
     _inSetup = false;
@@ -247,8 +260,13 @@ class FakeVaultRepository implements VaultRepository {
       throw const VaultException(VaultError.internal);
     }
     _changeAllowed = false;
-    phraseConfirmed = false;
-    return recoveryWords = fakeWords('fresh');
+    return newRecoveryWords = fakeWords('fresh');
+  }
+
+  @override
+  Future<void> cancelRecoveryPhrase() async {
+    _requireUnlocked();
+    newRecoveryWords = null;
   }
 
   @override
@@ -260,6 +278,8 @@ class FakeVaultRepository implements VaultRepository {
   @override
   Future<void> confirmRecoveryPhrase() async {
     _write();
+    recoveryWords = newRecoveryWords ?? recoveryWords;
+    newRecoveryWords = null;
     phraseConfirmed = true;
   }
 

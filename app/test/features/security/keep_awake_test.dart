@@ -40,9 +40,7 @@ void main() {
     expect(screenOn, isTrue, reason: 'words shown again');
 
     await tapText(tester, "I've written them down");
-    await enter(tester, 'word0', 'word2');
-    await enter(tester, 'word1', 'word9');
-    await enter(tester, 'word2', 'word24');
+    await enter(tester, 'recovery', repository.recoveryWords);
     await tapText(tester, 'Continue');
     expect(screenOn, isFalse, reason: 'confirmed');
   });

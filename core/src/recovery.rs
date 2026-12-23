@@ -46,6 +46,27 @@ impl RecoveryPhrase {
         Ok(Self(mnemonic))
     }
 
+    /// Which of the typed words are not on the English list, counted from 0.
+    /// Only positions, so that the result says nothing about the words.
+    /// Splits and ignores case like [`RecoveryPhrase::parse`].
+    pub fn unknown_words(phrase: &str) -> Vec<usize> {
+        phrase
+            .split_whitespace()
+            .enumerate()
+            .filter(|(_, typed)| {
+                let mut word = Zeroizing::new(String::with_capacity(2 * typed.len()));
+                word.extend(typed.chars().flat_map(char::to_lowercase));
+                Language::English.find_word(&word).is_none()
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Another copy, also zeroized on drop.
+    pub(crate) fn duplicate(&self) -> Self {
+        Self(self.0.clone())
+    }
+
     /// The phrase as space-separated words, for showing to the user once.
     pub fn to_words(&self) -> Zeroizing<String> {
         let mut out = Zeroizing::new(String::new());
@@ -153,6 +174,22 @@ mod tests {
             RecoveryPhrase::parse(&twelve.to_string()).unwrap_err(),
             CoreError::InvalidRecoveryPhrase
         );
+    }
+
+    #[test]
+    fn unknown_words_gives_every_position() {
+        let words = RecoveryPhrase::generate().expect("generate").to_words();
+        assert!(RecoveryPhrase::unknown_words(&words).is_empty());
+        assert!(RecoveryPhrase::unknown_words(&words.to_uppercase()).is_empty());
+        assert!(RecoveryPhrase::unknown_words("").is_empty());
+
+        let mut list: Vec<&str> = words.split(' ').collect();
+        list[0] = "abandonn";
+        list[7] = "zoo.";
+        list[23] = "\u{130}ce";
+        assert_eq!(RecoveryPhrase::unknown_words(&list.join(" \n")), [0, 7, 23]);
+        // Any number of words.
+        assert_eq!(RecoveryPhrase::unknown_words("abandon nope zoo"), [1]);
     }
 
     #[test]

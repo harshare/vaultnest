@@ -67,7 +67,7 @@ void main() {
     await toChoosing(tester);
     await choose(tester, '471082');
     expect(find.text("Decoy's recovery phrase"), findsOneWidget);
-    expect(find.text('1. decoy1'), findsOneWidget);
+    expect(find.text('1. decoya'), findsOneWidget);
     await tapText(tester, 'Done');
     expect(container.read(setupProvider), isNull);
     expect(repo.currentVaultId, 'v1', reason: 'still in the own vault');

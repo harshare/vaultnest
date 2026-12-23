@@ -151,7 +151,8 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
     return switch (error) {
       null => null,
       VaultError.wrongSecretOrCorrupted =>
-        "Those words don't open a backup in this Google account.",
+        "Those words don't open a backup in this Google account. If you got "
+            'new words after your last backup, use the ones from before.',
       _ => vaultErrorMessage(error),
     };
   }

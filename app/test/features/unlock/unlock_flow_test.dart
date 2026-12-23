@@ -210,6 +210,7 @@ void main() {
       await tapText(tester, 'Save');
       expect(find.textContaining("Couldn't read or write"), findsOneWidget);
       expect(container.read(setupProvider), isA<SetupNewSecret>());
+      expect(find.textContaining('will no longer work'), findsOneWidget);
 
       repo.failWrites = false;
       await enter(tester, 'passphrase', '471082');
@@ -222,10 +223,15 @@ void main() {
     testWidgets('needs 24 words; wrong ones stay locked', (tester) async {
       await start(tester);
       await tapText(tester, 'Forgot your PIN, pattern or passphrase?');
-      await enter(tester, 'recovery', 'word1 word2');
+      await submit(tester, 'worda wordtypo');
       expect(find.text('2 of 24 words'), findsOneWidget);
-      final button = find.widgetWithText(FilledButton, 'Unlock');
-      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(
+        find.textContaining('Type all 24 words. These are 2.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Word 2 ("wordtypo")'), findsOneWidget);
+      await submit(tester, '${repo.recoveryWords} wordx');
+      expect(find.textContaining('These are 25 words'), findsOneWidget);
 
       await submit(tester, FakeVaultRepository.fakeWords('other'));
       expect(find.textContaining("doesn't open a vault"), findsOneWidget);
@@ -237,6 +243,45 @@ void main() {
           VaultError.wrongSecretOrCorrupted,
         ),
       );
+    });
+
+    testWidgets('names the words that are not on the list', (tester) async {
+      await start(tester);
+      await tapText(tester, 'Forgot your PIN, pattern or passphrase?');
+      final words = repo.recoveryWords.split(' ');
+      words[2] = 'typo';
+      await submit(tester, words.join(' '));
+      expect(
+        find.textContaining('Word 3 ("typo") isn\'t a word we use'),
+        findsOneWidget,
+      );
+      // Correcting it clears the message.
+      await enter(tester, 'recovery', repo.recoveryWords);
+      expect(find.textContaining('a word we use'), findsNothing);
+
+      await submit(tester, List.filled(24, 'typo').join(' '));
+      expect(find.textContaining('5 ("typo") and 19 more'), findsOneWidget);
+      expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+    });
+
+    testWidgets('takes words with their numbers, dots and commas', (
+      tester,
+    ) async {
+      await start(tester);
+      await tapText(tester, 'Forgot your PIN, pattern or passphrase?');
+      await submit(
+        tester,
+        [
+          for (final (i, word) in repo.recoveryWords.split(' ').indexed)
+            switch (i % 4) {
+              0 => '${i + 1}.$word',
+              1 => '${i + 1}) ${word.toUpperCase()},',
+              2 => '$word. ',
+              _ => '\u200b$word\u00a0-',
+            },
+        ].join(' '),
+      );
+      expect(container.read(setupProvider), isA<SetupNewSecret>());
     });
 
     testWidgets('locking before choosing a new PIN keeps the old one', (

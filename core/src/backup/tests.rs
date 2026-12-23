@@ -846,6 +846,32 @@ fn only_one_run_at_a_time() {
     p.run(&mut Fake::default()).expect("free again");
 }
 
+#[test]
+fn a_new_recovery_phrase_opens_the_backup_from_the_next_run_on() {
+    let (mut old, words) = backed_up();
+    old.add("a", b"a");
+    let mut remote = Fake::default();
+    assert_eq!(old.back_up(&mut remote), DONE);
+    let opens = |remote: &mut Fake, words: &RecoveryPhrase| {
+        phone()
+            .restore(remote, RestoreSecret::Recovery(words))
+            .map(|_| ())
+    };
+
+    old.store.unlock(PASS).expect("unlock");
+    old.store.verify_passphrase(PASS).expect("verify");
+    let new = old.store.renew_recovery_phrase().expect("renew");
+    old.store.confirm_recovery_phrase().expect("confirm");
+    // Until it is replaced, the stored backup needs the old words.
+    assert_eq!(opens(&mut remote, &words), Ok(()));
+    assert_eq!(opens(&mut remote, &new), Err(CoreError::Decrypt));
+
+    // Nothing else changed, but that is enough for another run.
+    assert_eq!(old.back_up(&mut remote), DONE);
+    assert_eq!(opens(&mut remote, &new), Ok(()));
+    assert_eq!(opens(&mut remote, &words), Err(CoreError::Decrypt));
+}
+
 /// A phone with secure hardware, whose vaults need it.
 fn phone_with_key() -> (Phone, Arc<FakeDevice>) {
     let mut p = phone();

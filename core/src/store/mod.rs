@@ -122,6 +122,9 @@ struct Session {
     /// Whether this is the setup of a new vault: the user just entered its
     /// passphrase, and has not confirmed the recovery phrase before.
     in_setup: bool,
+    /// A new recovery phrase that the user is writing down. It opens nothing
+    /// until [`VaultStore::confirm_recovery_phrase`].
+    new_recovery: Option<RecoveryPhrase>,
     /// Passphrase changes and decoys made since unlock, and when the last one was.
     changes: u32,
     last_change: i64,
@@ -387,9 +390,10 @@ impl VaultStore {
         Ok(())
     }
 
-    /// Replaces the unlocked vault's recovery phrase and returns the new one
-    /// to show once. The old phrase stops working, and the new one is
-    /// unconfirmed until [`VaultStore::confirm_recovery_phrase`].
+    /// Makes a new recovery phrase for the unlocked vault, to show once. It
+    /// replaces the old one in [`VaultStore::confirm_recovery_phrase`], when
+    /// the user has written it down. Until then only the old one works, so
+    /// stopping halfway (a lock, a crash) changes nothing.
     ///
     /// Allowed while the current one is unconfirmed, and once after
     /// [`VaultStore::verify_passphrase`]; otherwise fails with
@@ -401,9 +405,16 @@ impl VaultStore {
             return Err(CoreError::NotVerified);
         }
         s.change_allowed = false;
-        // Unconfirmed first: if we stop in between, the user is asked again.
-        s.change_settings(|s| s.recovery_confirmed = false)?;
-        s.update_header(VaultHeader::renew_recovery_phrase)
+        let phrase = RecoveryPhrase::generate()?;
+        s.new_recovery = Some(phrase.duplicate());
+        Ok(phrase)
+    }
+
+    /// Forgets the phrase from [`VaultStore::renew_recovery_phrase`]. The old
+    /// one stays.
+    pub fn cancel_recovery_phrase(&mut self) -> Result<()> {
+        self.session_mut()?.new_recovery = None;
+        Ok(())
     }
 
     /// Whether the user confirmed writing down the current recovery phrase.
@@ -411,10 +422,23 @@ impl VaultStore {
         Ok(self.session()?.settings.recovery_confirmed)
     }
 
-    /// Records that the user wrote down the current recovery phrase.
+    /// Records that the user wrote down the recovery phrase. If that is a new
+    /// one from [`VaultStore::renew_recovery_phrase`], it replaces the old
+    /// one now, which stops working.
+    ///
+    /// On an error it can be called again.
     pub fn confirm_recovery_phrase(&mut self) -> Result<()> {
-        self.session_mut()?
-            .change_settings(|s| s.recovery_confirmed = true)
+        let s = self.session_mut()?;
+        if let Some(phrase) = s.new_recovery.take() {
+            // The header is replaced in one step, so one of the two phrases
+            // always works.
+            let replaced = s.update_header(|h, mk| h.set_recovery_phrase(mk, &phrase));
+            if replaced.is_err() {
+                s.new_recovery = Some(phrase);
+                return replaced;
+            }
+        }
+        s.change_settings(|s| s.recovery_confirmed = true)
     }
 
     /// Whether the in-vault camera notes where photos and videos were taken.
@@ -940,6 +964,7 @@ impl Session {
             skipped_records: 0,
             change_allowed: false,
             in_setup: false,
+            new_recovery: None,
             changes: 0,
             last_change: 0,
             serial: 0,

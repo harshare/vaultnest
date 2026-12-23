@@ -454,3 +454,33 @@ fn the_search_index_does_not_slow_down_unlocking() {
     found.sort();
     assert_eq!(found, ["tax 2025", "tax 2026"]);
 }
+
+#[test]
+fn new_recovery_phrases_stay_in_their_vault() {
+    let (mut f, decoy_words) = with_decoy();
+    f.store.verify_passphrase(REAL).expect("verify");
+    let real_words = f.store.renew_recovery_phrase().expect("renew");
+    f.store.confirm_recovery_phrase().expect("confirm");
+
+    // Stopping halfway in the decoy doesn't make it ask about its phrase.
+    let decoy = f.store.unlock(DECOY).expect("decoy");
+    f.store.verify_passphrase(DECOY).expect("verify");
+    f.store.renew_recovery_phrase().expect("renew");
+    f.store.unlock(DECOY).expect("decoy");
+    assert_eq!(f.store.recovery_phrase_confirmed(), Ok(true));
+    assert_eq!(
+        f.store.unlock_with_recovery_phrase(&decoy_words),
+        Ok(decoy),
+        "the old one still works"
+    );
+
+    f.store.verify_passphrase(DECOY).expect("verify");
+    let new_words = f.store.renew_recovery_phrase().expect("renew");
+    f.store.confirm_recovery_phrase().expect("confirm");
+    assert_eq!(f.store.unlock_with_recovery_phrase(&new_words), Ok(decoy));
+    assert_eq!(f.store.unlock_with_recovery_phrase(&real_words), Ok(f.real));
+    assert_eq!(
+        f.store.unlock_with_recovery_phrase(&decoy_words),
+        Err(CoreError::Decrypt)
+    );
+}

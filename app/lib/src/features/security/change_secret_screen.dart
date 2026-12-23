@@ -111,8 +111,9 @@ class _ChangeSecretScreenState extends ConsumerState<ChangeSecretScreen> {
 
   Widget _newSecret() => NewSecretForm(
         title: 'Choose a new PIN, pattern or passphrase',
-        message: 'It replaces the current one. Your recovery phrase and '
-            'biometric unlock stay the same.',
+        message: 'It replaces your current PIN, pattern or passphrase, which '
+            'will no longer work. Your recovery phrase and biometric unlock '
+            'stay the same.',
         submitLabel: 'Save',
         busy: _saving,
         error: _error,

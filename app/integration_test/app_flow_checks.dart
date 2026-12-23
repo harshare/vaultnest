@@ -12,7 +12,6 @@ import 'package:vault/src/features/entitlements/demo_store.dart';
 import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/security/pattern_pad.dart';
-import 'package:vault/src/features/security/secret_text_field.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
@@ -94,16 +93,14 @@ void appFlowChecks() {
 
     await _waitFor(tester, find.text('Recovery phrase'));
     final words = [
-      for (final chip in tester.widgetList<Chip>(find.byType(Chip)))
-        (chip.label as Text).data!.split(' ').last,
+      for (final text in tester.widgetList<Text>(
+        find.textContaining(RegExp(r'^\d+\. ')),
+      ))
+        text.data!.split(' ').last,
     ];
     expect(words.length, 24);
     await _tap(tester, find.text("I've written them down"));
-    for (var i = 0; i < 3; i++) {
-      final field = tester.widget<SecretTextField>(find.byKey(Key('word$i')));
-      final number = int.parse(field.label.split(' ').last);
-      await _enter(tester, 'word$i', words[number - 1]);
-    }
+    await _enter(tester, 'recovery', words.join(' '));
     await _tap(tester, find.text('Continue'));
     // Saved without a spinner, so a slow disk can outlast `_settle`.
     await _waitFor(tester, find.text('Not now'));
@@ -175,7 +172,20 @@ void appFlowChecks() {
 
     // Forgot PIN: the recovery phrase still works and sets a new PIN.
     await _tap(tester, find.text('Forgot your PIN, pattern or passphrase?'));
-    await _enter(tester, 'recovery', words.join(' '));
+    // The real list names a word that isn't on it.
+    await _enter(
+      tester,
+      'recovery',
+      [...words.take(4), 'aple', ...words.skip(5)].join(' '),
+    );
+    await _tap(tester, find.text('Unlock'));
+    await _waitFor(tester, find.textContaining('Word 5 ("aple")'));
+    // Copied with its numbers and some dots.
+    await _enter(
+      tester,
+      'recovery',
+      [for (final (i, word) in words.indexed) '${i + 1}.$word.'].join(' '),
+    );
     await _tap(tester, find.text('Unlock'));
     await _waitFor(
       tester,

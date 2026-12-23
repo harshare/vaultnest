@@ -33,7 +33,6 @@ void main() {
         biometricUnlockProvider.overrideWithValue(
           FakeBiometrics(availabilityValue: BiometricAvailability.unavailable),
         ),
-        confirmPositionsProvider.overrideWithValue((_) => [1, 8, 23]),
         disguisedProvider.overrideWithValue(disguised),
       ],
     );
@@ -85,12 +84,10 @@ void main() {
       await tapVisible(tester, find.text('Create vault'));
       expect(repo.passphrase, '839201');
 
-      expect(find.text('1. word1'), findsOneWidget);
-      expect(find.text('24. word24'), findsOneWidget);
+      expect(find.text('1. worda'), findsOneWidget);
+      expect(find.text('24. wordx'), findsOneWidget);
       await tapVisible(tester, find.text("I've written them down"));
-      await enter(tester, 'word0', 'word2');
-      await enter(tester, 'word1', 'word9');
-      await enter(tester, 'word2', 'word24');
+      await enter(tester, 'recovery', repo.recoveryWords);
       await tapVisible(tester, find.text('Continue'));
       await tapVisible(tester, find.text('Open my vault'));
       expect(container.read(setupProvider), isNull);

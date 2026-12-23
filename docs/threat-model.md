@@ -65,7 +65,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **In-vault camera:** what it captures never reaches the gallery, so there is no original to delete. Where a photo was taken is left out unless the user turns that on; then it is inside the encrypted photo, and in any copy they export.
 - **Scanner:** photos of a document stay in memory until it is saved, and reach neither the gallery nor a file. Text is read on the phone and only stored encrypted. A PDF or photo that was imported still has its original on the phone.
 - **Safe copies:** made and shared from memory, never written to a file by this app. The app that gets one can store it anywhere. A shared copy stays in memory until 10 minutes after it was last read, even though the vault is locked. It holds only what the user chose to hand out.
-- **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new vault's recovery phrase until the user has typed 3 of its words back, are held in Dart memory, which cannot be zeroized. The camera's live picture and the last moments of a recording are also in Android's own camera and encoder memory. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
+- **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new recovery phrase until the user has typed its words back, are held in Dart memory, which cannot be zeroized. The camera's live picture and the last moments of a recording are also in Android's own camera and encoder memory. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
 
 ### 5. A coercer forcing an unlock
 
@@ -96,7 +96,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
   - The number of items, roughly, and how many vaults are backed up in the account. With backup on for both a real and a decoy vault, that shows there are two.
   - Restoring an older backup to roll back the vault. The phone that made the backup notices and says so. **A new phone can't:** it only shows the backup's date before restoring.
   - A PIN or pattern, if the user lets it open the backup. Whoever copies the backup can guess it in days, with no waiting time. This is off by default and the app warns first.
-  - Copies made earlier. After turning backup off or changing a secret, the provider or an attacker may still hold an old backup that opens with the old secret.
+  - Copies made earlier. After turning backup off, changing a secret or getting new recovery words, the provider or an attacker may still hold an old backup that opens with the old secret.
 - **How:** backups contain only the encrypted store. By default only the 24 recovery words (256 random bits) open them, and the words are never in the backup. An authenticated manifest, bound to a generation number, detects swapped, damaged and missing files. Every file is decrypted once to check it before a restore is accepted.
 - **Google Play services** hands out the permission for Google Drive. It is Google's own app, and learns that this app uses Drive. The app itself doesn't learn who the user is.
 
