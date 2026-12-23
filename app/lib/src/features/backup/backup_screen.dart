@@ -237,7 +237,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
   Widget _on(BackupStatus status) {
     final last = status.lastBackup;
-    final upload = ref.watch(backupUploadProvider).value;
+    // The upload may be another vault's, which this one must not show.
+    final upload =
+        status.pending ? ref.watch(backupUploadProvider).value : null;
     final problem = status.problem;
     return ListView(
       children: [

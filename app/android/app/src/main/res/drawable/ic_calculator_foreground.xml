@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plus, minus, times and equals, inside the 66dp safe zone. The PNGs in
+     mipmap-* are the same picture for Android 7. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M34,42h16M42,34v16M58,42h16M36.5,60.5l11,11M47.5,60.5l-11,11M58,62.5h16M58,69.5h16"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.5" />
+</vector>

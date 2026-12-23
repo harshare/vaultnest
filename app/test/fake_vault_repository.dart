@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:vault/src/rust/api/documents.dart';
+import 'package:vault/src/rust/api/expiry.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
@@ -24,7 +26,17 @@ class FakeVaultRepository implements VaultRepository {
 
   /// Names of imported items, in order.
   final List<String> importedNames = [];
-  final Map<String, (VaultItem, Uint8List)> _items = {};
+  final Map<String, Map<String, (VaultItem, Uint8List)>> _itemsOf = {};
+
+  /// The open vault's items.
+  Map<String, (VaultItem, Uint8List)> get _items =>
+      _itemsOf.putIfAbsent(_open, () => {});
+
+  /// The vault opened last: `v1`, or `decoy`.
+  String _open = 'v1';
+
+  /// Opens the decoy, if there is one.
+  String? decoyPassphrase;
   int _nextId = 0;
 
   /// Ids whose deletion fails.
@@ -42,15 +54,15 @@ class FakeVaultRepository implements VaultRepository {
   bool platformKeyEnrolled = false;
 
   /// Simulates Kotlin + Rust unlocking the vault with the platform key.
-  void unlockNatively() => _opened();
+  void unlockNatively() => _opened('v1');
 
   @override
-  String? get currentVaultId => _unlocked ? 'v1' : null;
+  String? get currentVaultId => _unlocked ? _open : null;
 
   @override
   Future<bool> hasPlatformKey() async {
     _requireUnlocked();
-    return platformKeyEnrolled;
+    return platformKeyEnrolled && _open == 'v1';
   }
 
   @override
@@ -73,6 +85,37 @@ class FakeVaultRepository implements VaultRepository {
     keepsLocation = keep;
   }
 
+  /// What each vault may show while it is locked.
+  final Map<String, ExpirySettings> _expiry = {};
+
+  static final _expiryOff = ExpirySettings(
+    remind: false,
+    daysBefore: Uint16List.fromList([90, 30, 7, 0]),
+    widget: ExpiryWidget.off,
+  );
+
+  @override
+  Future<ExpirySettings> expirySettings() async {
+    _requireUnlocked();
+    return _expiry[_open] ?? _expiryOff;
+  }
+
+  @override
+  Future<void> setExpirySettings(ExpirySettings settings) async {
+    _write();
+    final isOn = settings.remind || settings.widget != ExpiryWidget.off;
+    if (isOn && await hasDecoy()) {
+      throw const VaultException(VaultError.invalidInput);
+    }
+    _expiry[_open] = ExpirySettings(
+      remind: settings.remind,
+      daysBefore: Uint16List.fromList(
+        [...settings.daysBefore]..sort((a, b) => b.compareTo(a)),
+      ),
+      widget: settings.widget,
+    );
+  }
+
   /// What [recoveryPhraseConfirmed] reports; [createVault] clears it.
   bool phraseConfirmed = true;
 
@@ -92,7 +135,8 @@ class FakeVaultRepository implements VaultRepository {
   static String fakeWords(String prefix) =>
       [for (var i = 1; i <= 24; i++) '$prefix$i'].join(' ');
 
-  void _opened() {
+  void _opened(String vault) {
+    _open = vault;
     _failuresBefore = failures;
     failures = 0;
     _changeAllowed = false;
@@ -142,7 +186,8 @@ class FakeVaultRepository implements VaultRepository {
     if (delay > Duration.zero) {
       throw const VaultException(VaultError.tooManyAttempts);
     }
-    _changeAllowed = String.fromCharCodes(passphrase) == this.passphrase;
+    _changeAllowed = String.fromCharCodes(passphrase) ==
+        (_open == 'v1' ? this.passphrase : decoyPassphrase);
     if (!_changeAllowed) {
       failures++;
       throw const VaultException(VaultError.wrongSecretOrCorrupted);
@@ -156,6 +201,34 @@ class FakeVaultRepository implements VaultRepository {
     if (!_changeAllowed) throw const VaultException(VaultError.internal);
     _changeAllowed = false;
     this.passphrase = String.fromCharCodes(passphrase);
+  }
+
+  @override
+  Future<String> createDecoy(Uint8List passphrase) async {
+    _write();
+    if (!_changeAllowed) throw const VaultException(VaultError.internal);
+    final secret = String.fromCharCodes(passphrase);
+    if (secret == this.passphrase || secret == decoyPassphrase) {
+      throw const VaultException(VaultError.passphraseInUse);
+    }
+    _changeAllowed = false;
+    platformKeyEnrolled = false;
+    _expiry.remove(_open);
+    decoyPassphrase = secret;
+    return fakeWords('decoy');
+  }
+
+  @override
+  Future<bool> hasDecoy() async {
+    _requireUnlocked();
+    return decoyPassphrase != null && _open == 'v1';
+  }
+
+  @override
+  Future<void> removeDecoy() async {
+    _write();
+    decoyPassphrase = null;
+    _itemsOf.remove('decoy');
   }
 
   @override
@@ -197,12 +270,13 @@ class FakeVaultRepository implements VaultRepository {
     if (delay > Duration.zero) {
       throw const VaultException(VaultError.tooManyAttempts);
     }
-    if (String.fromCharCodes(bytes) != passphrase) {
+    final secret = String.fromCharCodes(bytes);
+    if (secret != passphrase && secret != decoyPassphrase) {
       failures++;
       throw const VaultException(VaultError.wrongSecretOrCorrupted);
     }
-    _opened();
-    return 'v1';
+    _opened(secret == passphrase ? 'v1' : 'decoy');
+    return _open;
   }
 
   @override
@@ -213,7 +287,7 @@ class FakeVaultRepository implements VaultRepository {
     if (words != recoveryWords) {
       throw const VaultException(VaultError.wrongSecretOrCorrupted);
     }
-    _opened();
+    _opened('v1');
     _changeAllowed = true;
     return 'v1';
   }
@@ -222,6 +296,7 @@ class FakeVaultRepository implements VaultRepository {
   Future<void> lock() async {
     lockCalls++;
     _unlocked = false;
+    _scan.clear();
   }
 
   void _requireUnlocked() {
@@ -261,7 +336,9 @@ class FakeVaultRepository implements VaultRepository {
     final q = query.toLowerCase();
     return [
       for (final (item, _) in _items.values)
-        if (item.name.toLowerCase().contains(q)) item,
+        if (item.name.toLowerCase().contains(q) ||
+            (_texts[item.id]?.toLowerCase().contains(q) ?? false))
+          item,
     ];
   }
 
@@ -361,6 +438,219 @@ class FakeVaultRepository implements VaultRepository {
     );
   }
 
+  final List<ScannedPage> _scan = [];
+  int _nextPage = 0;
+
+  /// Fields of the documents, and the text that was read on them.
+  final Map<String, DocumentDetails> _details = {};
+  final Map<String, String> _texts = {};
+
+  /// What [readNextText] finds on every page.
+  String textOnPages = '';
+
+  /// What the pages of the next documents say, once all of them are read, and
+  /// the name for a document without one.
+  DocumentDetails? recognised;
+  String recognisedName = 'Document';
+
+  /// Completes the next [readNextText]; lets tests see it running.
+  Completer<void>? readGate;
+
+  /// Makes the running [readNextText] fail once it goes on, as after a lock.
+  bool failNextRead = false;
+
+  @override
+  int maxScanPages = 30;
+
+  /// What Android does once it has a photo of a page.
+  int addScanPage() {
+    _requireUnlocked();
+    _scan.add(
+      ScannedPage(
+        id: _nextPage++,
+        width: 300,
+        height: 400,
+        corners: Float64List.fromList([0.1, 0.1, 0.9, 0.1, 0.9, 0.9, 0.1, 0.9]),
+        quarterTurns: 0,
+      ),
+    );
+    return _scan.last.id;
+  }
+
+  @override
+  List<ScannedPage> scanPages() => [..._scan];
+
+  @override
+  Future<Uint8List> scanPhoto(int page) async => Uint8List.fromList(thumbnail!);
+
+  @override
+  Future<Uint8List> scanPreview(int page, {required int maxSide}) async =>
+      Uint8List.fromList(thumbnail!);
+
+  @override
+  void adjustScanPage(int page, List<double> corners, int quarterTurns) {
+    // The real check is tested in vault_scan.
+    if (corners[0] >= corners[2]) {
+      throw const VaultException(VaultError.invalidInput);
+    }
+    final i = _scan.indexWhere((p) => p.id == page);
+    _scan[i] = ScannedPage(
+      id: page,
+      width: _scan[i].width,
+      height: _scan[i].height,
+      corners: Float64List.fromList(corners),
+      quarterTurns: quarterTurns,
+    );
+  }
+
+  @override
+  void removeScanPage(int page) => _scan.removeWhere((p) => p.id == page);
+
+  @override
+  void clearScan() => _scan.clear();
+
+  @override
+  Future<VaultItem> saveScan(String name, DocumentDetails details) async {
+    _write();
+    final item = addDocument(
+      name.isEmpty ? 'Document' : name,
+      pages: _scan.length,
+      details: details,
+    );
+    _scan.clear();
+    return item;
+  }
+
+  /// Puts a document into the open vault. Its pages haven't been read yet.
+  VaultItem addDocument(
+    String name, {
+    int pages = 1,
+    DocumentDetails details = const DocumentDetails(docType: ''),
+  }) {
+    final id = 'item${_nextId++}';
+    _details[id] = details;
+    return _putDocument(id, name, pages, unread: pages);
+  }
+
+  VaultItem _putDocument(
+    String id,
+    String name,
+    int pages, {
+    required int unread,
+  }) {
+    final details = _details[id]!;
+    final number = details.number;
+    final item = VaultItem(
+      id: id,
+      kind: ItemKind.document,
+      name: name,
+      createdAt: 0,
+      size: 1000,
+      hasThumbnail: thumbnail != null,
+      document: DocumentInfo(
+        docType: details.docType,
+        holder: details.holder,
+        expiryDate: details.expiryDate,
+        maskedNumber: number == null
+            ? null
+            : '•••• ${number.substring(number.length - 4)}',
+        pageCount: pages,
+        unreadPages: unread,
+        unchecked: details.unchecked,
+      ),
+    );
+    _items[id] = (item, Uint8List(0));
+    return item;
+  }
+
+  @override
+  Future<DocumentDetails> documentDetails(String id) async {
+    _requireUnlocked();
+    return _details[id] ?? (throw const VaultException(VaultError.notFound));
+  }
+
+  @override
+  Future<void> updateDocument(
+    String id,
+    String name,
+    DocumentDetails details,
+  ) async {
+    _write();
+    String? tidy(String? text) => (text ?? '').isEmpty ? null : text;
+    _details[id] = DocumentDetails(
+      docType: details.docType,
+      holder: tidy(details.holder),
+      number: tidy(details.number),
+      nationality: tidy(details.nationality),
+      birthDate: details.birthDate,
+      issueDate: details.issueDate,
+      expiryDate: details.expiryDate,
+      dateQuestions: [
+        for (final question in details.dateQuestions)
+          if (switch (question.field) {
+                DateField.birth => details.birthDate,
+                DateField.issue => details.issueDate,
+                DateField.expiry => details.expiryDate,
+              } ==
+              null)
+            question,
+      ],
+      unchecked: details.unchecked,
+    );
+    final old = _items[id]!.$1.document!;
+    _putDocument(id, name, old.pageCount, unread: old.unreadPages);
+  }
+
+  @override
+  Future<Uint8List> readPage(String id, int page) async {
+    _requireUnlocked();
+    return Uint8List.fromList(thumbnail!);
+  }
+
+  @override
+  Future<String?> readNextText() async {
+    _requireUnlocked();
+    for (final (item, _) in [..._items.values]) {
+      final document = item.document;
+      if (document == null || document.unreadPages == 0) continue;
+      await readGate?.future;
+      _requireUnlocked();
+      if (failNextRead) {
+        failNextRead = false;
+        throw const VaultException(VaultError.locked);
+      }
+      _texts[item.id] = '${_texts[item.id] ?? ''} $textOnPages';
+      final isLast = document.unreadPages == 1;
+      if (isLast) _recognise(item.id);
+      _putDocument(
+        item.id,
+        isLast && item.name == 'Document' ? recognisedName : item.name,
+        document.pageCount,
+        unread: document.unreadPages - 1,
+      );
+      return item.id;
+    }
+    return null;
+  }
+
+  /// Fills in what is empty. What counts as empty and what needs checking is
+  /// tested in vault_core.
+  void _recognise(String id) {
+    final now = _details[id]!;
+    final found = recognised;
+    _details[id] = DocumentDetails(
+      docType: now.docType.isEmpty ? found?.docType ?? 'other' : now.docType,
+      holder: now.holder ?? found?.holder,
+      number: now.number ?? found?.number,
+      nationality: now.nationality ?? found?.nationality,
+      birthDate: now.birthDate ?? found?.birthDate,
+      issueDate: now.issueDate ?? found?.issueDate,
+      expiryDate: now.expiryDate ?? found?.expiryDate,
+      dateQuestions: found?.dateQuestions ?? const [],
+      unchecked: found != null,
+    );
+  }
+
   /// The open vault's backup. Tests change it directly.
   BackupStatus? backup;
 
@@ -455,7 +745,7 @@ class FakeVaultRepository implements VaultRepository {
     if (failWrites) throw const VaultException(VaultError.storage);
     restoredWithoutDamaged = withoutDamaged;
     hasVault = true;
-    _opened();
+    _opened('v1');
     _changeAllowed = byWords;
     return 'v1';
   }

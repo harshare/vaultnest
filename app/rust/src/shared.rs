@@ -14,6 +14,7 @@ use vault_core::store::{ImportRequest, ItemId};
 use vault_core::VaultStore;
 
 use crate::api::vault::VaultError;
+use crate::documents::Documents;
 
 pub(crate) struct SharedStore {
     store: RwLock<VaultStore>,
@@ -21,6 +22,7 @@ pub(crate) struct SharedStore {
     locking: AtomicUsize,
     /// The backup being restored. It holds that vault's key.
     restoring: Mutex<Restoring>,
+    pub(crate) documents: Documents,
 }
 
 #[derive(Default)]
@@ -38,6 +40,7 @@ impl SharedStore {
             store: RwLock::new(store),
             locking: AtomicUsize::new(0),
             restoring: Mutex::default(),
+            documents: Documents::default(),
         }
     }
 
@@ -52,7 +55,11 @@ impl SharedStore {
     /// Stops running imports, exports and reads, then locks.
     pub(crate) fn lock(&self) -> Result<(), VaultError> {
         self.locking.fetch_add(1, Ordering::SeqCst);
-        let result = self.write().map(|mut store| store.lock());
+        let result = self.write().map(|mut store| {
+            store.lock();
+            // Before anyone else gets the store.
+            self.documents.lock();
+        });
         self.locking.fetch_sub(1, Ordering::SeqCst);
         result
     }
@@ -175,6 +182,7 @@ impl<W: Write> Write for Interruptible<'_, W> {
     }
 
     fn flush(&mut self) -> io::Result<()> {
+        self.check()?;
         self.inner.flush()
     }
 }

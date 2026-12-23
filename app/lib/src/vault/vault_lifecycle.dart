@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/disguise/disguise.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/idle_lock.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -53,6 +54,7 @@ class _VaultLifecycleGuardState extends ConsumerState<VaultLifecycleGuard> {
   Future<void> _onBackground() async {
     final controller = ref.read(vaultControllerProvider.notifier);
     if (controller.autoLockSuspended) return;
+    ref.read(calculatorCoverProvider.notifier).close();
     // Also while unlocking, so the vault doesn't open in the background.
     if (ref.read(vaultControllerProvider) is! VaultLocked) {
       await controller.lockInBackground();
@@ -64,7 +66,7 @@ class _VaultLifecycleGuardState extends ConsumerState<VaultLifecycleGuard> {
     final unlocked = ref.watch(vaultControllerProvider) is VaultUnlocked;
     final controller = ref.read(vaultControllerProvider.notifier);
     final copyingPhrase = switch (ref.watch(setupProvider)) {
-      SetupShowPhrase() || SetupConfirmPhrase() => true,
+      SetupShowPhrase() || SetupConfirmPhrase() || SetupDecoyPhrase() => true,
       _ => false,
     };
     return IdleLock(

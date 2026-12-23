@@ -26,6 +26,7 @@ use crate::error::{CoreError, Result};
 use crate::file::{decrypt_bytes, encrypt_bytes};
 use crate::keys::MasterKey;
 use crate::store::model::Record;
+use crate::store::padding::{pad_json, padded_blob_len};
 use crate::vault::{VaultHeader, FIXED_LEN};
 
 const MAGIC: &[u8; 4] = b"VNBK";
@@ -70,7 +71,8 @@ pub(crate) fn seal_head<R: Serialize>(
     if out.len() != CLEAR_LEN {
         return Err(CoreError::Encrypt);
     }
-    let plaintext = Zeroizing::new(serde_json::to_vec(manifest).map_err(|_| CoreError::Encrypt)?);
+    let json = Zeroizing::new(serde_json::to_vec(manifest).map_err(|_| CoreError::Encrypt)?);
+    let plaintext = pad_json(&json, padded_blob_len);
     let sealed = encrypt_bytes(master_key, &file_id(&out), &plaintext)?;
     out.extend_from_slice(&sealed);
     Ok(out)

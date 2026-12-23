@@ -3,6 +3,8 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/documents.dart';
+import 'api/expiry.dart';
 import 'api/vault.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -64,7 +66,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BackupStatus dco_decode_box_autoadd_backup_status(dynamic raw);
 
   @protected
+  DocumentDetails dco_decode_box_autoadd_document_details(dynamic raw);
+
+  @protected
   DocumentInfo dco_decode_box_autoadd_document_info(dynamic raw);
+
+  @protected
+  ExpirySettings dco_decode_box_autoadd_expiry_settings(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
@@ -82,7 +90,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CreatedVault dco_decode_created_vault(dynamic raw);
 
   @protected
+  DateField dco_decode_date_field(dynamic raw);
+
+  @protected
+  DateQuestion dco_decode_date_question(dynamic raw);
+
+  @protected
+  DocumentDetails dco_decode_document_details(dynamic raw);
+
+  @protected
   DocumentInfo dco_decode_document_info(dynamic raw);
+
+  @protected
+  ExpirySettings dco_decode_expiry_settings(dynamic raw);
+
+  @protected
+  ExpiryWidget dco_decode_expiry_widget(dynamic raw);
+
+  @protected
+  double dco_decode_f_64(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -97,10 +123,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ItemKind dco_decode_item_kind(dynamic raw);
 
   @protected
+  List<DateQuestion> dco_decode_list_date_question(dynamic raw);
+
+  @protected
+  List<double> dco_decode_list_prim_f_64_loose(dynamic raw);
+
+  @protected
+  Float64List dco_decode_list_prim_f_64_strict(dynamic raw);
+
+  @protected
+  Uint16List dco_decode_list_prim_u_16_strict(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ScannedPage> dco_decode_list_scanned_page(dynamic raw);
 
   @protected
   List<VaultAlbum> dco_decode_list_vault_album(dynamic raw);
@@ -136,7 +177,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadChunk dco_decode_read_chunk(dynamic raw);
 
   @protected
+  ScannedPage dco_decode_scanned_page(dynamic raw);
+
+  @protected
   SecretStrength dco_decode_secret_strength(dynamic raw);
+
+  @protected
+  int dco_decode_u_16(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -205,7 +252,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       SseDeserializer deserializer);
 
   @protected
+  DocumentDetails sse_decode_box_autoadd_document_details(
+      SseDeserializer deserializer);
+
+  @protected
   DocumentInfo sse_decode_box_autoadd_document_info(
+      SseDeserializer deserializer);
+
+  @protected
+  ExpirySettings sse_decode_box_autoadd_expiry_settings(
       SseDeserializer deserializer);
 
   @protected
@@ -225,7 +280,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CreatedVault sse_decode_created_vault(SseDeserializer deserializer);
 
   @protected
+  DateField sse_decode_date_field(SseDeserializer deserializer);
+
+  @protected
+  DateQuestion sse_decode_date_question(SseDeserializer deserializer);
+
+  @protected
+  DocumentDetails sse_decode_document_details(SseDeserializer deserializer);
+
+  @protected
   DocumentInfo sse_decode_document_info(SseDeserializer deserializer);
+
+  @protected
+  ExpirySettings sse_decode_expiry_settings(SseDeserializer deserializer);
+
+  @protected
+  ExpiryWidget sse_decode_expiry_widget(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -240,10 +313,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ItemKind sse_decode_item_kind(SseDeserializer deserializer);
 
   @protected
+  List<DateQuestion> sse_decode_list_date_question(
+      SseDeserializer deserializer);
+
+  @protected
+  List<double> sse_decode_list_prim_f_64_loose(SseDeserializer deserializer);
+
+  @protected
+  Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint16List sse_decode_list_prim_u_16_strict(SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ScannedPage> sse_decode_list_scanned_page(SseDeserializer deserializer);
 
   @protected
   List<VaultAlbum> sse_decode_list_vault_album(SseDeserializer deserializer);
@@ -283,7 +372,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadChunk sse_decode_read_chunk(SseDeserializer deserializer);
 
   @protected
+  ScannedPage sse_decode_scanned_page(SseDeserializer deserializer);
+
+  @protected
   SecretStrength sse_decode_secret_strength(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -353,8 +448,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       BackupStatus self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_document_details(
+      DocumentDetails self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_document_info(
       DocumentInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_expiry_settings(
+      ExpirySettings self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_i_64(
@@ -376,7 +479,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_created_vault(CreatedVault self, SseSerializer serializer);
 
   @protected
+  void sse_encode_date_field(DateField self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_date_question(DateQuestion self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_document_details(
+      DocumentDetails self, SseSerializer serializer);
+
+  @protected
   void sse_encode_document_info(DocumentInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_expiry_settings(
+      ExpirySettings self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_expiry_widget(ExpiryWidget self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -391,11 +514,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_item_kind(ItemKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_date_question(
+      List<DateQuestion> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_f_64_loose(
+      List<double> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_f_64_strict(
+      Float64List self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_u_16_strict(
+      Uint16List self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_strict(
       Uint8List self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_scanned_page(
+      List<ScannedPage> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_vault_album(
@@ -440,8 +583,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_read_chunk(ReadChunk self, SseSerializer serializer);
 
   @protected
+  void sse_encode_scanned_page(ScannedPage self, SseSerializer serializer);
+
+  @protected
   void sse_encode_secret_strength(
       SecretStrength self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

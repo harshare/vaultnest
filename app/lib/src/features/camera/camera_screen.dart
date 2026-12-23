@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/camera/camera_picture.dart';
 import 'package:vault/src/features/camera/vault_camera.dart';
 import 'package:vault/src/features/media/vault_image.dart';
 import 'package:vault/src/features/security/keep_awake.dart';
@@ -306,44 +307,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
               },
       );
 
-  Widget _picture() {
-    if (_failure case final failure?) {
-      final denied = failure == CameraFailure.denied;
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              denied
-                  ? 'Vault needs your permission to use the camera.'
-                  : "The camera isn't available right now.",
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: _open, child: const Text('Try again')),
-            if (denied)
-              TextButton(
-                onPressed: _camera.openSettings,
-                child: const Text('Open settings'),
-              ),
-          ],
-        ),
+  Widget _picture() => CameraPicture(
+        view: _view,
+        failure: _failure,
+        onRetry: _open,
+        onOpenSettings: _camera.openSettings,
       );
-    }
-    final view = _view;
-    if (view == null) return const CircularProgressIndicator();
-    return Transform.flip(
-      flipX: view.mirror,
-      child: RotatedBox(
-        quarterTurns: view.quarterTurns,
-        child: AspectRatio(
-          aspectRatio: view.aspectRatio,
-          child: Texture(textureId: view.textureId),
-        ),
-      ),
-    );
-  }
 
   Widget _controls() {
     final ready = _view != null && !_capturing;

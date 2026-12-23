@@ -23,7 +23,7 @@ use crate::error::{CoreError, Result};
 use crate::file::decrypt_file;
 use crate::keys::MasterKey;
 use crate::recovery::RecoveryPhrase;
-use crate::store::model::{BlobId, Record, VaultId};
+use crate::store::model::{BlobId, ItemMeta, Record, VaultId};
 use crate::store::{blob_file_id, fsutil, BLOBS_DIR};
 use crate::vault::VaultHeader;
 
@@ -199,16 +199,20 @@ impl OpenedBackup {
         remote.progress(total, total);
         let damaged_items = self
             .items()
-            .filter(|content| damaged.contains(content))
+            .filter(|item| {
+                // Without its thumbnail, an item is still complete.
+                damaged.contains(&item.content_blob)
+                    || item.pages.iter().any(|p| damaged.contains(&p.blob))
+            })
             .count();
         self.damaged = Some(damaged);
         Ok(RestoreReport { damaged_items })
     }
 
-    /// The content blob of every item.
-    fn items(&self) -> impl Iterator<Item = BlobId> + '_ {
+    /// Every item.
+    fn items(&self) -> impl Iterator<Item = &ItemMeta> + '_ {
         self.manifest.records.iter().filter_map(|r| match r {
-            Record::Item(meta) => Some(meta.content_blob),
+            Record::Item(meta) => Some(meta),
             _ => None,
         })
     }

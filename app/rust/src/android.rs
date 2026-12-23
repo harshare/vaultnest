@@ -31,6 +31,7 @@ use vault_core::{CoreError, PlatformKey};
 use zeroize::Zeroizing;
 
 use crate::api::vault::{parse_album, VaultError};
+use crate::documents::Session;
 use crate::platform;
 
 const KEY_LEN: usize = 32;
@@ -477,6 +478,106 @@ pub extern "system" fn Java_com_example_vault_VaultNative_cancelRecording<'calle
     _class: JClass<'caller>,
 ) {
     platform::cancel_recording();
+}
+
+/// `static native long documentSession()`
+///
+/// Returns what the next functions need, or a negated status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_documentSession<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> jlong {
+    match platform::document_session() {
+        Ok(session) => session.to_raw(),
+        Err(e) => -jlong::from(status(Err(e))),
+    }
+}
+
+/// `static native int addScanPage(long session, byte[] photo)`
+///
+/// Returns the new page's id, or a negated status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_addScanPage<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    session: jlong,
+    photo: JByteArray<'caller>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let bytes = copy_array(env, &photo, photo.len(env)?)?;
+        Ok(
+            match platform::add_scan_page(Session::from_raw(session), &bytes) {
+                Ok(id) => jint::try_from(id).unwrap_or(-STATUS_ERROR),
+                Err(e) => -status(Err(e)),
+            },
+        )
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native int addPdfPage(long session, byte[] jpeg)`
+///
+/// Returns a status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_addPdfPage<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    session: jlong,
+    jpeg: JByteArray<'caller>,
+) -> jint {
+    env.with_env(|env| -> jni::errors::Result<jint> {
+        let bytes = copy_array(env, &jpeg, jpeg.len(env)?)?;
+        let result = platform::add_pdf_page(Session::from_raw(session), &bytes);
+        Ok(status(result))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native String importPdf(long session, InputStream input,
+/// String name, long createdAt)`
+///
+/// Returns the new item's id, or a status code as a decimal string.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_importPdf<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    session: jlong,
+    input: JObject<'caller>,
+    name: JString<'caller>,
+    created_at: jlong,
+) -> JString<'caller> {
+    env.with_env(|env| -> jni::errors::Result<JString<'caller>> {
+        let name = name.try_to_string(env)?;
+        let request = ImportRequest::new(name, ItemType::Document, created_at);
+        let mut buffer = Buffer::new(env)?;
+        let input = JavaInput {
+            env,
+            stream: &input,
+            buffer: &mut buffer,
+        };
+        let result = platform::import_pdf(Session::from_raw(session), input, request);
+        buffer.wipe(env);
+        match result {
+            Ok(id) => env.new_string(id),
+            Err(e) => env.new_string(status(Err(e)).to_string()),
+        }
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `static native void clearPdf()`
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_example_vault_VaultNative_clearPdf<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) {
+    platform::clear_pdf();
 }
 
 /// `static native int setThumbnail(String id, byte[] jpeg)`

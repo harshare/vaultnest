@@ -9,16 +9,23 @@ import 'package:vault/src/vault/vault_repository.dart';
 /// Shows a vault's new 24-word recovery phrase once. There is no copy
 /// button: the phrase must not reach the clipboard.
 class RecoveryPhraseScreen extends ConsumerWidget {
-  const RecoveryPhraseScreen({required this.words, super.key});
+  const RecoveryPhraseScreen({
+    required this.words,
+    this.forDecoy = false,
+    super.key,
+  });
 
   final List<String> words;
+
+  /// Whether they are the words of a new decoy, which the user may skip.
+  final bool forDecoy;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return KeepAwake(
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Recovery phrase'),
+          title: Text(forDecoy ? "Decoy's recovery phrase" : 'Recovery phrase'),
           automaticallyImplyLeading: false,
           actions: const [LockButton()],
         ),
@@ -26,11 +33,18 @@ class RecoveryPhraseScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
-              const Text(
-                'Write these 24 words down, in order, and keep them somewhere '
-                "safe. They're the only way back in if you forget your PIN, "
-                "pattern or passphrase. They won't be shown again after "
-                "setup, and we can't recover them for you.",
+              Text(
+                forDecoy
+                    ? 'The decoy is ready. These 24 words open it if you '
+                        'forget its PIN, pattern or passphrase. They are not '
+                        'the words of your own vault, so keep the two apart. '
+                        "They won't be shown again. You can do without them: "
+                        'you can always delete the decoy and make a new one.'
+                    : 'Write these 24 words down, in order, and keep them '
+                        "somewhere safe. They're the only way back in if you "
+                        "forget your PIN, pattern or passphrase. They won't be "
+                        "shown again after setup, and we can't recover them "
+                        'for you.',
               ),
               const SizedBox(height: 24),
               Wrap(
@@ -43,12 +57,16 @@ class RecoveryPhraseScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: ref.read(setupProvider.notifier).askForWords,
-                child: const Text("I've written them down"),
+                onPressed: forDecoy
+                    ? ref.read(setupProvider.notifier).decoyPhraseDone
+                    : ref.read(setupProvider.notifier).askForWords,
+                child: Text(forDecoy ? 'Done' : "I've written them down"),
               ),
               const SizedBox(height: 8),
               Text(
-                'Anyone with these words can open your vault.',
+                forDecoy
+                    ? 'Anyone with these words can open the decoy.'
+                    : 'Anyone with these words can open your vault.',
                 style: Theme.of(context).textTheme.bodySmall,
                 textAlign: TextAlign.center,
               ),

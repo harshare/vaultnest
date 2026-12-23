@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
+import 'package:vault/src/features/disguise/disguise.dart';
+import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/router.dart';
 import 'package:vault/src/vault/vault_lifecycle.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -26,12 +28,19 @@ class VaultApp extends ConsumerWidget {
         unawaited(ref.read(backupServiceProvider).scheduleQuietly());
       }
     });
+    // Keeps it running while a vault is open.
+    ref.listen(reminderSyncProvider, (previous, next) {});
     return MaterialApp.router(
-      title: 'Vault',
-      theme: ThemeData(colorSchemeSeed: Colors.indigo),
+      // Android shows it in the list of recent apps.
+      title: ref.watch(disguisedProvider) ?? false ? 'Calculator' : 'Vault',
+      theme: ThemeData(
+        colorSchemeSeed: Colors.indigo,
+        pageTransitionsTheme: _transitions,
+      ),
       darkTheme: ThemeData(
         colorSchemeSeed: Colors.indigo,
         brightness: Brightness.dark,
+        pageTransitionsTheme: _transitions,
       ),
       routerConfig: router,
       builder: (context, child) =>
@@ -39,3 +48,16 @@ class VaultApp extends ConsumerWidget {
     );
   }
 }
+
+/// Flutter's own transitions, but without turning pages into pictures first.
+///
+/// That crashes Flutter before 3.50.3 on OpenGL ES while the app is in the
+/// background (flutter/flutter#197137). It happened on locking with the camera
+/// or a video open, because their pictures make Flutter draw even then.
+final _transitions = PageTransitionsTheme(
+  builders: {
+    ...const PageTransitionsTheme().builders,
+    TargetPlatform.android:
+        const PredictiveBackPageTransitionsBuilder(allowSnapshotting: false),
+  },
+);
