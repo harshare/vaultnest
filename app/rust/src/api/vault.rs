@@ -14,7 +14,7 @@ use flutter_rust_bridge::frb;
 use vault_core::backup::{self, RestoreSecret};
 use vault_core::store::{AlbumId, ImportRequest, ItemId, ItemMeta, ItemType, ListFilter};
 use vault_core::strength::{self, Strength};
-use vault_core::{CoreError, KdfParams, RecoveryPhrase, VaultStore};
+use vault_core::{CoreError, DeviceKeyError, KdfParams, RecoveryPhrase, VaultStore};
 use zeroize::Zeroize;
 
 use crate::api::expiry::ExpirySettings;
@@ -72,6 +72,11 @@ pub enum VaultError {
     PassphraseInUse,
     /// Too many wrong passphrases; see [`VaultApi::unlock_delay_seconds`].
     TooManyAttempts,
+    /// The key in this phone's secure hardware is gone, so the passphrase
+    /// can't work any more. The recovery phrase does.
+    DeviceKeyLost,
+    /// It doesn't work right now.
+    DeviceKeyUnavailable,
     /// No such item or album.
     NotFound,
     /// Items in the vault can't be read, so it isn't backed up.
@@ -97,6 +102,8 @@ impl From<CoreError> for VaultError {
             CoreError::EmptyPassphrase => Self::EmptyPassphrase,
             CoreError::PassphraseInUse => Self::PassphraseInUse,
             CoreError::TooManyAttempts => Self::TooManyAttempts,
+            CoreError::DeviceKey(DeviceKeyError::Lost) => Self::DeviceKeyLost,
+            CoreError::DeviceKey(DeviceKeyError::Unavailable) => Self::DeviceKeyUnavailable,
             CoreError::NotFound => Self::NotFound,
             CoreError::BackupDamaged => Self::BackupDamaged,
             CoreError::AlreadyRestored => Self::AlreadyRestored,
@@ -345,7 +352,11 @@ impl VaultApi {
     /// from Kotlin over JNI (`crate::platform`), so the platform key never
     /// passes through Dart.
     pub fn open(root: String) -> Result<VaultApi, VaultError> {
-        let store = Arc::new(SharedStore::new(VaultStore::open(PathBuf::from(root))?));
+        let mut store = VaultStore::open(PathBuf::from(root))?;
+        if let Some(key) = crate::platform::device_key() {
+            store.set_device_key(key);
+        }
+        let store = Arc::new(SharedStore::new(store));
         crate::platform::register(&store);
         Ok(VaultApi { store })
     }
@@ -673,9 +684,19 @@ impl VaultApi {
         }))
     }
 
-    /// Whether the PIN, pattern or passphrase should open the backup too.
-    pub fn set_backup_passphrase(&self, opens: bool) -> Result<(), VaultError> {
-        Ok(self.write()?.set_backup_passphrase(opens)?)
+    /// Lets the PIN, pattern or passphrase open the backup too. Needs the
+    /// current one, which is zeroized here.
+    pub fn allow_backup_passphrase(&self, mut passphrase: Vec<u8>) -> Result<(), VaultError> {
+        let result = self
+            .write()
+            .and_then(|mut s| Ok(s.allow_backup_passphrase(&passphrase)?));
+        passphrase.zeroize();
+        result
+    }
+
+    /// Turns that off.
+    pub fn forbid_backup_passphrase(&self) -> Result<(), VaultError> {
+        Ok(self.write()?.forbid_backup_passphrase()?)
     }
 
     /// Seals what the next backup uploads, if the vault changed. Locking

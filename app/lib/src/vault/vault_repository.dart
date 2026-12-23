@@ -239,9 +239,13 @@ abstract interface class VaultRepository {
   /// The open vault's backup, or null if it is off.
   Future<BackupStatus?> backupStatus();
 
-  /// Whether the PIN, pattern or passphrase should open the backup too, not
-  /// just the recovery phrase.
-  Future<void> setBackupPassphrase({required bool opens});
+  /// Lets the PIN, pattern or passphrase open the backup too, not just the
+  /// recovery phrase. Needs the current one, and zeroes [passphrase]
+  /// afterwards.
+  Future<void> allowBackupPassphrase(Uint8List passphrase);
+
+  /// Turns that off.
+  Future<void> forbidBackupPassphrase();
 
   /// Seals what the next backup uploads, if the vault changed. [lock] does
   /// this too.
@@ -604,8 +608,17 @@ class BridgeVaultRepository implements VaultRepository {
   Future<BackupStatus?> backupStatus() => _guard(_api.backupStatus());
 
   @override
-  Future<void> setBackupPassphrase({required bool opens}) =>
-      _guard(_api.setBackupPassphrase(opens: opens));
+  Future<void> allowBackupPassphrase(Uint8List passphrase) async {
+    try {
+      await _guard(_api.allowBackupPassphrase(passphrase: passphrase));
+    } finally {
+      _zero(passphrase);
+    }
+  }
+
+  @override
+  Future<void> forbidBackupPassphrase() =>
+      _guard(_api.forbidBackupPassphrase());
 
   @override
   Future<void> prepareBackup() => _guard(_api.prepareBackup());

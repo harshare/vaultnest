@@ -345,7 +345,7 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 ## Key hierarchy (implemented in `vault_core`)
 
 ```
-passphrase ──Argon2id(salt, params)──> KEK_p ─┐
+passphrase ──Argon2id(salt, params)──> KEK_p ─┐   (plus KEK_d = HMAC(device key, KEK_p), see below)
 recovery phrase (24 words = 256 bits) ────────┼─ each wraps a copy of ─> MasterKey (256-bit random, one per vault)
 platform key (from Keystore/Secure Enclave) ──┘                              │
                                                                              └─ wraps ─> FileKey (256-bit random, one per file)
@@ -357,6 +357,21 @@ platform key (from Keystore/Secure Enclave) ──┘                           
 - The **platform key** is supplied by the app on each call (`PlatformKey::from_bytes`). The core never stores it; only the slot it wraps is stored. Remove the slot (`remove_platform_key`) when biometrics change.
 - `change_passphrase` and `set_platform_key` first check the given master key against the header's key check, so a slot is never re-wrapped with the wrong key.
 - Every key type (`MasterKey`, `FileKey`, `PlatformKey`, `RecoveryPhrase`, internal KEKs) zeroizes on drop and prints `[REDACTED]` in `Debug`.
+
+### The device key (R3, `core/src/device_key.rs`, `HardwareKey.kt`)
+
+A PIN has too few values to protect files that someone copied. So the passphrase slot also needs a key that can't be copied:
+
+- **The key:** HMAC-SHA256, 256 bits, made in the Android Keystore as `vaultnest.pin.v1`, in StrongBox if there is one. It can't be read, only used. There is one per install, so it says nothing about how many vaults there are.
+- **How it is used:** the slot is sealed twice, `seal(KEK_d, seal(KEK_p, MK))`, with `KEK_d = HMAC(device key, KEK_p)`. Every guess needs one answer from this phone. If the Keystore were worthless, Argon2id would protect the slot as before.
+- **It needs no biometric and no screen lock.** Android deletes keys that do when the user removes the screen lock, and the PIN would go with them.
+- **The path:** Rust calls Kotlin over JNI on the thread that unlocks (`JavaKey` in `android.rs`). Dart never sees it. `KEK_p` crosses in a byte array that is wiped on both sides. What Android's own Keystore client does with its copy is out of our hands.
+- **Checked before use:** a slot is only bound to a key that gives the same answer twice and different answers to different questions.
+- **Existing vaults** (header v1) are changed over the first time the PIN, pattern or passphrase is entered, at unlock or in a settings screen. The new slot is opened once as a test, then the header is replaced in one atomic write. If any of it fails, the vault stays as it was and the next time tries again. Unlocking with the words or a finger doesn't change it over, as the passphrase isn't known then.
+- **If the key is lost** (`DeviceKeyError::Lost`), the app says so and asks for the 24 words, then for a new PIN, which gets a new key. The app never makes a new key just because the old one is missing at unlock. With two vaults, the first new PIN makes a new key, and the other vault then only says "wrong PIN" until its words are used.
+- **If it doesn't answer** (`Unavailable`), the app says to try again. Such attempts still count for the delays, as another vault may have been tried.
+- **Without a Keystore** (iOS until it is built, tests on the host) vaults keep header v1.
+- **What it doesn't stop:** someone who can run code as this app on the phone can ask the key as often as it answers. The PIN then lasts as long as a million answers take, which hasn't been measured. Old copies of a v1 header, also in worn flash blocks, stay open to guessing.
 
 ### Argon2id parameters
 
@@ -382,7 +397,11 @@ platform key (from Keystore/Secure Enclave) ──┘                           
 - **Backups** hold a copy of the header. The stored backup opens with the old words until the next run replaces it, and an older copy of a backup always will. The app tells users who have backup on to keep the old words until then.
 - The entropy is uniform, so it is used directly as the recovery slot's KEK, with no stretching.
 
-## Vault header format v1 (`vault_core::vault`)
+## Vault header formats v1 and v2 (`vault_core::vault`)
+
+**v2** is for vaults whose passphrase needs the device key. **v1** is for backups, which must open on another phone, for devices without such a key, and for vaults not opened with their passphrase since v2 came.
+
+Format v1:
 
 All integers are big-endian. Wrapped slots use the sealed format below and are 73 bytes each (1 version + 24 nonce + 32 key + 16 tag).
 
@@ -398,7 +417,15 @@ All integers are big-endian. Wrapped slots use the sealed format below and are 7
 | 220 | 1 | platform slot present: 0 or 1 |
 | 221 | 73 | platform slot: `seal(platform key, MK, AAD="vaultnest/v1/slot/platform")`, only if present |
 
-- Total size is 221 bytes, or 294 with a platform slot.
+Format v2 differs in this:
+
+| Offset | Len | Field |
+|---|---|---|
+| 4 | 1 | version = 2 |
+| 74 | 114 | passphrase slot: `seal(KEK_d, seal(KEK_p, MK, AAD), AAD)`, with the same AAD as in v1 (bytes 0..33 include the version) |
+| 188 | … | the rest as in v1, 41 bytes later |
+
+- Total size is 221 bytes (v2: 262), or 294 (v2: 335) with a platform slot.
 - Each slot has its own label, so slots can't be swapped.
 - The passphrase slot also authenticates the magic, version, KDF parameters and salt.
 - A wrong passphrase, phrase or platform key gives `CoreError::Decrypt`. An unknown version gives `UnsupportedVersion`.
@@ -528,7 +555,7 @@ If a decoy that has its own decoy is deleted, that third vault stays and can onl
 - **PIN:** at least 6 digits, and no runs, repeated blocks, fewer than 3 different digits, or well-known PINs. A PIN is never rated "Strong".
 - **Pattern:** at least 6 dots of the 5x5 grid, drawable, and with at least 4 strokes, so not a V, Z, N or U. Common shapes with more strokes (square, S, M, P, R, diamond, spiral, snake) are refused at any size, in any rotation, mirror image or direction. Never rated above "Fair".
 - **There are about 19 million accepted patterns of 6 dots**, and more of the longer ones. That is more than 6-digit PINs, but people draw only a small part of them, so the next point applies to patterns as well. The old 3x3 grid had only 380,336 patterns of 6 or more dots.
-- **A 6-digit PIN has only a million values.** Argon2id makes each guess cost about 0.1–1 s and 64 MiB, so someone who has copied the files can try them all in days on one computer. Hardware binding (R3) would stop that; it is not built yet.
+- **A 6-digit PIN has only a million values.** Argon2id makes each guess cost about 0.1–1 s and 64 MiB, so someone who has copied the files can try them all in days on one computer. [The device key](#the-device-key-r3-coresrcdevice_keyrs-hardwarekeykt) stops that for vaults with header v2, but not for a backup that the PIN opens.
 
 ### Search
 
@@ -565,6 +592,7 @@ If a decoy that has its own decoy is deleted, that third vault stays and can onl
 - The number of items is visible.
 - Directory modification times change.
 - The wrong-attempt counter is readable.
+- The header's version shows whether a vault was opened with its passphrase since the device key came. If one of two vaults has v1, it hasn't been used since.
 - With reminders or the widget on, there is a file that says so. Its content is encrypted, but not with the vault's key (see [Reminders and the widget](#reminders-and-the-widget-featuresreminders-expirykt-android)).
 - With backup on, its state is readable: whether it is on, the Wi-Fi choice, when the last one was, its size, the last problem and the list of blob ids and sizes.
 
@@ -610,6 +638,7 @@ Integers are big-endian.
 - The manifest is JSON: `{"v":1,"created_at":…,"blobs":[{"id","size"}],"records":[…]}`. The records are the vault's items, albums and settings.
 - Everything before the manifest is in its associated data. A head can't pass for another vault's or another generation's, and its key slots can't be exchanged.
 - **The PIN, pattern or passphrase does not open a backup unless the user allows it.** By default the salt and passphrase slot are replaced with random bytes of the same length (`VaultHeader::for_backup`), so only the 24 words work. A PIN can be guessed in days, and a backup can be copied by anyone who gets into the account. The choice is in the sealed settings record. From outside, a random slot can't be told from a real one.
+- **The slot in the backup is another one than the vault's,** because the vault's needs this phone. It is made when the user allows it, which is why the app asks for the PIN then, and again when the PIN changes. It is kept in the sealed settings record. Vaults that allowed it before the device key have their old slot copied there when they are changed over. After a restore with the PIN, the next unlock ties the vault to the new phone.
 - **Changing the PIN or the words** reaches the backup with the next head. Google may keep deleted files or older versions for a while, so an old head may still open with the old secret.
 
 ### Uploading while the vault is locked
@@ -694,4 +723,5 @@ Every crypto change adds an entry here (and unit tests in `/core`).
 | 2026-12-22 | Reminders and the widget. New file outside the vault, `expiry.v1`, only while the user has one of them on: expiry days, and names if chosen, under an AES-256-GCM key made in the Android Keystore (random 12-byte nonce from the Keystore, fixed AAD, padded). It can't use the vault's keys, because it is needed while locked. The sealed `settings` record gains `expiry`, which `create_decoy` turns off and `set_expiry_settings` refuses to turn on in a vault that has a decoy. No change to the vault's algorithms, keys or formats | `ExpiryFileTest` (JVM, not `/core`, since the key is Android's): round trip, wrong key, a changed byte, truncation, no plaintext, new nonce for each write, same size for a few documents, delete drops the key. The Keystore itself needs an on-device check. `core/src/store/decoy_tests.rs`, `document_tests.rs`: off in a vault with a decoy, limits, survives a lock, older records load |
 | 2026-12-23 | Security review (`docs/security-review.md`). `enroll_platform_key` and `renew_recovery_phrase` now need `verify_passphrase` first, once per change, except while a new vault is being set up (opened with its passphrase, phrase not confirmed before that). Argon2's working memory is supplied by us and wiped. Typed recovery words are normalised in one wiped buffer. No change to algorithms, keys, KDF parameters or formats | `core/src/store/tests.rs`: allowed once in setup, refused when only unlocked (passphrase or platform key), after a wrong passphrase, for a second change and after a re-lock; the slots stay as they were. `core/src/kdf.rs`: same keys as with the library's own memory. The existing slot tests cover wrong key, tampering, truncation and associated data, which are the same |
 | 2026-12-23 | Unlock patterns are drawn on a 5x5 grid and passed to the existing passphrase slot as `pattern5:<dots>`. The old `pattern:<dots>` form of the 3x3 grid still opens vaults that have it. No change to algorithms, parameters or file formats | `core/src/strength.rs`: length, drawable (checked against an independent count), common shapes at any size and in every direction, old form refused for new patterns. `core/src/store/tests.rs`: both forms open only with the same dots in the same order, and not as each other. `app/test/features/unlock/unlock_flow_test.dart`, `change_secret_test.dart`: an old pattern unlocks and can be changed |
-| 2026-12-23 | A new recovery phrase replaces the old one only in `confirm_recovery_phrase`, no longer in `renew_recovery_phrase`; until then it is only in memory, zeroized on lock, on `cancel_recovery_phrase` and when replaced. `VaultHeader::set_recovery_phrase` takes the phrase instead of making it. Added `RecoveryPhrase::unknown_words` (positions only). `verify_passphrase` is needed as before. No change to algorithms, keys, KDF parameters or formats | `core/src/store/tests.rs`: the old phrase works until the new one is confirmed, also after a lock or cancel; only the last one shown counts; a failed header write keeps the old one and can be retried; a passphrase change in between; locked errors. `core/src/store/decoy_tests.rs`: each vault's phrase stays its own, and a decoy asks nothing after stopping halfway. `core/src/backup/tests.rs`: old words open the stored backup until the next run, then only the new ones. `core/src/vault.rs`: wrong master key, tampered slot, other slots stay. `core/src/recovery.rs`: every unknown position |
+| 2026-12-23 | A new recovery phrase replaces the old one only in `confirm_recovery_phrase`, no longer in `renew_recovery_phrase`; until then it is only in memory, zeroized on lock, on `cancel_recovery_phrase` and when replaced. `VaultHeader::set_recovery_phrase` takes the phrase instead of making it. Added `RecoveryPhrase::unknown_words` (positions only). `verify_passphrase` is needed as before. No change to algorithms, keys, KDF parameters or formats | `core/src/store/tests.rs`: the old phrase works until the new one is confirmed, also after a lock or cancel; only the last one shown counts; a failed header write keeps the old one and can be retried; a passphrase change in between; locked errors. `core/src/store/device_tests.rs`: new words open a vault without the phone's hardware key, and the PIN keeps needing it. `core/src/store/decoy_tests.rs`: each vault's phrase stays its own, and a decoy asks nothing after stopping halfway. `core/src/backup/tests.rs`: old words open the stored backup until the next run, then only the new ones. `core/src/vault.rs`: wrong master key, tampered slot, other slots stay. `core/src/recovery.rs`: every unknown position |
+| 2026-12-23 | **Vault header v2: the passphrase slot also needs a key in the phone's secure hardware** (R3). The slot is sealed twice with the existing sealed format: under the Argon2id key, then under HMAC-SHA256 of that key by a non-exportable Android Keystore key. v1 stays readable, is used in backups and where there is no such key, and is replaced at the next correct passphrase. The sealed `settings` record gains `backup_slot`. `set_backup_passphrase` became `allow_backup_passphrase`, which needs the current passphrase, and `forbid_backup_passphrase`. No change to Argon2id's parameters, to the other slots or to the backup format | `core/src/vault.rs`: round trip, wrong passphrase, wrong, missing and broken device key, every byte tampered, every truncation, v2 passed off as v1, wrong associated data, neither key enough alone, backups never need the device. `core/src/device_key.rs`: unreliable keys refused. `core/src/store/device_tests.rs`: vaults from before (one made by that version) change over once, stay usable if that fails or stops, lost key and recovery, delays, two vaults. `core/src/backup/tests.rs`: PIN-opened backups on another phone, after a PIN change, and from before. `app/integration_test/security_test.dart`: a new and an old vault with the real Keystore |

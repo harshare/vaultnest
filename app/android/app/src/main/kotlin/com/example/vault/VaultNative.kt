@@ -28,6 +28,9 @@ internal object VaultNative {
         System.loadLibrary("vault_bridge")
     }
 
+    /** The key for vaults opened from now on. Call it before Dart starts. */
+    @JvmStatic external fun setHardwareKey(key: HardwareKey)
+
     @JvmStatic external fun unlockWithPlatformKey(key: ByteArray): Int
 
     @JvmStatic external fun enrollPlatformKey(key: ByteArray): Int

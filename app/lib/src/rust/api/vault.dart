@@ -52,6 +52,10 @@ abstract class VaultApi implements RustOpaqueInterface {
       required List<double> corners,
       required int quarterTurns});
 
+  /// Lets the PIN, pattern or passphrase open the backup too. Needs the
+  /// current one, which is zeroized here.
+  Future<void> allowBackupPassphrase({required List<int> passphrase});
+
   /// The open vault's backup, or `None` if it is off.
   Future<BackupStatus?> backupStatus();
 
@@ -129,6 +133,9 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// unless `without_damaged` leaves them out.
   Future<String> finishRestore(
       {required bool withoutDamaged, required bool wifiOnly});
+
+  /// Turns that off.
+  Future<void> forbidBackupPassphrase();
 
   /// One item.
   Future<VaultItem> get_({required String id});
@@ -256,9 +263,6 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// a date of birth or a signature. Pages whose text hasn't been read have
   /// none.
   Future<List<SensitiveArea>> sensitiveAreas({required String id});
-
-  /// Whether the PIN, pattern or passphrase should open the backup too.
-  Future<void> setBackupPassphrase({required bool opens});
 
   /// Changes that, for the open vault.
   Future<void> setCameraKeepsLocation({required bool keep});
@@ -637,6 +641,13 @@ enum VaultError {
 
   /// Too many wrong passphrases; see [`VaultApi::unlock_delay_seconds`].
   tooManyAttempts,
+
+  /// The key in this phone's secure hardware is gone, so the passphrase
+  /// can't work any more. The recovery phrase does.
+  deviceKeyLost,
+
+  /// It doesn't work right now.
+  deviceKeyUnavailable,
 
   /// No such item or album.
   notFound,

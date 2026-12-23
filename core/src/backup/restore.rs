@@ -130,7 +130,7 @@ pub(crate) fn open(root: &Path, secret: RestoreSecret<'_>) -> Result<OpenedBacku
             continue;
         };
         let key = match secret {
-            RestoreSecret::Passphrase(p) => header.unlock_with_passphrase(p),
+            RestoreSecret::Passphrase(p) => header.unlock_with_passphrase(p, None),
             RestoreSecret::Recovery(p) => header.unlock_with_recovery_phrase(p),
         };
         if let (Ok(master_key), None) = (key, &found) {

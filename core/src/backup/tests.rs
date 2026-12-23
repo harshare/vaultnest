@@ -1,10 +1,12 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use tempfile::TempDir;
 
 use super::files::{BackupDir, HeadName};
 use super::*;
+use crate::device_key::tests::FakeDevice;
 use crate::error::{CoreError, Result};
 use crate::recovery::RecoveryPhrase;
 use crate::store::{ImportRequest, ItemId, ItemType, ListFilter, VaultId};
@@ -241,7 +243,7 @@ fn passphrase_opens_the_backup_only_if_allowed() {
         CoreError::Decrypt
     );
 
-    old.store.set_backup_passphrase(true).expect("allow");
+    old.store.allow_backup_passphrase(PASS).expect("allow");
     assert!(old.status().pending);
     old.back_up(&mut remote);
     let mut new = phone();
@@ -267,7 +269,7 @@ fn passphrase_opens_the_backup_only_if_allowed() {
     new.store.unlock(PASS).expect("same passphrase");
 
     // Not allowed any more: the next backup leaves it out again.
-    old.store.set_backup_passphrase(false).expect("forbid");
+    old.store.forbid_backup_passphrase().expect("forbid");
     old.back_up(&mut remote);
     assert_eq!(
         phone().restore(&mut remote, secret).unwrap_err(),
@@ -705,7 +707,7 @@ fn a_document_with_a_damaged_page_keeps_the_rest() {
 fn a_tampered_head_is_refused() {
     let (mut old, words) = backed_up();
     old.add("a", b"a");
-    old.store.set_backup_passphrase(true).expect("allow");
+    old.store.allow_backup_passphrase(PASS).expect("allow");
     let mut good = Fake::default();
     old.back_up(&mut good);
     let open = |remote: &mut Fake, secret: RestoreSecret<'_>| {
@@ -785,7 +787,10 @@ fn needs_an_open_vault() {
     assert_eq!(p.store.disable_backup(), Err(CoreError::Locked));
     assert_eq!(p.store.backup_status(), Err(CoreError::Locked));
     assert_eq!(p.store.prepare_backup(), Err(CoreError::Locked));
-    assert_eq!(p.store.set_backup_passphrase(true), Err(CoreError::Locked));
+    assert_eq!(
+        p.store.allow_backup_passphrase(PASS),
+        Err(CoreError::Locked)
+    );
     assert_eq!(p.store.take_over_backup(), Err(CoreError::Locked));
     assert_eq!(needs(&p.root), Ok(Needs::Nothing));
 }
@@ -865,4 +870,87 @@ fn a_new_recovery_phrase_opens_the_backup_from_the_next_run_on() {
     assert_eq!(old.back_up(&mut remote), DONE);
     assert_eq!(opens(&mut remote, &new), Ok(()));
     assert_eq!(opens(&mut remote, &words), Err(CoreError::Decrypt));
+}
+
+/// A phone with secure hardware, whose vaults need it.
+fn phone_with_key() -> (Phone, Arc<FakeDevice>) {
+    let mut p = phone();
+    let device = Arc::new(FakeDevice::new());
+    p.store.set_device_key(device.clone());
+    (p, device)
+}
+
+#[test]
+fn a_backup_opens_with_the_passphrase_on_another_phone() {
+    let (mut old, _device) = phone_with_key();
+    old.store
+        .create_vault(PASS, KdfParams::TEST)
+        .expect("create");
+    old.store.unlock(PASS).expect("unlock");
+    old.store.enable_backup(true).expect("enable");
+    let a = old.add("a", b"a");
+    let secret = RestoreSecret::Passphrase(PASS);
+    let mut remote = Fake::default();
+    old.back_up(&mut remote);
+    let refused = phone_with_key().0.restore(&mut remote, secret);
+    assert_eq!(refused.map(|_| ()), Err(CoreError::Decrypt));
+
+    let sizes = |p: &Phone| {
+        let vaults = fs::read_dir(p.root.join("vaults")).expect("vaults");
+        let vault = vaults.map(|v| v.expect("vault").path()).next();
+        let records = fs::read_dir(vault.expect("one").join("records")).expect("records");
+        let mut sizes: Vec<u64> = records
+            .map(|r| r.expect("record").metadata().expect("size").len())
+            .collect();
+        sizes.sort_unstable();
+        sizes
+    };
+    let before = sizes(&old);
+
+    // Allowing it needs the passphrase.
+    assert_eq!(
+        old.store.allow_backup_passphrase(b"wrong"),
+        Err(CoreError::Decrypt)
+    );
+    old.store.allow_backup_passphrase(PASS).expect("allow");
+    assert_eq!(sizes(&old), before, "the settings' size doesn't show it");
+    old.back_up(&mut remote);
+    let (mut new, _key) = phone_with_key();
+    new.restore(&mut remote, secret).expect("restore");
+    assert_eq!(new.read(a), b"a");
+    // The next unlock ties it to the new phone.
+    new.store.lock();
+    new.store.unlock(PASS).expect("unlock");
+    new.store.lock();
+    new.store.unlock(PASS).expect("unlock with the new key");
+
+    // A changed passphrase opens the next backup, and the old one doesn't.
+    old.store.verify_passphrase(PASS).expect("verify");
+    old.store
+        .change_passphrase(b"another one", KdfParams::TEST)
+        .expect("change");
+    old.store.lock();
+    old.run(&mut remote).expect("run");
+    let refused = phone().restore(&mut remote, secret);
+    assert_eq!(refused.map(|_| ()), Err(CoreError::Decrypt));
+    phone()
+        .restore(&mut remote, RestoreSecret::Passphrase(b"another one"))
+        .expect("restore");
+}
+
+#[test]
+fn a_backup_from_before_the_device_key_still_opens_after_the_change() {
+    let (mut old, _words) = backed_up();
+    old.add("a", b"a");
+    // As the settings were then: allowed, and no slot of its own.
+    old.store.allow_backup_passphrase(PASS).expect("allow");
+    old.store.forget_backup_slot();
+    let mut remote = Fake::default();
+    old.store.set_device_key(Arc::new(FakeDevice::new()));
+    old.back_up(&mut remote); // unlocks with the passphrase, so changes over
+    old.add("b", b"b");
+    old.back_up(&mut remote);
+    phone()
+        .restore(&mut remote, RestoreSecret::Passphrase(PASS))
+        .expect("restore");
 }
