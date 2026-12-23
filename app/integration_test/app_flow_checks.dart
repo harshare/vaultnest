@@ -111,6 +111,8 @@ void appFlowChecks() {
     if (find.text('Encrypted backup').evaluate().isEmpty) {
       await _tap(tester, find.text('Not now'));
     }
+    await _waitFor(tester, find.text('Encrypted backup'));
+    await _waitFor(tester, find.text('Not now'));
     await _tap(tester, find.text('Not now')); // backup
 
     await tester.tap(find.text('Photos & videos'));
@@ -384,7 +386,8 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
     );
     await tester.pump(const Duration(milliseconds: 50));
   }
-  expect(finder, findsOneWidget);
-  // It may still be sliding in, and a tap would miss it.
+  // It may still be sliding in, and a tap would miss it. While a screen
+  // closes, a notice also shows on both screens.
   await _settle(tester);
+  expect(finder, findsOneWidget);
 }

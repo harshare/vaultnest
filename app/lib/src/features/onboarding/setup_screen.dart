@@ -266,7 +266,12 @@ class _BackupStepState extends ConsumerState<_BackupStep> {
     });
     try {
       final on = await turnOnBackup(ref);
-      if (mounted && on) ref.read(setupProvider.notifier).finish();
+      if (!mounted) return;
+      if (on) {
+        ref.read(setupProvider.notifier).finish();
+      } else {
+        setState(() => _error = kBackupStillOff);
+      }
     } on Exception {
       if (mounted) setState(() => _error = kBackupNotTurnedOn);
     } finally {

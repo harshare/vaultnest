@@ -188,8 +188,14 @@ const kBackupExplanation =
 const kBackupNotTurnedOn =
     "Backup couldn't be turned on. Check your connection and try again.";
 
+/// Shown when Google's screen closed without permission: the user declined,
+/// or the phone is offline. Google doesn't say which.
+const kBackupStillOff =
+    "Backup is still off, because Google Drive wasn't allowed. If you didn't "
+    'cancel, check your connection and try again.';
+
 /// Asks for permission and turns backup on for the open vault. Returns false
-/// if the user declined. Throws [BackupException] or `VaultException`.
+/// if permission wasn't given. Throws [BackupException] or `VaultException`.
 Future<bool> turnOnBackup(WidgetRef ref) async {
   final container = ProviderScope.containerOf(ref.context, listen: false);
   final service = container.read(backupServiceProvider);
