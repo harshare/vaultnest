@@ -315,7 +315,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
       );
 
   /// Leaves the camera. While recording, it only ends the recording.
-  void _leave() => unawaited(Navigator.of(context).maybePop());
+  void _leave() => Navigator.of(context).maybePop();
 
   Widget _back() => Align(
         alignment: Alignment.centerLeft,
