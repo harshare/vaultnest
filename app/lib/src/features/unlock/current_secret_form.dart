@@ -131,10 +131,10 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
     if (error != null) await _loadDelay();
   }
 
-  void _setDrawing({required bool drawing}) {
+  void _setGrid(PatternGrid? grid) {
     _secret.clear();
     setState(() => _error = null);
-    ref.read(patternPreferenceProvider.notifier).set(drawing);
+    ref.read(patternPreferenceProvider.notifier).set(grid);
   }
 
   static String _format(int seconds) {
@@ -146,7 +146,8 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
   Widget build(BuildContext context) {
     final busy = widget.busy || _submitting;
     final theme = Theme.of(context);
-    final drawing = ref.watch(patternPreferenceProvider);
+    final grid = ref.watch(patternPreferenceProvider);
+    final drawing = grid != null;
     final canTry = !busy && _wait == 0;
     final error = _wait > 0
         ? 'Too many wrong attempts. Try again in ${_format(_wait)}.'
@@ -171,10 +172,11 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
         // Which kind this vault uses is not stored, because that would tell
         // an attacker what to guess. The default keyboard types a PIN or a
         // passphrase; the pattern grid is one tap away.
-        if (drawing)
+        if (grid != null)
           Center(
             child: PatternPad(
               key: const Key('pattern'),
+              grid: grid,
               enabled: canTry,
               onDrawn: _submitPattern,
             ),
@@ -218,10 +220,30 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
           ),
         const SizedBox(height: 12),
         TextButton.icon(
-          onPressed: busy ? null : () => _setDrawing(drawing: !drawing),
+          onPressed: busy
+              ? null
+              : () => _setGrid(drawing ? null : PatternGrid.fiveByFive),
           icon: Icon(drawing ? Icons.keyboard : Icons.pattern),
           label: Text(drawing ? 'Use PIN or passphrase' : 'Use pattern'),
         ),
+        // Patterns from before the grid had 5x5 dots still open their vault.
+        // Which grid it was is not stored either.
+        if (drawing)
+          TextButton.icon(
+            onPressed: busy
+                ? null
+                : () => _setGrid(
+                      grid == PatternGrid.threeByThree
+                          ? PatternGrid.fiveByFive
+                          : PatternGrid.threeByThree,
+                    ),
+            icon: const Icon(Icons.grid_view),
+            label: Text(
+              grid == PatternGrid.threeByThree
+                  ? 'Use the 5 x 5 grid'
+                  : 'Use an older 3 x 3 pattern',
+            ),
+          ),
         ...widget.footer,
       ],
     );

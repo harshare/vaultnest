@@ -528,23 +528,37 @@ fn set_thumbnail_replaces_the_old_one_and_survives_a_restart() {
 
 #[test]
 fn pattern_opens_only_with_the_same_dots_in_the_same_order() {
-    let mut f = fixture();
-    f.store.verify_passphrase(REAL).expect("verify");
-    f.store
-        .change_passphrase(b"pattern:4103678", KdfParams::TEST)
-        .expect("change");
-    for wrong in [
-        &b"4103678"[..], // the same digits typed as a PIN
-        b"pattern:8763014",
-        b"pattern:410367",
-        b"pattern:41036785",
+    // The second one is from before the grid had 5x5 dots.
+    for (pattern, wrong) in [
+        (
+            &b"pattern5:gfcmlqr"[..],
+            [
+                &b"gfcmlqr"[..], // the same letters typed as a passphrase
+                b"pattern5:rqlmcfg",
+                b"pattern5:gfcmlq",
+                b"pattern:gfcmlqr",
+            ],
+        ),
+        (
+            b"pattern:4103678",
+            [
+                b"4103678", // the same digits typed as a PIN
+                b"pattern:8763014",
+                b"pattern:410367",
+                b"pattern5:ebadghi", // the same dots, lettered
+            ],
+        ),
     ] {
-        assert_eq!(f.store.unlock_at(wrong, 0).unwrap_err(), CoreError::Decrypt);
+        let mut f = fixture();
+        f.store.verify_passphrase(REAL).expect("verify");
+        f.store
+            .change_passphrase(pattern, KdfParams::TEST)
+            .expect("change");
+        for wrong in wrong {
+            assert_eq!(f.store.unlock_at(wrong, 0).unwrap_err(), CoreError::Decrypt);
+        }
+        assert_eq!(f.store.unlock_at(pattern, 0).expect("unlock"), f.vault);
     }
-    assert_eq!(
-        f.store.unlock_at(b"pattern:4103678", 0).expect("unlock"),
-        f.vault
-    );
 }
 
 #[test]

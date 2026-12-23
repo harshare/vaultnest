@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
+import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
@@ -38,24 +39,47 @@ void main() {
     await confirmCurrent(tester, '839201');
     expect(find.text(chooseNew), findsOneWidget);
     await tapText(tester, 'Pattern');
-    await drawPattern(tester, [4, 0, 1, 6, 5, 2, 8]);
-    await drawPattern(tester, [4, 0, 1, 6, 5, 2, 8]);
+    await drawPattern(tester, goodPattern);
+    await drawPattern(tester, goodPattern);
     await tapText(tester, 'Save');
-    expect(repo.passphrase, 'pattern:4016528');
+    expect(repo.passphrase, 'pattern5:bfgmlqr');
     expect(find.textContaining('Changed.'), findsOneWidget);
     expect(find.text(tile), findsOneWidget);
 
     await tester.tap(find.byTooltip('Lock vault'));
     await tester.pumpAndSettle();
-    await drawPattern(tester, [4, 0, 1, 6, 5, 2, 8]);
+    await drawPattern(tester, goodPattern);
+    expect(find.text('Photos & videos'), findsOneWidget);
+  });
+
+  testWidgets('old 3x3 pattern to a 5x5 one', (tester) async {
+    await open(tester);
+    repo.passphrase = 'pattern:4016528';
+    await tapText(tester, 'Use pattern');
+    await tapText(tester, 'Use an older 3 x 3 pattern');
+    await drawPattern(
+      tester,
+      [4, 0, 1, 6, 5, 2, 8],
+      grid: PatternGrid.threeByThree,
+    );
+    await tapText(tester, 'Pattern');
+    await drawPattern(tester, goodPattern);
+    await drawPattern(tester, goodPattern);
+    await tapText(tester, 'Save');
+    expect(repo.passphrase, 'pattern5:bfgmlqr');
+
+    // Unlocking opens on the grid of the new one.
+    await tester.tap(find.byTooltip('Lock vault'));
+    await tester.pumpAndSettle();
+    await drawPattern(tester, goodPattern);
     expect(find.text('Photos & videos'), findsOneWidget);
   });
 
   testWidgets('pattern to passphrase', (tester) async {
     await open(tester);
-    repo.passphrase = 'pattern:4016528';
+    repo.passphrase = 'pattern5:bfgmlqr';
     await tapText(tester, 'Use pattern');
-    await drawPattern(tester, [4, 0, 1, 6, 5, 2, 8]);
+    await drawPattern(tester, goodPattern);
     await tapText(tester, 'Passphrase');
     await enter(tester, 'passphrase', 'maple orbit candle fern');
     await enter(tester, 'confirm', 'maple orbit candle fern');

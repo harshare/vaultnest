@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/onboarding/setup.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
+import 'package:vault/src/features/security/pattern_pad.dart';
 import 'package:vault/src/features/security/secret_text_field.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -109,20 +110,20 @@ void main() {
   });
 
   group('pattern', () {
-    setUp(() => repo.passphrase = 'pattern:1652840');
+    setUp(() => repo.passphrase = 'pattern5:bfgmlqr');
 
     testWidgets('unlocks; too few dots is not a wrong attempt', (tester) async {
       await start(tester);
       await tapText(tester, 'Use pattern');
-      await drawPattern(tester, [1, 6, 5]);
+      await drawPattern(tester, [1, 5, 6]);
       expect(find.text('Connect at least 6 dots.'), findsOneWidget);
       expect(repo.failures, 0);
 
-      await drawPattern(tester, [0, 4, 8, 2, 5, 6, 1]);
+      await drawPattern(tester, goodPattern.reversed.toList());
       expect(find.textContaining('Wrong PIN, pattern'), findsOneWidget);
       expect(repo.failures, 1);
 
-      await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
+      await drawPattern(tester, goodPattern);
       expect(find.text('1 wrong unlock attempt'), findsOneWidget);
     });
 
@@ -130,11 +131,37 @@ void main() {
       repo.delay = const Duration(minutes: 5);
       await start(tester);
       await tapText(tester, 'Use pattern');
-      await drawPattern(tester, [1, 6, 5, 2, 8, 4, 0]);
+      await drawPattern(tester, goodPattern);
       expect(find.textContaining('Try again in'), findsOneWidget);
       expect(container.read(vaultControllerProvider), isA<VaultLocked>());
       // Let the countdown's timer end with the screen.
       await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('one from the old 3x3 grid still opens, and stays at hand', (
+      tester,
+    ) async {
+      repo.passphrase = 'pattern:1652840';
+      const old = [1, 6, 5, 2, 8, 4, 0];
+      await start(tester);
+      await tapText(tester, 'Use pattern');
+      await tapText(tester, 'Use an older 3 x 3 pattern');
+      await drawPattern(tester, old, grid: PatternGrid.threeByThree);
+      expect(find.text('Photos & videos'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Lock vault'));
+      await tester.pumpAndSettle();
+      await drawPattern(tester, old, grid: PatternGrid.threeByThree);
+      expect(find.text('Photos & videos'), findsOneWidget);
+    });
+
+    testWidgets('can go back to the 5x5 grid', (tester) async {
+      await start(tester);
+      await tapText(tester, 'Use pattern');
+      await tapText(tester, 'Use an older 3 x 3 pattern');
+      await tapText(tester, 'Use the 5 x 5 grid');
+      await drawPattern(tester, goodPattern);
+      expect(find.text('Photos & videos'), findsOneWidget);
     });
 
     testWidgets('can switch back to typing', (tester) async {
@@ -151,10 +178,10 @@ void main() {
       await enter(tester, 'recovery', repo.recoveryWords);
       await tapText(tester, 'Unlock');
       await tapText(tester, 'Pattern');
-      await drawPattern(tester, [4, 0, 1, 6, 5, 2, 8]);
-      await drawPattern(tester, [4, 0, 1, 6, 5, 2, 8]);
+      await drawPattern(tester, goodPattern);
+      await drawPattern(tester, goodPattern);
       await tapText(tester, 'Save');
-      expect(repo.passphrase, 'pattern:4016528');
+      expect(repo.passphrase, 'pattern5:bfgmlqr');
     });
   });
 

@@ -165,9 +165,9 @@ class FakeVaultRepository implements VaultRepository {
 
   @override
   SecretStrength checkPattern(Uint8List pattern) =>
-      pattern.length < 'pattern:'.length + 6
+      pattern.length < 'pattern5:'.length + 6
           ? SecretStrength.tooShort
-          : String.fromCharCodes(pattern) == 'pattern:0124678'
+          : String.fromCharCodes(pattern) == 'pattern5:abcdeimquvwxy'
               ? SecretStrength.weak
               : SecretStrength.fair;
 
