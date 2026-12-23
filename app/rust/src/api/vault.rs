@@ -191,6 +191,8 @@ pub struct DocumentInfo {
     pub page_count: u32,
     /// Pages whose text can't be searched yet.
     pub unread_pages: u32,
+    /// Whether the user should look at what was read from the pages.
+    pub unchecked: bool,
 }
 
 /// One item's metadata.
@@ -764,7 +766,8 @@ pub(crate) fn to_item(m: &ItemMeta) -> VaultItem {
             expiry_date: d.expiry_date,
             masked_number: d.masked_number.clone(),
             page_count: m.pages.len() as u32,
-            unread_pages: m.pages.iter().filter(|p| p.text.is_none()).count() as u32,
+            unread_pages: m.pages.iter().filter(|p| p.is_unread()).count() as u32,
+            unchecked: d.unchecked,
         }),
         ocr_text: m.ocr_text.clone(),
     }

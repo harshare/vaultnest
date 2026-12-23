@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Kinds of documents, in the order the list shows them.
+/// Kinds of documents, as in `scan/src/recognise/kind.rs` and in the order the list shows them.
 enum DocumentType {
   passport('passport', 'Passport', 'Passports', Icons.menu_book_outlined),
   nationalId(
@@ -49,6 +49,15 @@ enum DocumentType {
   final String label;
   final String plural;
   final IconData icon;
+
+  /// Whether it is about a person, who has a nationality and a date of birth.
+  bool get isPersonal => switch (this) {
+        passport || nationalId || drivingLicence || residencePermit => true,
+        insurance || vehicle || receipt || other => false,
+      };
+
+  /// What is stored for a document that still has to be recognised.
+  static const String unknown = '';
 
   /// The opposite of [stored]. A type from a newer version is [other].
   static DocumentType of(String? stored) =>

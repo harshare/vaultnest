@@ -48,8 +48,9 @@ use crate::recovery::RecoveryPhrase;
 use crate::vault::VaultHeader;
 
 pub use model::{
-    mask_number, Album, AlbumId, BlobId, DocumentFields, ImportRequest, ItemId, ItemMeta, ItemType,
-    ListFilter, PageMeta, VaultId,
+    mask_number, Album, AlbumId, BlobId, DateField, DateQuestion, DocumentFields, ImportRequest,
+    ItemId, ItemMeta, ItemType, LineBox, ListFilter, PageMeta, PageText, Recognition, VaultId,
+    UNNAMED_DOCUMENT,
 };
 pub use thumbnail::THUMBNAIL_MAX_SIDE;
 
@@ -548,7 +549,7 @@ impl VaultStore {
     /// The next page whose text hasn't been read yet, newest document first.
     pub fn next_unread_page(&self) -> Result<Option<(ItemId, usize)>> {
         let s = self.session()?;
-        let unread = |m: &ItemMeta| m.pages.iter().position(|p| p.text.is_none());
+        let unread = |m: &ItemMeta| m.pages.iter().position(PageMeta::is_unread);
         Ok(s.items
             .values()
             .filter_map(|m| Some((m.created_at, m.id, unread(m)?)))
@@ -558,12 +559,26 @@ impl VaultStore {
 
     /// Stores the text recognised on a page, which makes it searchable. An
     /// empty one means that there is none.
-    pub fn set_page_text(&mut self, id: ItemId, page: usize, text: String) -> Result<()> {
-        let text = Zeroizing::new(text);
+    ///
+    /// With a document's last page comes what was `recognised` about it. That
+    /// only fills in what is empty, and it is stored together with the text,
+    /// so that it can't get lost in between.
+    pub fn set_page_text(
+        &mut self,
+        id: ItemId,
+        page: usize,
+        text: PageText,
+        recognised: Option<&Recognition>,
+    ) -> Result<()> {
         let s = self.session_mut()?;
         let mut meta = s.items.get(&id).cloned().ok_or(CoreError::NotFound)?;
         let target = meta.pages.get_mut(page).ok_or(CoreError::NotFound)?;
-        target.text = Some(text.to_string());
+        target.text.zeroize();
+        target.text = Some(text.text.clone());
+        target.boxes = Some(text.boxes.clone());
+        if let Some(recognised) = recognised {
+            meta.recognise(recognised);
+        }
         s.save_item(meta)
     }
 
@@ -904,6 +919,7 @@ impl Session {
                 blob,
                 size,
                 text: None,
+                boxes: None,
             });
         }
         if let Some(fields) = &mut request.document {

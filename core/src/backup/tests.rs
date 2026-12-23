@@ -667,7 +667,7 @@ fn a_document_with_a_damaged_page_keeps_the_rest() {
     request.pages = vec![vec![1; 100], vec![2; 40_000], vec![3; 100]];
     let id = old.store.import(&b"%PDF"[..], request).expect("import");
     old.store
-        .set_page_text(id, 2, "signed".into())
+        .set_page_text(id, 2, "signed".into(), None)
         .expect("text");
     let mut remote = Fake::default();
     old.back_up(&mut remote);

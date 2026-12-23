@@ -26,7 +26,8 @@ final FutureProviderFamily<DocumentDetails, String> documentDetailsProvider =
   retry: (retryCount, error) => null,
 );
 
-/// Whether the text of pages is being read, so that it can be searched.
+/// Whether the text of pages is being read, so that it can be searched and
+/// documents are recognised by it.
 ///
 /// It runs one page at a time while the vault is open, and goes on where it
 /// stopped the next time documents are opened.
@@ -51,9 +52,13 @@ class DocumentTextReader extends Notifier<bool> {
     while (_again) {
       _again = false;
       try {
-        while (await repository.readNextText() != null) {
+        while (true) {
+          final id = await repository.readNextText();
+          if (id == null) break;
           if (!ref.mounted) return;
-          ref.invalidate(vaultItemsProvider);
+          ref
+            ..invalidate(vaultItemsProvider)
+            ..invalidate(documentDetailsProvider(id));
         }
       } on VaultException {
         // Locked, or it can't be read now. It is tried again next time, or at

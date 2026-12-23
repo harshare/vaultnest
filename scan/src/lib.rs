@@ -12,11 +12,16 @@ mod detect;
 mod page;
 mod pdf;
 mod pixels;
+mod recognise;
 mod text;
 
 pub use detect::find_page;
 pub use page::{render_page, Corners, Source, MAX_SIDE};
 pub use pdf::write_pdf;
+pub use recognise::{
+    recognise, Classifier, DateField, DateQuestion, Day, DocumentKind, Layout, Mrz, Recognised,
+    Rules,
+};
 pub use text::{joined_text, TextLine, TextReader};
 
 use thiserror::Error;

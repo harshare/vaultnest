@@ -80,6 +80,10 @@ fn doc_request(name: &str, ocr: &str) -> ImportRequest {
         holder: None,
         number: None,
         issue_date: None,
+        nationality: None,
+        birth_date: None,
+        date_questions: Vec::new(),
+        unchecked: false,
     });
     r
 }

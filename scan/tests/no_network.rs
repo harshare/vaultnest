@@ -56,8 +56,14 @@ fn no_networking_crate_is_a_dependency() {
 fn this_crate_opens_no_connections_or_files() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = 0;
-    for entry in fs::read_dir(source).expect("src") {
-        let text = fs::read_to_string(entry.expect("entry").path()).expect("source");
+    let mut paths = vec![source];
+    while let Some(path) = paths.pop() {
+        if path.is_dir() {
+            let entries = fs::read_dir(path).expect("directory");
+            paths.extend(entries.map(|e| e.expect("entry").path()));
+            continue;
+        }
+        let text = fs::read_to_string(path).expect("source");
         for forbidden in [
             "std::net",
             "std::fs",
@@ -69,5 +75,5 @@ fn this_crate_opens_no_connections_or_files() {
         }
         files += 1;
     }
-    assert!(files > 3);
+    assert!(files > 10);
 }

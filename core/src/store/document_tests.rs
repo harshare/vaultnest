@@ -33,6 +33,10 @@ fn passport() -> DocumentFields {
         issue_date: Some(1_600_000_000),
         expiry_date: Some(1_900_000_000),
         masked_number: None,
+        nationality: Some("Atlantean".into()),
+        birth_date: Some(-86_400),
+        date_questions: Vec::new(),
+        unchecked: false,
     }
 }
 
@@ -85,7 +89,9 @@ fn nothing_readable_reaches_the_disk() {
     let page: &[u8] = b"picture of the first page";
     let id = scan(&mut f.store, "Passport", &[page]);
     let text = "SPECIMEN REPUBLIC";
-    f.store.set_page_text(id, 0, text.into()).expect("text");
+    f.store
+        .set_page_text(id, 0, text.into(), None)
+        .expect("text");
     let records = f.store.session().expect("open").dir.join(RECORDS_DIR);
     let mut files = blob_files(&f.store);
     files.extend(
@@ -108,11 +114,13 @@ fn text_is_searchable_once_read_and_after_a_restart() {
     let a = scan(&mut f.store, "one", &[b"1", b"2"]);
     assert_eq!(f.store.next_unread_page(), Ok(Some((a, 0))));
     f.store
-        .set_page_text(a, 0, "Nationality UTOPIAN".into())
+        .set_page_text(a, 0, "Nationality UTOPIAN".into(), None)
         .expect("text");
     assert_eq!(f.store.next_unread_page(), Ok(Some((a, 1))));
     // A page without text counts as read.
-    f.store.set_page_text(a, 1, String::new()).expect("text");
+    f.store
+        .set_page_text(a, 1, PageText::default(), None)
+        .expect("text");
     assert_eq!(f.store.next_unread_page(), Ok(None));
 
     assert_eq!(found(&f.store, "utopian nationality"), [a]);
@@ -122,10 +130,10 @@ fn text_is_searchable_once_read_and_after_a_restart() {
     assert_eq!(f.store.next_unread_page(), Ok(None));
 
     f.store
-        .set_page_text(a, 0, "something else".into())
+        .set_page_text(a, 0, "something else".into(), None)
         .expect("text");
     assert!(found(&f.store, "utopian").is_empty());
-    let missing = f.store.set_page_text(a, 2, String::new());
+    let missing = f.store.set_page_text(a, 2, PageText::default(), None);
     assert_eq!(missing, Err(CoreError::NotFound));
 }
 
@@ -181,7 +189,9 @@ fn deleting_a_document_leaves_no_page_behind() {
     let before = blob_files(&f.store).len();
     let id = scan(&mut f.store, "gone", &[&png(20, 20), b"2", b"3"]);
     assert_eq!(blob_files(&f.store).len(), before + 5);
-    f.store.set_page_text(id, 0, "secret".into()).expect("text");
+    f.store
+        .set_page_text(id, 0, "secret".into(), None)
+        .expect("text");
     f.store.delete(id).expect("delete");
     assert_eq!(blob_files(&f.store).len(), before);
     assert!(found(&f.store, "secret").is_empty());
@@ -243,7 +253,7 @@ fn a_locked_vault_and_the_decoy_know_nothing_of_a_document() {
     let mut f = fixture();
     let id = scan(&mut f.store, "Passport", &[b"1"]);
     f.store
-        .set_page_text(id, 0, "UTOPIAN".into())
+        .set_page_text(id, 0, "UTOPIAN".into(), None)
         .expect("text");
     f.store.verify_passphrase(REAL).expect("verify");
     f.store.create_decoy(DECOY, KdfParams::TEST).expect("decoy");
@@ -251,19 +261,167 @@ fn a_locked_vault_and_the_decoy_know_nothing_of_a_document() {
     f.store.lock();
     assert_eq!(f.store.read_page(id, 0), Err(CoreError::Locked));
     assert_eq!(f.store.next_unread_page(), Err(CoreError::Locked));
-    let text = f.store.set_page_text(id, 0, String::new());
+    let text = f.store.set_page_text(id, 0, PageText::default(), None);
     assert_eq!(text, Err(CoreError::Locked));
     let fields = f.store.update_document(id, "x", passport());
     assert_eq!(fields, Err(CoreError::Locked));
 
     f.store.unlock(DECOY).expect("decoy");
     assert_eq!(f.store.read_page(id, 0), Err(CoreError::NotFound));
-    let text = f.store.set_page_text(id, 0, String::new());
+    let text = f.store.set_page_text(id, 0, PageText::default(), None);
     assert_eq!(text, Err(CoreError::NotFound));
     let fields = f.store.update_document(id, "x", passport());
     assert_eq!(fields, Err(CoreError::NotFound));
     assert_eq!(f.store.next_unread_page(), Ok(None));
     assert!(found(&f.store, "utopian").is_empty());
+}
+
+fn fields_of(store: &VaultStore, id: ItemId) -> DocumentFields {
+    store.get(id).expect("get").document.clone().expect("doc")
+}
+
+fn question(field: DateField) -> DateQuestion {
+    DateQuestion {
+        field,
+        day_first: 1_900_022_400,
+        month_first: 1_897_430_400,
+    }
+}
+
+/// What the pages of a document could say.
+fn recognition() -> Recognition {
+    let mut found = Recognition::default();
+    found.name = Some("Passport".into());
+    found.fields = passport();
+    found.fields.expiry_date = None;
+    found.fields.date_questions = vec![question(DateField::Expiry)];
+    found
+}
+
+#[test]
+fn what_was_recognised_is_stored_with_the_last_page() {
+    let mut f = fixture();
+    let mut request = ImportRequest::new(UNNAMED_DOCUMENT, ItemType::Document, 0);
+    request.document = Some(DocumentFields::default());
+    request.pages = vec![b"1".to_vec()];
+    let id = f.store.import(&b"%PDF"[..], request).expect("import");
+    let text = PageText {
+        text: "No. X4471882\nUTOPIA".into(),
+        boxes: vec![LineBox(12, [1; 8]), LineBox(6, [65_535; 8])],
+    };
+    let set = f
+        .store
+        .set_page_text(id, 0, text.clone(), Some(&recognition()));
+    set.expect("text");
+    f.store.lock();
+    f.store.unlock(REAL).expect("unlock");
+
+    let item = f.store.get(id).expect("get");
+    assert_eq!(item.name, "Passport");
+    assert_eq!(item.pages[0].text.as_ref(), Some(&text.text));
+    assert_eq!(item.pages[0].boxes.as_ref(), Some(&text.boxes));
+    let mut fields = fields_of(&f.store, id);
+    assert!(fields.unchecked);
+    assert_eq!(fields.doc_type, "passport");
+    assert_eq!(fields.nationality.as_deref(), Some("Atlantean"));
+    assert_eq!(fields.birth_date, Some(-86_400));
+    assert_eq!(fields.masked_number.as_deref(), Some("•••• 1882"));
+    assert_eq!(fields.expiry_date, None);
+    assert_eq!(fields.date_questions, [question(DateField::Expiry)]);
+
+    // Answering a question takes it away.
+    fields.expiry_date = Some(1_900_022_400);
+    fields.unchecked = false;
+    f.store
+        .update_document(id, "Passport", fields)
+        .expect("update");
+    let fields = fields_of(&f.store, id);
+    assert_eq!(fields.expiry_date, Some(1_900_022_400));
+    assert!(fields.date_questions.is_empty() && !fields.unchecked);
+}
+
+#[test]
+fn what_the_user_entered_stays() {
+    let mut f = fixture();
+    let mut request = ImportRequest::new("Mine", ItemType::Document, 0);
+    let mut fields = DocumentFields::default();
+    fields.doc_type = "visa".into();
+    fields.number = Some("MY-1".into());
+    fields.expiry_date = Some(5);
+    request.document = Some(fields);
+    request.pages = vec![b"1".to_vec()];
+    let id = f.store.import(&b"%PDF"[..], request).expect("import");
+    let set = f
+        .store
+        .set_page_text(id, 0, "".into(), Some(&recognition()));
+    set.expect("text");
+    assert_eq!(f.store.get(id).expect("get").name, "Mine");
+    let fields = fields_of(&f.store, id);
+    assert_eq!(fields.doc_type, "visa");
+    assert_eq!(fields.number.as_deref(), Some("MY-1"));
+    assert_eq!(fields.expiry_date, Some(5));
+    assert!(fields.date_questions.is_empty());
+    // This was empty.
+    assert_eq!(fields.holder.as_deref(), Some("Zoë Example"));
+    assert!(fields.unchecked);
+
+    // Nothing found, so nothing to check.
+    let mut request = ImportRequest::new("Mine", ItemType::Document, 0);
+    request.pages = vec![b"1".to_vec()];
+    let id = f.store.import(&b"%PDF"[..], request).expect("import");
+    let mut nothing = Recognition::default();
+    nothing.fields.doc_type = "other".into();
+    let set = f.store.set_page_text(id, 0, "".into(), Some(&nothing));
+    set.expect("text");
+    let fields = fields_of(&f.store, id);
+    assert_eq!(
+        (fields.doc_type.as_str(), fields.unchecked),
+        ("other", false)
+    );
+}
+
+#[test]
+fn a_printed_number_is_only_found_by_its_end() {
+    let mut f = fixture();
+    let id = scan(&mut f.store, "scan", &[b"1", b"2"]);
+    let pages = [
+        "Passport No. X4471882 of UTOPIA 2031",
+        "X447 1882\nP<UTOEXAMPLE<<ZOE<<<<<<\nX4471882<9UTO7408122F3204153<<<<<<<08",
+    ];
+    for (i, text) in pages.into_iter().enumerate() {
+        f.store
+            .set_page_text(id, i, text.into(), None)
+            .expect("text");
+    }
+    for _ in 0..2 {
+        for query in ["X4471882", "x447", "X4", "447", "utoexample"] {
+            assert!(found(&f.store, query).is_empty(), "{query}");
+        }
+        for query in ["1882", "utopia", "2031", "passport no of"] {
+            assert_eq!(found(&f.store, query), [id], "{query}");
+        }
+        f.store.lock();
+        f.store.unlock(REAL).expect("unlock");
+    }
+    // With another number, the index changes along.
+    let mut changed = passport();
+    changed.number = Some("2031".into());
+    f.store
+        .update_document(id, "scan", changed)
+        .expect("update");
+    assert_eq!(found(&f.store, "X4471882"), [id]);
+    assert!(found(&f.store, "2031").is_empty());
+}
+
+#[test]
+fn debug_output_shows_nothing() {
+    let shown = [
+        format!("{:?}", recognition()),
+        format!("{:?}", PageText::from("secret")),
+        format!("{:?}", question(DateField::Birth)),
+        format!("{:?}", LineBox(3, [7; 8])),
+    ];
+    assert!(shown.iter().all(|s| s.ends_with("([REDACTED])")));
 }
 
 /// Records from before pages, holders and issue dates.
@@ -278,4 +436,19 @@ fn older_records_still_load() {
     let fields = meta.document.clone().expect("fields");
     assert_eq!((fields.expiry_date, fields.issue_date), (Some(5), None));
     assert_eq!((&fields.holder, &fields.number), (&None, &None));
+    assert_eq!((&fields.nationality, fields.birth_date), (&None, None));
+    assert!(fields.date_questions.is_empty() && !fields.unchecked);
+}
+
+/// Pages that were read before it was noted where each line is.
+#[test]
+fn pages_without_boxes_are_read_again() {
+    let blob = BlobId::random().to_hex();
+    let page = |more: &str| {
+        let page = format!(r#"{{"blob":"{blob}","size":1,"text":"t"{more}}}"#);
+        serde_json::from_str::<PageMeta>(&page).expect("parse")
+    };
+    assert!(page("").is_unread());
+    assert!(!page(r#","boxes":[]"#).is_unread());
+    assert!(!page(r#","boxes":[[1,[0,0,9,0,9,9,0,9]]]"#).is_unread());
 }

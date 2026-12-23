@@ -1764,6 +1764,7 @@ dependencies = [
  "rten",
  "rten-tensor",
  "thiserror",
+ "unicode-normalization",
  "zeroize",
 ]
 

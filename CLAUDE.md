@@ -8,7 +8,7 @@ No accounts, no ads, no third-party tracking SDKs. All content is encrypted on d
 ## Repo layout
 
 - `/core`: Rust crate `vault_core`. All crypto and encrypted storage. No UI, no platform code.
-- `/scan`: Rust crate `vault_scan`. Finds pages in photos, reads their text and writes PDFs. In memory only: no files, no network, no crypto.
+- `/scan`: Rust crate `vault_scan`. Finds pages in photos, reads their text, recognises documents by it and writes PDFs. In memory only: no files, no network, no crypto.
 - `/app`: Flutter app (Android first, iOS later). `/app/rust` is the `vault_bridge` crate that exposes `/core` and `/scan` to Dart through flutter_rust_bridge.
 - `/docs`: `threat-model.md`, `architecture.md`.
 
@@ -80,6 +80,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - CameraX is pinned: `VaultMuxer.kt` uses a hook that isn't public API. Check it when raising the version, and run `integration_test/camera_test.dart` on a device.
 - **Documents:** no network anywhere in scanning, importing, reading or searching. `scan/tests/no_network.rs` and `app/test/no_network_test.dart` enforce it; don't loosen their lists. No ML Kit: it sends usage data to Google.
 - Unsaved scans live in `app/rust/src/documents.rs` and are wiped on lock. Anything slow there must take a `Session` first and check it before it stores a result, and must not hold the store's lock while it computes.
+- **Recognising documents** (`scan/src/recognise/`) works on `TextLine`s only, never on what read them. Document kinds are in `kind.rs` and `document_type.dart`; a test keeps them the same. Test with made-up documents, never real ones. A date that could be read in two ways is a question for the user, not a guess.
 - Limits of the free version come from `entitlementsProvider`. They only stop things from being added.
 - Backup logic lives in `core/src/backup/` behind the `Remote` trait; `DriveRemote.kt` only moves ciphertext. Uploads run while the vault is locked, so they must never need a key. `core/tests/backup_restore.rs` must pass before every release.
 - Show photos and thumbnails with `VaultImage`, not `Image.memory`. Wrap long work in `VaultController.whileBusy`, and system screens in `whileAway`.
