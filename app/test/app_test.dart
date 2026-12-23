@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -115,6 +117,58 @@ void main() {
 
   group('existing vault', () {
     setUp(() => repo = FakeVaultRepository(thumbnail: tinyPng));
+
+    for (final slept in [false, true]) {
+      testWidgets(
+          'a pick that took too long is dropped'
+          '${slept ? ', also if the phone slept' : ''}', (tester) async {
+        await pumpApp(tester);
+        await unlock(tester);
+        await tester.tap(find.text('Photos & videos'));
+        await tester.pumpAndSettle();
+        final controller = container.read(vaultControllerProvider.notifier);
+        var time = DateTime(2026);
+        controller.now = () => time;
+        transfer
+          ..phone = [PhoneItem('beach.png')]
+          ..pickerGate = Completer();
+        await tester.tap(find.text('Import'));
+        await tester.pump();
+        [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ].forEach(tester.binding.handleAppLifecycleStateChanged);
+        if (slept) {
+          time = time.add(kAwayLimit);
+        } else {
+          await tester.pump(kAwayLimit);
+        }
+
+        // Android delivers the answer before the app is shown again.
+        transfer.pickerGate!.complete();
+        await tester.idle();
+        [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ].forEach(tester.binding.handleAppLifecycleStateChanged);
+        await tester.pumpAndSettle();
+        expect(find.text('Vault locked'), findsOneWidget);
+        expect(find.text('Importing'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(repo.importedNames, isEmpty);
+
+        // Everything works again after unlocking.
+        transfer.pickerGate = null;
+        await unlock(tester);
+        await tester.tap(find.text('Photos & videos'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Import'));
+        await tester.pumpAndSettle();
+        expect(repo.importedNames, ['beach.png']);
+      });
+    }
 
     testWidgets('wrong passphrase stays locked, right one unlocks', (
       tester,

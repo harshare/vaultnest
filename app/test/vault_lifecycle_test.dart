@@ -72,6 +72,64 @@ void main() {
     await bringToForeground(tester);
   });
 
+  testWidgets('leaving with a picker open locks after the limit', (
+    tester,
+  ) async {
+    final container = await pumpGuard(tester);
+    final controller = container.read(vaultControllerProvider.notifier);
+    await controller.unlock('correct horse');
+    final picker = Completer<int>();
+    final picked = controller.whileAway(() => picker.future);
+    await sendToBackground(tester);
+
+    await tester.pump(kAwayLimit - const Duration(seconds: 1));
+    expect(repository.isUnlocked, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+    expect(repository.isUnlocked, isFalse);
+
+    // An answer that comes later changes nothing.
+    await bringToForeground(tester);
+    picker.complete(1);
+    await tester.pumpAndSettle();
+    expect(await picked, 1);
+    expect(repository.isUnlocked, isFalse);
+  });
+
+  testWidgets('a question left open on screen locks after the limit too', (
+    tester,
+  ) async {
+    final container = await pumpGuard(tester);
+    final controller = container.read(vaultControllerProvider.notifier);
+    await controller.unlock('correct horse');
+    await tester.pump();
+    unawaited(controller.whileAway(() => Completer<bool>().future));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump(kAwayLimit);
+    expect(repository.isUnlocked, isFalse);
+    expect(controller.autoLockSuspended, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  testWidgets('locks on return if the timer stood still meanwhile', (
+    tester,
+  ) async {
+    final container = await pumpGuard(tester);
+    final controller = container.read(vaultControllerProvider.notifier);
+    await controller.unlock('correct horse');
+    var time = DateTime(2026);
+    controller.now = () => time;
+    final picker = Completer<int>();
+    final picked = controller.whileAway(() => picker.future);
+    await sendToBackground(tester);
+    time = time.add(kAwayLimit);
+    await bringToForeground(tester);
+    expect(repository.isUnlocked, isFalse);
+    picker.complete(0);
+    await tester.pumpAndSettle();
+    await picked;
+  });
+
   testWidgets('a capture is completed before the background lock', (
     tester,
   ) async {

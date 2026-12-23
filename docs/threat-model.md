@@ -25,7 +25,7 @@ The app is a private photo/video vault and document hub (scan, OCR, expiry remin
 ### 1. Someone who picks up an unlocked phone
 
 - **Defend:** a locked vault. With the vault locked, they see the app and nothing inside it.
-- **Don't defend:** a vault that is open on screen when the phone is taken. They see whatever is open until auto-lock fires.
+- **Don't defend:** a vault that is open on screen when the phone is taken. They see whatever is open until auto-lock fires. If the owner left the app from a system picker or question that it had opened, that can take up to 2 minutes instead of happening at once.
 - **How:** separate vault secret. Lock immediately on backgrounding and after a short idle timeout. Keys are zeroized on lock. App-switcher snapshots are hidden (`FLAG_SECURE`, iOS snapshot blur). Notifications are generic ("A document needs attention"). Changing the PIN, pattern or passphrase needs the current one first, so someone holding an open vault can't replace it.
 
 ### 2. A partner or family member who knows the device PIN
