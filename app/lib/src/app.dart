@@ -37,10 +37,14 @@ class VaultApp extends ConsumerWidget {
     return MaterialApp.router(
       // Android shows it in the list of recent apps.
       title: ref.watch(disguisedProvider) ?? false ? 'Calculator' : 'Vault',
-      theme: ThemeData(colorSchemeSeed: Colors.indigo),
+      theme: ThemeData(
+        colorSchemeSeed: Colors.indigo,
+        pageTransitionsTheme: _transitions,
+      ),
       darkTheme: ThemeData(
         colorSchemeSeed: Colors.indigo,
         brightness: Brightness.dark,
+        pageTransitionsTheme: _transitions,
       ),
       routerConfig: router,
       builder: (context, child) =>
@@ -48,3 +52,16 @@ class VaultApp extends ConsumerWidget {
     );
   }
 }
+
+/// Flutter's own transitions, but without turning pages into pictures first.
+///
+/// That crashes Flutter before 3.50.3 on OpenGL ES while the app is in the
+/// background (flutter/flutter#197137). It happened on locking with the camera
+/// or a video open, because their pictures make Flutter draw even then.
+final _transitions = PageTransitionsTheme(
+  builders: {
+    ...const PageTransitionsTheme().builders,
+    TargetPlatform.android:
+        const PredictiveBackPageTransitionsBuilder(allowSnapshotting: false),
+  },
+);

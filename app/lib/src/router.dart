@@ -66,7 +66,10 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/unlock',
-        builder: (context, state) => const UnlockScreen(),
+        // Without a transition, which would still show the vault screen for a
+        // moment when the app is opened again after locking.
+        pageBuilder: (context, state) =>
+            NoTransitionPage(key: state.pageKey, child: const UnlockScreen()),
         routes: [
           GoRoute(
             path: 'recover',

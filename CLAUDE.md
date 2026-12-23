@@ -74,6 +74,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - Generated code (`app/lib/src/rust/`, `app/rust/src/frb_generated.rs`) and the vendored `app/rust_builder/` are not edited by hand.
 - All vault access from Dart goes through `VaultRepository` (`app/lib/src/vault/`); widgets never call the generated bindings directly. Lock state comes from `vaultControllerProvider`.
 - Steps the user must finish before reaching an open vault (recovery phrase, new PIN after recovery) are `SetupStep`s in `lib/src/features/onboarding/setup.dart`; the router keeps them on `/setup`.
+- Screens shown while locked (`/unlock`, `/calculator`) use `NoTransitionPage`: a transition would still show the vault screen when the app is opened again. Keep page snapshots off in `app.dart`.
 - Bridge streams report failure in-stream (final event with `end`/`error`), never by returning `Err` from a stream function.
 - Never write plaintext to disk. The only exception is an export the user confirmed. Media goes between Android and Rust through `MediaTransfer.kt`, `VaultPlayer.kt` and `VaultCamera.kt`, never through Dart or a temp file.
 - CameraX is pinned: `VaultMuxer.kt` uses a hook that isn't public API. Check it when raising the version, and run `integration_test/camera_test.dart` on a device.
