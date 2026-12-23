@@ -215,6 +215,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
             backgroundColor: Colors.black,
             appBar: AppBar(
               backgroundColor: Colors.black,
+              // The usual arrow alone is easy to miss on a camera.
+              leadingWidth: 120,
+              leading: _back(),
               title: _recording == null
                   ? null
                   : Text('● ${_time(_recording!.elapsed)}'),
@@ -263,7 +266,21 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
         children: [
           Expanded(child: Center(child: _picture())),
           if (!(_video && _capturing))
-            Padding(padding: const EdgeInsets.only(top: 16), child: _modes()),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+              child: Row(
+                children: [
+                  const Spacer(),
+                  _modes(),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _done(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           _controls(),
         ],
       );
@@ -285,12 +302,47 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
                   ),
                 ),
                 _controls(),
-                const Spacer(),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: _video && _capturing ? null : _done(),
+                  ),
+                ),
               ],
             ),
           ),
         ],
       );
+
+  /// Leaves the camera. While recording, it only ends the recording.
+  void _leave() => unawaited(Navigator.of(context).maybePop());
+
+  Widget _back() => Align(
+        alignment: Alignment.centerLeft,
+        child: FittedBox(
+          child: TextButton.icon(
+            onPressed: _leave,
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              textStyle: Theme.of(context).textTheme.titleMedium,
+            ),
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Vault', semanticsLabel: 'Back to the vault'),
+          ),
+        ),
+      );
+
+  /// The way back once something has been captured, next to the controls just
+  /// used.
+  Widget? _done() => _lastId == null
+      ? null
+      : FittedBox(
+          fit: BoxFit.scaleDown,
+          child: FilledButton(
+            onPressed: _capturing ? null : _leave,
+            child: const Text('Done'),
+          ),
+        );
 
   Widget _modes() => SegmentedButton<bool>(
         showSelectedIcon: false,
