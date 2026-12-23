@@ -1,10 +1,19 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The upload key, for the release's author only. docs/release/checklist.md says
+// how to make it. Never commit it, or this file.
+val uploadKey = rootProject.file("key.properties").takeIf { it.exists() }?.let { file ->
+    Properties().apply { file.inputStream().use { load(it) } }
+}
+
 android {
+    // The code's package, which Rust and the R8 rules name. Users never see it.
     namespace = "com.example.vault"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -15,25 +24,53 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.vault"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // Can never change once the app is published. Google Drive backup is
+        // set up for this id and the signing key.
+        applicationId = "io.github.harshare.vaultnest"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        // Both from pubspec.yaml: `version: <name>+<code>`. Google Play refuses
+        // a code that isn't higher than the last one.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (uploadKey != null) {
+            create("upload") {
+                storeFile = rootProject.file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Flutter's plugin adds its own rules and proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles("crash-reports.pro")
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
+            // Without the upload key, `flutter run --release` still works. Such
+            // a build can't be made into a bundle for Google Play: see below.
+            signingConfig = signingConfigs.getByName(if (uploadKey != null) "upload" else "debug")
+        }
+    }
+}
+
+// What goes to Google Play is always a bundle. Better no bundle than a wrong one.
+gradle.taskGraph.whenReady {
+    if (hasTask(":app:bundleRelease")) {
+        val problems = listOfNotNull(
+            "android/key.properties is missing, so it would be signed with the debug key"
+                .takeIf { uploadKey == null },
+            "it isn't obfuscated: use app/tool/release.sh"
+                .takeIf { findProperty("dart-obfuscation") != "true" },
+        )
+        if (problems.isNotEmpty()) {
+            throw GradleException("No release bundle: ${problems.joinToString("; ")}.")
         }
     }
 }

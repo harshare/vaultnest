@@ -46,7 +46,7 @@ redacted_debug!(
 pub fn init_app() {
     // Not flutter_rust_bridge's defaults: they log every level and the text
     // of panics, which can quote what was being worked on.
-    std::panic::set_hook(Box::new(|_| {}));
+    std::panic::set_hook(Box::new(crate::panics::note));
 }
 
 /// Version of `vault_core`, for the diagnostics screen.

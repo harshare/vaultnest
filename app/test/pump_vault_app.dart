@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
 import 'package:vault/src/features/camera/vault_camera.dart';
+import 'package:vault/src/features/crash_reports/crash_reports.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
 import 'package:vault/src/features/entitlements/demo_store.dart';
 import 'package:vault/src/features/entitlements/pro_store.dart';
@@ -17,6 +18,7 @@ import 'package:vault/src/vault/vault_providers.dart';
 import 'fake_backup_service.dart';
 import 'fake_biometrics.dart';
 import 'fake_camera.dart';
+import 'fake_crash_reports.dart';
 import 'fake_disguise.dart';
 import 'fake_reminders.dart';
 import 'fake_vault_repository.dart';
@@ -32,6 +34,7 @@ Future<ProviderContainer> pumpVaultApp(
   FakeDisguise? disguise,
   bool? disguised,
   FakeReminderService? reminders,
+  FakeCrashReports? crashes,
   DateTime Function()? clock,
   DemoStore? store,
 }) async {
@@ -43,6 +46,7 @@ Future<ProviderContainer> pumpVaultApp(
       ),
       biometricUnlockProvider.overrideWithValue(biometrics),
       backupServiceProvider.overrideWithValue(backup ?? FakeBackupService()),
+      crashReportsProvider.overrideWithValue(crashes ?? FakeCrashReports()),
       disguiseProvider.overrideWithValue(disguise ?? FakeDisguise()),
       disguisedProvider.overrideWithValue(disguised),
       reminderServiceProvider.overrideWithValue(
