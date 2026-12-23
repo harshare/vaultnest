@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/security/pattern_trace.dart';
 
 /// A grid of dots, and the secret a pattern drawn on it stands for.
 /// `vault_core::strength` describes both forms; changing one would lock out
@@ -66,7 +67,7 @@ class PatternPad extends StatefulWidget {
 class _PatternPadState extends State<PatternPad> {
   double get _cell => PatternPad.size / widget.grid.side;
 
-  final List<int> _dots = [];
+  late PatternTrace _trace = PatternTrace(widget.grid);
   int? _pointer;
   Offset _finger = Offset.zero;
 
@@ -77,7 +78,7 @@ class _PatternPadState extends State<PatternPad> {
   }
 
   void _reset() {
-    _dots.clear();
+    _trace = PatternTrace(widget.grid);
     _pointer = null;
   }
 
@@ -107,7 +108,8 @@ class _PatternPadState extends State<PatternPad> {
 
   void _up(PointerUpEvent event) {
     if (event.pointer != _pointer) return;
-    final encoded = _dots.isEmpty ? null : widget.grid.encode(_dots);
+    final dots = _trace.dots;
+    final encoded = dots.isEmpty ? null : widget.grid.encode(dots);
     setState(_reset);
     if (encoded != null) widget.onDrawn(encoded);
   }
@@ -117,29 +119,7 @@ class _PatternPadState extends State<PatternPad> {
   }
 
   void _touch(Offset position) {
-    for (var dot = 0; dot < widget.grid.length; dot++) {
-      if (_dots.contains(dot)) continue;
-      final center = PatternPad.centerOf(dot, widget.grid);
-      if ((center - position).distance > _cell * 0.3) continue;
-      if (_dots.isNotEmpty) {
-        // As on Android's lock screen, a line over dots includes them.
-        _dots.addAll(
-          _between(_dots.last, dot).where((dot) => !_dots.contains(dot)),
-        );
-      }
-      _dots.add(dot);
-      unawaited(HapticFeedback.selectionClick());
-      return;
-    }
-  }
-
-  /// The dots that a straight line passes over on its way, in order.
-  List<int> _between(int from, int to) {
-    final side = widget.grid.side;
-    final steps = (to ~/ side - from ~/ side).gcd(to % side - from % side);
-    return [
-      for (var i = 1; i < steps; i++) from + (to - from) ~/ steps * i,
-    ];
+    if (_trace.moveTo(position)) unawaited(HapticFeedback.selectionClick());
   }
 
   @override
@@ -170,7 +150,7 @@ class _PatternPadState extends State<PatternPad> {
               size: const Size.square(PatternPad.size),
               painter: _PatternPainter(
                 grid: widget.grid,
-                dots: List.of(_dots),
+                dots: _trace.dots,
                 finger: _pointer == null ? null : _finger,
                 idle: widget.enabled ? scheme.outline : scheme.outlineVariant,
                 active: scheme.primary,

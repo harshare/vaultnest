@@ -1,18 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:vault/src/features/security/pattern_pad.dart';
 
-/// The pattern grid the unlock screen opens on, or `null` for the text
-/// field. Kept in memory only: written to disk it would tell an attacker
-/// what to guess, so after a restart the user switches with a tap or two.
-final NotifierProvider<PatternPreference, PatternGrid?>
-    patternPreferenceProvider =
-    NotifierProvider<PatternPreference, PatternGrid?>(PatternPreference.new);
+/// Whether the unlock screen opens on the pattern grid. Kept in memory
+/// only: written to disk it would tell an attacker what to guess, so after
+/// a restart the user switches to the grid with one tap. An older 3x3 grid
+/// is not remembered at all: with a decoy, two grids would show that there
+/// are two vaults.
+final NotifierProvider<PatternPreference, bool> patternPreferenceProvider =
+    NotifierProvider<PatternPreference, bool>(PatternPreference.new);
 
-class PatternPreference extends Notifier<PatternGrid?> {
+class PatternPreference extends Notifier<bool> {
   @override
-  PatternGrid? build() => null;
+  bool build() => false;
 
   // A method reads better than a setter at the call sites.
   // ignore: use_setters_to_change_properties
-  void set(PatternGrid? grid) => state = grid;
+  void set(bool pattern) => state = pattern;
 }

@@ -140,9 +140,7 @@ class _NewSecretFormState extends ConsumerState<NewSecretForm> {
     setState(() => _error = error);
     if (error != null) return;
     setState(_clear);
-    ref.read(patternPreferenceProvider.notifier).set(
-          _kind == _Kind.pattern ? PatternGrid.fiveByFive : null,
-        );
+    ref.read(patternPreferenceProvider.notifier).set(_kind == _Kind.pattern);
     widget.onSubmit(secret);
   }
 

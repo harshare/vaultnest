@@ -54,6 +54,10 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
   bool _numberPad = false;
   bool _submitting = false;
 
+  /// Whether to draw a pattern from before the grid had 5x5 dots. Not kept
+  /// any longer than the form.
+  bool _oldGrid = false;
+
   /// Seconds left before another attempt is allowed. Rust enforces it; this
   /// only drives the countdown.
   int _wait = 0;
@@ -131,10 +135,13 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
     if (error != null) await _loadDelay();
   }
 
-  void _setGrid(PatternGrid? grid) {
+  void _setDrawing({required bool drawing}) {
     _secret.clear();
-    setState(() => _error = null);
-    ref.read(patternPreferenceProvider.notifier).set(grid);
+    setState(() {
+      _error = null;
+      _oldGrid = false;
+    });
+    ref.read(patternPreferenceProvider.notifier).set(drawing);
   }
 
   static String _format(int seconds) {
@@ -146,8 +153,7 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
   Widget build(BuildContext context) {
     final busy = widget.busy || _submitting;
     final theme = Theme.of(context);
-    final grid = ref.watch(patternPreferenceProvider);
-    final drawing = grid != null;
+    final drawing = ref.watch(patternPreferenceProvider);
     final canTry = !busy && _wait == 0;
     final error = _wait > 0
         ? 'Too many wrong attempts. Try again in ${_format(_wait)}.'
@@ -172,11 +178,12 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
         // Which kind this vault uses is not stored, because that would tell
         // an attacker what to guess. The default keyboard types a PIN or a
         // passphrase; the pattern grid is one tap away.
-        if (grid != null)
+        if (drawing)
           Center(
             child: PatternPad(
               key: const Key('pattern'),
-              grid: grid,
+              grid:
+                  _oldGrid ? PatternGrid.threeByThree : PatternGrid.fiveByFive,
               enabled: canTry,
               onDrawn: _submitPattern,
             ),
@@ -220,28 +227,24 @@ class _CurrentSecretFormState extends ConsumerState<CurrentSecretForm> {
           ),
         const SizedBox(height: 12),
         TextButton.icon(
-          onPressed: busy
-              ? null
-              : () => _setGrid(drawing ? null : PatternGrid.fiveByFive),
+          onPressed: busy ? null : () => _setDrawing(drawing: !drawing),
           icon: Icon(drawing ? Icons.keyboard : Icons.pattern),
           label: Text(drawing ? 'Use PIN or passphrase' : 'Use pattern'),
         ),
         // Patterns from before the grid had 5x5 dots still open their vault.
-        // Which grid it was is not stored either.
+        // Which grid it was is not remembered, not even in memory: with a
+        // decoy, two grids would show that there are two vaults.
         if (drawing)
           TextButton.icon(
             onPressed: busy
                 ? null
-                : () => _setGrid(
-                      grid == PatternGrid.threeByThree
-                          ? PatternGrid.fiveByFive
-                          : PatternGrid.threeByThree,
-                    ),
+                : () => setState(() {
+                      _error = null;
+                      _oldGrid = !_oldGrid;
+                    }),
             icon: const Icon(Icons.grid_view),
             label: Text(
-              grid == PatternGrid.threeByThree
-                  ? 'Use the 5 x 5 grid'
-                  : 'Use an older 3 x 3 pattern',
+              _oldGrid ? 'Use the 5 x 5 grid' : 'Use an older 3 x 3 pattern',
             ),
           ),
         ...widget.footer,

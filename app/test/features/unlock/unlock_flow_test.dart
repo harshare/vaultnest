@@ -138,7 +138,8 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('one from the old 3x3 grid still opens, and stays at hand', (
+    testWidgets(
+        'one from the old 3x3 grid still opens, but the grid is not kept', (
       tester,
     ) async {
       repo.passphrase = 'pattern:1652840';
@@ -151,6 +152,9 @@ void main() {
 
       await tester.tap(find.byTooltip('Lock vault'));
       await tester.pumpAndSettle();
+      // The next one to unlock may be the decoy.
+      expect(find.text('Use an older 3 x 3 pattern'), findsOneWidget);
+      await tapText(tester, 'Use an older 3 x 3 pattern');
       await drawPattern(tester, old, grid: PatternGrid.threeByThree);
       expect(find.text('Photos & videos'), findsOneWidget);
     });
