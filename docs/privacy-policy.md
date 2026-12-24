@@ -22,7 +22,7 @@ Vaultnest ("the app") keeps photos, videos and documents encrypted on your phone
 | Your fingerprint or face | Never available to the app. Android only tells it that the check succeeded |
 | The number of recent wrong unlock attempts and the time of the last one | Not encrypted |
 | Whether you have Pro, and when Google Play last confirmed it | Not encrypted |
-| Backup settings, the time and size of the last backup | Not encrypted. Nothing about the content |
+| Backup settings, the time and size of the last backup, when it was last checked | Not encrypted. Nothing about the content |
 | Crash reports, if you turn them on | Not encrypted. See below |
 
 Text in documents is read on your phone. No picture or text is sent anywhere for this.

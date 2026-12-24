@@ -2399,16 +2399,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BackupStatus dco_decode_backup_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BackupStatus(
       wifiOnly: dco_decode_bool(arr[0]),
       passphraseOpens: dco_decode_bool(arr[1]),
       lastBackup: dco_decode_opt_box_autoadd_i_64(arr[2]),
-      size: dco_decode_i_64(arr[3]),
-      pending: dco_decode_bool(arr[4]),
-      deleting: dco_decode_bool(arr[5]),
-      problem: dco_decode_opt_box_autoadd_backup_problem(arr[6]),
+      lastChecked: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      size: dco_decode_i_64(arr[4]),
+      pending: dco_decode_bool(arr[5]),
+      deleting: dco_decode_bool(arr[6]),
+      problem: dco_decode_opt_box_autoadd_backup_problem(arr[7]),
     );
   }
 
@@ -2952,6 +2953,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_wifiOnly = sse_decode_bool(deserializer);
     var var_passphraseOpens = sse_decode_bool(deserializer);
     var var_lastBackup = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_lastChecked = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_size = sse_decode_i_64(deserializer);
     var var_pending = sse_decode_bool(deserializer);
     var var_deleting = sse_decode_bool(deserializer);
@@ -2960,6 +2962,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         wifiOnly: var_wifiOnly,
         passphraseOpens: var_passphraseOpens,
         lastBackup: var_lastBackup,
+        lastChecked: var_lastChecked,
         size: var_size,
         pending: var_pending,
         deleting: var_deleting,
@@ -3601,6 +3604,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.wifiOnly, serializer);
     sse_encode_bool(self.passphraseOpens, serializer);
     sse_encode_opt_box_autoadd_i_64(self.lastBackup, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.lastChecked, serializer);
     sse_encode_i_64(self.size, serializer);
     sse_encode_bool(self.pending, serializer);
     sse_encode_bool(self.deleting, serializer);

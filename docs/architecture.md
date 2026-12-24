@@ -598,7 +598,7 @@ If a decoy that has its own decoy is deleted, that third vault stays and can onl
 - The wrong-attempt counter is readable.
 - The header's version shows whether a vault was opened with its passphrase since the device key came. If one of two vaults has v1, it hasn't been used since.
 - With reminders or the widget on, there is a file that says so. Its content is encrypted, but not with the vault's key (see [Reminders and the widget](#reminders-and-the-widget-featuresreminders-expirykt-android)).
-- With backup on, its state is readable: whether it is on, the Wi-Fi choice, when the last one was, its size, the last problem and the list of blob ids and sizes.
+- With backup on, its state is readable: whether it is on, the Wi-Fi choice, when the last one was made and last checked, its size, the last problem and the list of blob ids and sizes.
 
 All of these are within what the threat model already concedes to forensic tools.
 
@@ -661,6 +661,8 @@ Integers are big-endian.
 | Records or blobs that can't be read here | No new head is written, so the last good backup is never replaced by a damaged one |
 
 On a new phone there is nothing to compare with, so a rollback shows only in the backup's date, which the app displays before restoring.
+
+"Last backup" on the backup screen is that same date, sealed in the head. A run that finds nothing new doesn't change it, and is shown separately as "Checked", so a user who compares the two dates isn't alarmed for nothing.
 
 ### Restore
 

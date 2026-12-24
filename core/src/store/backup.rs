@@ -92,6 +92,7 @@ impl VaultStore {
             wifi_only: state.wifi_only,
             passphrase_opens: session.settings.backup_passphrase,
             last_backup: state.last_backup,
+            last_checked: state.last_checked,
             size: state.size,
             pending: backup.is_changed() || planned != state.head,
             deleting: state.deleting,

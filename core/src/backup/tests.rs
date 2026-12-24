@@ -281,6 +281,37 @@ fn passphrase_opens_the_backup_only_if_allowed() {
 }
 
 #[test]
+fn an_unchanged_backup_keeps_the_date_a_restore_shows() {
+    let (mut p, words) = backed_up();
+    p.add("a", b"a");
+    let mut remote = Fake::default();
+    p.back_up(&mut remote);
+    let first = p.status();
+    assert!(first.last_checked >= first.last_backup);
+
+    // Times are in whole seconds.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    p.back_up(&mut remote);
+    let second = p.status();
+    assert_eq!(second.last_backup, first.last_backup);
+    assert!(second.last_checked > first.last_checked);
+    let new = phone();
+    fetch_heads(&new.root, &mut remote).expect("fetch");
+    let shown = new
+        .store
+        .open_backup(RestoreSecret::Recovery(&words))
+        .expect("open")
+        .summary()
+        .created_at;
+    assert_eq!(second.last_backup, Some(shown));
+
+    // A new backup has a new date.
+    p.add("b", b"b");
+    p.back_up(&mut remote);
+    assert!(p.status().last_backup > first.last_backup);
+}
+
+#[test]
 fn uploads_only_what_is_new_and_removes_what_is_gone() {
     let (mut p, words) = backed_up();
     let a = p.add("a", b"aaaa");

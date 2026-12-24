@@ -130,8 +130,12 @@ pub struct BackupStatus {
     /// Whether the PIN, pattern or passphrase opens the backup, or only the
     /// recovery phrase.
     pub passphrase_opens: bool,
-    /// When a backup last completed (Unix seconds).
+    /// When the newest complete backup was made (Unix seconds). A restore
+    /// shows the same time, so that the user can compare them.
     pub last_backup: Option<i64>,
+    /// When a run last found that backup complete and nothing new to add
+    /// (Unix seconds).
+    pub last_checked: Option<i64>,
     /// Its size in bytes.
     pub size: u64,
     /// Whether something is waiting to be uploaded.
@@ -159,6 +163,8 @@ pub(crate) struct State {
     #[serde(default)]
     pub last_backup: Option<i64>,
     #[serde(default)]
+    pub last_checked: Option<i64>,
+    #[serde(default)]
     pub size: u64,
     #[serde(default)]
     pub problem: Option<BackupProblem>,
@@ -172,6 +178,7 @@ impl State {
             head: None,
             other_head: None,
             last_backup: None,
+            last_checked: None,
             size: 0,
             problem: None,
         }

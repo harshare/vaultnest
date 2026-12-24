@@ -255,6 +255,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
   Widget _on(BackupStatus status) {
     final last = status.lastBackup;
+    final checked = status.lastChecked;
+    final check = checked != null && !status.pending && status.problem == null
+        ? '\nChecked ${formatBackupTime(context, checked)}: nothing new to '
+            'back up'
+        : '';
     // The upload may be another vault's, which this one must not show.
     final upload =
         status.pending ? ref.watch(backupUploadProvider).value : null;
@@ -265,7 +270,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         ListTile(
           title: const Text('Last backup'),
           subtitle: Text(
-            last == null ? 'None yet' : formatBackupTime(context, last),
+            last == null
+                ? 'None yet'
+                : '${formatBackupTime(context, last)}$check',
           ),
         ),
         ListTile(

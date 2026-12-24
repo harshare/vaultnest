@@ -16,6 +16,7 @@ BackupStatus on({
   bool wifiOnly = true,
   bool passphraseOpens = false,
   int? lastBackup = 1766300000,
+  int? lastChecked,
   bool pending = false,
   BackupProblem? problem,
 }) =>
@@ -23,6 +24,7 @@ BackupStatus on({
       wifiOnly: wifiOnly,
       passphraseOpens: passphraseOpens,
       lastBackup: lastBackup,
+      lastChecked: lastChecked,
       size: 1400000000,
       pending: pending,
       deleting: false,
@@ -103,6 +105,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(bar, findsNothing);
     expect(find.textContaining('waiting'), findsNothing);
+  });
+
+  testWidgets('a check without changes keeps the date of the backup', (
+    tester,
+  ) async {
+    const day = 24 * 60 * 60;
+    repo.backup = on(lastChecked: 1766300000 + 3 * day);
+    await open(tester);
+    final context = tester.element(find.text('Last backup'));
+    final made = formatBackupTime(context, 1766300000);
+    final checked = formatBackupTime(context, 1766300000 + 3 * day);
+    expect(
+      find.text('$made\nChecked $checked: nothing new to back up'),
+      findsOneWidget,
+    );
+
+    // Something new since: the check no longer says anything.
+    repo.backup = on(lastChecked: 1766300000 + 3 * day, pending: true);
+    container.invalidate(backupStatusProvider);
+    await tester.pumpAndSettle();
+    expect(find.text(made), findsOneWidget);
   });
 
   testWidgets('settings', (tester) async {

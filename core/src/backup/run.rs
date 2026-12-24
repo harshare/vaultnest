@@ -194,17 +194,13 @@ impl Run<'_> {
             return Ok(Outcome::Stale);
         }
         let head_size = fs::metadata(self.backup.head_path(&plan.head))?.len();
-        // If the vault has changed since, the backup is only as new as its head.
-        let completed_at = if self.backup.is_changed() {
-            plan.created_at
-        } else {
-            now()
-        };
+        let checked_at = (!self.backup.is_changed()).then(now);
         let size = plan.blobs.iter().map(|b| b.size).sum::<u64>() + head_size;
         self.backup.update_state(|s| {
             s.head = Some(plan.head.clone());
             s.other_head = None;
-            s.last_backup = Some(completed_at);
+            s.last_backup = Some(plan.created_at);
+            s.last_checked = checked_at;
             s.size = size;
             s.problem = match s.problem {
                 // Not solved by this: see `BackupDir::write_plan`.
