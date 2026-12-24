@@ -27,7 +27,7 @@ android {
     defaultConfig {
         // Can never change once the app is published. Google Drive backup is
         // set up for this id and the signing key.
-        applicationId = "io.github.harshare.vaultnest"
+        applicationId = "uk.co.emergys.vaultnest"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Both from pubspec.yaml: `version: <name>+<code>`. Google Play refuses
