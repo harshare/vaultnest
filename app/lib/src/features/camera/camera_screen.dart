@@ -177,7 +177,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     final keep = !_keepLocation;
     try {
       if (keep && !await _ask(CameraPermission.location)) {
-        if (mounted) _say('Vault may not use your location.');
+        if (mounted) _say('Vaultnest may not use your location.');
         return;
       }
       await _repository.setCameraKeepsLocation(keep: keep);

@@ -42,7 +42,7 @@ Kotlin calls Rust directly through JNI, so that keys and content never pass thro
 
 ## Project setup
 
-- Bundle id: `com.example.vault` in `Runner.xcodeproj` is a placeholder. The display name there is "Vault".
+- Bundle id: `com.example.vault` in `Runner.xcodeproj` is a placeholder. The display name there is "Vaultnest".
 - Minimum iOS version is 15.0 today.
 - `Info.plist`: texts for Face ID, camera, microphone, location, and adding to and reading the photo library.
 - Capabilities: iCloud (CloudKit), Keychain sharing, App Groups, background processing, in-app purchase.

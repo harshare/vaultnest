@@ -28,7 +28,7 @@ class CameraPicture extends StatelessWidget {
           children: [
             Text(
               denied
-                  ? 'Vault needs your permission to use the camera.'
+                  ? 'Vaultnest needs your permission to use the camera.'
                   : "The camera isn't available right now.",
               textAlign: TextAlign.center,
             ),

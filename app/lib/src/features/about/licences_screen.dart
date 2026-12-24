@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,6 +21,39 @@ class LicencesScreen extends StatelessWidget {
   const LicencesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const LicensePage(applicationName: 'Vaultnest');
+  Widget build(BuildContext context) => Localizations.override(
+        context: context,
+        delegates: const [_BritishSpelling()],
+        child: const LicensePage(applicationName: 'Vaultnest'),
+      );
+}
+
+/// Flutter's page spells its title and counts the American way, unlike the
+/// rest of the app.
+class _BritishSpelling extends LocalizationsDelegate<MaterialLocalizations> {
+  const _BritishSpelling();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<MaterialLocalizations> load(Locale locale) =>
+      SynchronousFuture(const _BritishLocalizations());
+
+  @override
+  bool shouldReload(_BritishSpelling old) => false;
+}
+
+class _BritishLocalizations extends DefaultMaterialLocalizations {
+  const _BritishLocalizations();
+
+  @override
+  String get licensesPageTitle => 'Licences';
+
+  @override
+  String licensesPackageDetailText(int licenseCount) => switch (licenseCount) {
+        0 => 'No licences.',
+        1 => '1 licence.',
+        _ => '$licenseCount licences.',
+      };
 }
