@@ -294,7 +294,10 @@ void main() {
       tester,
       prepare: () => camera.refused.add(CameraPermission.camera),
     );
-    expect(find.textContaining('needs your permission'), findsOneWidget);
+    expect(
+      find.textContaining('Vaultnest needs your permission'),
+      findsOneWidget,
+    );
     expect(camera.opened, isNull);
     await tapText(tester, 'Open settings');
     expect(camera.openedSettings, isTrue);

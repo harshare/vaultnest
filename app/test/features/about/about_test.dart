@@ -143,6 +143,13 @@ second line
       addTearDown(LicenseRegistry.reset);
       await open(tester, 'Licences');
       expect(find.text('Vaultnest'), findsOneWidget);
+      // Flutter's own texts say "Licenses".
+      expect(find.widgetWithText(AppBar, 'Licences'), findsOneWidget);
+      expect(find.text('1 licence.'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp('license', caseSensitive: false)),
+        findsNothing,
+      );
       await tester.tap(find.text('argon2'));
       await tester.pumpAndSettle();
       expect(find.text('Free to use.'), findsOneWidget);
