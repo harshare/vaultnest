@@ -3768,6 +3768,7 @@ impl SseDecode for crate::api::vault::BackupStatus {
         let mut var_wifiOnly = <bool>::sse_decode(deserializer);
         let mut var_passphraseOpens = <bool>::sse_decode(deserializer);
         let mut var_lastBackup = <Option<i64>>::sse_decode(deserializer);
+        let mut var_lastChecked = <Option<i64>>::sse_decode(deserializer);
         let mut var_size = <i64>::sse_decode(deserializer);
         let mut var_pending = <bool>::sse_decode(deserializer);
         let mut var_deleting = <bool>::sse_decode(deserializer);
@@ -3776,6 +3777,7 @@ impl SseDecode for crate::api::vault::BackupStatus {
             wifi_only: var_wifiOnly,
             passphrase_opens: var_passphraseOpens,
             last_backup: var_lastBackup,
+            last_checked: var_lastChecked,
             size: var_size,
             pending: var_pending,
             deleting: var_deleting,
@@ -4706,6 +4708,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault::BackupStatus {
             self.wifi_only.into_into_dart().into_dart(),
             self.passphrase_opens.into_into_dart().into_dart(),
             self.last_backup.into_into_dart().into_dart(),
+            self.last_checked.into_into_dart().into_dart(),
             self.size.into_into_dart().into_dart(),
             self.pending.into_into_dart().into_dart(),
             self.deleting.into_into_dart().into_dart(),
@@ -5254,6 +5257,7 @@ impl SseEncode for crate::api::vault::BackupStatus {
         <bool>::sse_encode(self.wifi_only, serializer);
         <bool>::sse_encode(self.passphrase_opens, serializer);
         <Option<i64>>::sse_encode(self.last_backup, serializer);
+        <Option<i64>>::sse_encode(self.last_checked, serializer);
         <i64>::sse_encode(self.size, serializer);
         <bool>::sse_encode(self.pending, serializer);
         <bool>::sse_encode(self.deleting, serializer);

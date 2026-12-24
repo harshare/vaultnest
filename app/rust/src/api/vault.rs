@@ -318,8 +318,11 @@ pub struct BackupStatus {
     /// Whether the PIN, pattern or passphrase opens the backup, besides the
     /// recovery phrase.
     pub passphrase_opens: bool,
-    /// Unix seconds.
+    /// When the newest complete backup was made, as a restore shows it. Unix
+    /// seconds.
     pub last_backup: Option<i64>,
+    /// When it was last found complete, with nothing new to add. Unix seconds.
+    pub last_checked: Option<i64>,
     /// Bytes stored.
     pub size: i64,
     /// Whether something waits to be uploaded.
@@ -677,6 +680,7 @@ impl VaultApi {
             wifi_only: s.wifi_only,
             passphrase_opens: s.passphrase_opens,
             last_backup: s.last_backup,
+            last_checked: s.last_checked,
             size: to_i64(s.size),
             pending: s.pending,
             deleting: s.deleting,

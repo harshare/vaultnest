@@ -759,6 +759,7 @@ class FakeVaultRepository implements VaultRepository {
       wifiOnly: wifiOnly ?? old?.wifiOnly ?? true,
       passphraseOpens: passphraseOpens ?? old?.passphraseOpens ?? false,
       lastBackup: old?.lastBackup,
+      lastChecked: old?.lastChecked,
       size: old?.size ?? 0,
       pending: true,
       deleting: deleting ?? false,

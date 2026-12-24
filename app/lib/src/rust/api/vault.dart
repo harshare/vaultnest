@@ -342,8 +342,12 @@ class BackupStatus {
   /// recovery phrase.
   final bool passphraseOpens;
 
-  /// Unix seconds.
+  /// When the newest complete backup was made, as a restore shows it. Unix
+  /// seconds.
   final PlatformInt64? lastBackup;
+
+  /// When it was last found complete, with nothing new to add. Unix seconds.
+  final PlatformInt64? lastChecked;
 
   /// Bytes stored.
   final PlatformInt64 size;
@@ -359,6 +363,7 @@ class BackupStatus {
     required this.wifiOnly,
     required this.passphraseOpens,
     this.lastBackup,
+    this.lastChecked,
     required this.size,
     required this.pending,
     required this.deleting,
@@ -370,6 +375,7 @@ class BackupStatus {
       wifiOnly.hashCode ^
       passphraseOpens.hashCode ^
       lastBackup.hashCode ^
+      lastChecked.hashCode ^
       size.hashCode ^
       pending.hashCode ^
       deleting.hashCode ^
@@ -383,6 +389,7 @@ class BackupStatus {
           wifiOnly == other.wifiOnly &&
           passphraseOpens == other.passphraseOpens &&
           lastBackup == other.lastBackup &&
+          lastChecked == other.lastChecked &&
           size == other.size &&
           pending == other.pending &&
           deleting == other.deleting &&
