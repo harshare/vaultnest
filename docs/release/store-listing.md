@@ -1,6 +1,6 @@
 # Google Play: store listing (draft)
 
-English (United Kingdom or United States). Each text is within Google's limit. Every claim is one the app keeps today; the table at the end says where.
+English (United Kingdom), the only country at first. Each text is within Google's limit. Every claim is one the app keeps today; the table at the end says where.
 
 ## App name (30 characters at most)
 
@@ -62,7 +62,7 @@ English (United Kingdom or United States). Each text is within Google's limit. E
 >
 > FREE AND PRO
 > Free: 500 photos, videos and files, 5 documents, fingerprint unlock, and encrypted backup.
-> Pro: no limits, and everything marked Pro above. Monthly, yearly or once. If a subscription ends, you keep and can open everything that is in your vault.
+> Pro: no limits, and everything marked Pro above. You pay once, there is no subscription.
 >
 > The app's source code is public, so anyone can check how it works.
 
