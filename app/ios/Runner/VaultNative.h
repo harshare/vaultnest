@@ -1,0 +1,45 @@
+// The C functions of app/rust/src/ios.rs. Only VaultNative.swift calls them.
+//
+// Rust relies on the sizes and on "nonnull" here: a pointer that breaks either
+// reads or writes memory that isn't ours. Change both files together.
+
+#ifndef VaultNative_h
+#define VaultNative_h
+
+#include <stdint.h>
+
+#pragma clang assume_nonnull begin
+
+// Every `buffer` has VAULTNEST_BUFFER_LEN bytes, `key` and ids have 32, and
+// `name` has VAULTNEST_TEXT_LEN: UTF-8, filled up with zeros.
+#define VAULTNEST_BUFFER_LEN 65536
+#define VAULTNEST_TEXT_LEN 1024
+
+// `read` returns how many bytes it wrote to `buffer`: 0 at the end, negative
+// if it failed.
+typedef struct {
+  void *_Nullable context;
+  int32_t (*read)(void *_Nullable context, uint8_t *buffer);
+} VaultInput;
+
+// `write` returns 0 if it kept the first `len` bytes of `buffer`.
+typedef struct {
+  void *_Nullable context;
+  int32_t (*write)(void *_Nullable context, const uint8_t *buffer, int32_t len);
+} VaultOutput;
+
+int32_t vaultnest_unlock_with_platform_key(const uint8_t *key);
+int32_t vaultnest_enroll_platform_key(const uint8_t *key);
+int64_t vaultnest_session(void);
+int32_t vaultnest_import(int64_t session, const VaultInput *input,
+                         const uint8_t *name, int32_t kind, int64_t created_at,
+                         const uint8_t *_Nullable album,
+                         const VaultInput *_Nullable thumbnail, uint8_t *id);
+int32_t vaultnest_export(const uint8_t *id, const VaultOutput *output);
+int32_t vaultnest_read_at(const uint8_t *id, uint64_t position, uint8_t *buffer,
+                          int32_t size);
+int64_t vaultnest_item_size(const uint8_t *id);
+
+#pragma clang assume_nonnull end
+
+#endif
