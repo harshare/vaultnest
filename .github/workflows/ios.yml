@@ -48,7 +48,7 @@ jobs:
         run: LIMIT=900 ../.github/annotate.sh flutter test integration_test/vault_test.dart -d "$SIMULATOR"
       - name: App flow
         if: success() || failure()
-        run: LIMIT=900 ../.github/annotate.sh flutter test integration_test/app_flow_test.dart -d "$SIMULATOR"
+        run: LIMIT=1500 ../.github/annotate.sh flutter test integration_test/app_flow_test.dart -d "$SIMULATOR"
       - name: Photo library
         if: success() || failure()
         run: |

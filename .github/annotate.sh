@@ -10,9 +10,13 @@ if [ -n "${LIMIT:-}" ]; then
   (
     sleep "$LIMIT"
     echo "Took longer than $LIMIT seconds." >> "$log"
-    # Where the app is stuck, if it runs in a simulator on this computer.
-    app=$(pgrep -x Runner | head -1)
-    [ -n "$app" ] && sample "$app" 2 2>/dev/null | grep -A45 'Call graph' | cut -c1-160 >> "$log"
+    # What a simulator on this computer shows: made-up test data only.
+    if [ -n "${SIMULATOR:-}" ]; then
+      picture=$(mktemp -d)
+      xcrun simctl io "$SIMULATOR" screenshot "$picture/a.png" 2>/dev/null
+      sips -Z 260 -s format jpeg -s formatOptions 20 "$picture/a.png" --out "$picture/a.jpg" >/dev/null
+      echo "::notice title=screen::$(base64 -i "$picture/a.jpg")"
+    fi
     kill "$pid"
   ) &
   watch=$!
