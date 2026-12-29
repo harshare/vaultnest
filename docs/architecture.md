@@ -131,7 +131,7 @@ page picture ──decrypted──> text models in Rust ──> text and where i
 - **Text is read after saving**, one page at a time, while the vault is open (`DocumentTextReader`). A page that hasn't been read has no text in its record, so reading goes on where it stopped the next time the documents are opened. The page is decrypted first and the vault released, so **locking never waits for it**: the models stop at the next line, and the result is dropped.
 - **Work can't cross a lock** (`app/rust/src/documents.rs`). Each piece of work belongs to a session that ends with the next lock. Otherwise a photo taken in one vault could be added to another one opened a moment later, such as the decoy.
 - **The number** is in full only on the document's own screen and in its sealed record, which also has the pages' text. Lists and search only know its last 4 characters; see [Search](#search).
-- **Limit:** the free version adds up to 5 documents to each vault (see [Pro](#pro-featuresentitlements-prostorekt)). It is checked before adding and before saving. Documents over the limit, for example after a restore, can still be opened, changed and exported.
+- **Limit:** the free version adds up to 2 documents to each vault (see [Pro](#pro-featuresentitlements-prostorekt)). It is checked before adding and before saving. Documents over the limit, for example after a restore, can still be opened, changed and exported.
 - iOS has no scanner or PDF import yet. `/scan` works there too, but needs the camera and `PDFKit`.
 
 #### Recognising documents (`scan/src/recognise/`)
@@ -206,8 +206,9 @@ paywall ──plan──> ProStore.kt ──product id──> Play Store app on 
 unlock, at most once a day while the user has Pro ──> "what does this user own?" ──> remembered on the phone
 ```
 
-- **Three products:** monthly, yearly (with a free trial) and a one-time purchase. Prices and trial come from Google Play in the user's currency; none are in the app. The Play Console needs a subscription `pro` with the base plans `monthly` and `yearly`, the trial as an offer on `yearly`, and a one-time product `pro_lifetime`.
-- **Needs Pro:** more than 500 photos, videos and files or 5 documents in a vault, the camera, making a decoy, turning the disguise on, searching the text in documents, turning reminders or the widget on, and safe copies.
+- **One product for now:** a one-time purchase, `pro_lifetime` in the Play Console. The price comes from Google Play in the user's currency; none is in the app.
+- **Subscriptions come later.** The code for them is there and tested, but the paywall doesn't offer or mention them, and Google Play isn't asked for their prices. To sell them, add them to `proPlansProvider` (`pro_store.dart`) and set up a subscription `pro` in the Play Console with the base plans `monthly` and `yearly`, and a free trial as an offer on `yearly`. Check the rules on renewals and cancelling first, and the privacy policy and terms.
+- **Needs Pro:** more than 75 photos, videos and files or 2 documents in a vault, the camera, making a decoy, turning the disguise on, searching the text in documents, turning reminders or the widget on, and safe copies.
 - **Never needs Pro:** unlocking, viewing, exporting, backup, restore, searching names, "Expiring soon", deleting a decoy, turning anything off.
 - **`requirePro`** is called when something new is about to start. It opens the paywall and goes on if the user buys. The paywall never opens by itself.
 - **When Pro ends,** what is there stays: every item, a decoy, the disguise, and reminders that are on, also for documents added later. A missed passport would be too high a price.

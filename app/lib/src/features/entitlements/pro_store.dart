@@ -6,6 +6,14 @@ import 'package:vault/src/features/entitlements/demo_store.dart';
 /// The ways to buy Pro. `ProStore.kt` maps them to products in Google Play.
 enum ProPlan { monthly, yearly, lifetime }
 
+/// The plans that are for sale, in the order of [ProPlan]. For now only the
+/// one-time purchase: subscriptions come later. To bring them back, add them
+/// here and set them up in the Play Console; everything else is still there,
+/// and tested.
+final proPlansProvider = Provider<Set<ProPlan>>(
+  (ref) => const {ProPlan.lifetime},
+);
+
 /// What the user has bought.
 enum Owned { nothing, subscription, lifetime }
 
@@ -110,10 +118,13 @@ class ProStore {
     );
   }
 
-  /// What can be bought. Throws [StoreUnavailable].
-  Future<List<ProOffer>> offers() async {
+  /// What can be bought of [plans]. Throws [StoreUnavailable].
+  Future<List<ProOffer>> offers(Set<ProPlan> plans) async {
     final offers = await _ask(
-      () => _channel.invokeListMethod<Map<Object?, Object?>>('offers'),
+      () => _channel.invokeListMethod<Map<Object?, Object?>>(
+        'offers',
+        [for (final plan in plans) plan.name],
+      ),
     );
     return [
       for (final offer in offers)

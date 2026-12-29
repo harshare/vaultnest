@@ -457,14 +457,14 @@ void main() {
     expect(find.textContaining('No documents yet'), findsOneWidget);
   });
 
-  testWidgets('the free version stops at 5 documents and keeps them usable', (
+  testWidgets('the free version stops at 2 documents and keeps them usable', (
     tester,
   ) async {
     await openDocuments(
       tester,
       isPro: false,
       prepare: () {
-        for (var i = 0; i < 5; i++) {
+        for (var i = 0; i < 2; i++) {
           repo.addDocument('document $i');
         }
       },
@@ -479,7 +479,7 @@ void main() {
     expect(camera.opened, isNull);
     expect(transfer.suspendedWhileAway, isEmpty, reason: 'no picker opened');
 
-    await tapText(tester, 'document 3');
+    await tapText(tester, 'document 1');
     await tapTip(tester, 'Edit');
     await tapText(tester, 'Save');
     await tapTip(tester, 'Delete document');
@@ -496,7 +496,7 @@ void main() {
       isPro: false,
       // As after a restore, or when a subscription ends.
       prepare: () {
-        for (var i = 0; i < 7; i++) {
+        for (var i = 0; i < 4; i++) {
           repo.addDocument('document $i');
         }
       },
@@ -504,20 +504,20 @@ void main() {
     Future<void> isStopped() async {
       await add(tester, 'Scan');
       expect(find.text('You have reached the free limit'), findsOneWidget);
-      expect(find.textContaining('fewer than 5'), findsOneWidget);
-      expect(find.textContaining('You have 5'), findsNothing);
+      expect(find.textContaining('fewer than 2'), findsOneWidget);
+      expect(find.textContaining('You have 2'), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
 
     await isStopped();
-    await tapText(tester, 'document 6');
+    await tapText(tester, 'document 3');
     await tapTip(tester, 'Export');
     await tapText(tester, 'Export');
-    expect(transfer.exported, ['document 6']);
+    expect(transfer.exported, ['document 3']);
     await tapTip(tester, 'Delete document');
     await tapText(tester, 'Delete');
-    for (final name in ['document 5', 'document 4']) {
+    for (final name in ['document 2', 'document 1']) {
       await isStopped();
       await tapText(tester, name);
       await tapTip(tester, 'Delete document');
@@ -532,7 +532,7 @@ void main() {
     await add(tester, 'Scan');
     await tapTip(tester, 'Scan page');
     await tapText(tester, 'Done (1)');
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 2; i++) {
       repo.addDocument('document $i');
     }
     await tapText(tester, 'Save');

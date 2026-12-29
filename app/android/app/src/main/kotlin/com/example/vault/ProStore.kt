@@ -78,7 +78,10 @@ internal class ProStore(
                 result.success(null)
             }
             "owned" -> connected { it?.let { owned(it, result) } ?: unavailable(result) }
-            "offers" -> connected { it?.let { offers(it, result) } ?: unavailable(result) }
+            "offers" -> {
+                val plans = call.arguments<List<String>>().orEmpty()
+                connected { it?.let { offers(it, plans, result) } ?: unavailable(result) }
+            }
             "buy" -> buy(call.arguments as String, result)
             "manage" -> result.success(manage())
             else -> result.notImplemented()
@@ -186,12 +189,14 @@ internal class ProStore(
 
     private fun <T> firstOnMain(then: (T) -> Unit) = firstAnswer({ main.post(it) }, then)
 
-    private fun offers(client: BillingClient, result: MethodChannel.Result) =
-        products(client, ProductType.SUBS, SUBSCRIPTION) { subscription ->
-            if (subscription == null) return@products unavailable(result)
+    /** Only what is in [plans] can be bought after this. */
+    private fun offers(client: BillingClient, plans: List<String>, result: MethodChannel.Result) =
+        subscription(client, plans) { subscription ->
+            if (subscription == null) return@subscription unavailable(result)
             products(client, ProductType.INAPP, LIFETIME) { lifetime ->
                 if (lifetime == null) return@products unavailable(result)
                 offers = (subscription + lifetime).flatMap(::offersOf).toMap()
+                    .filterKeys { it in plans }
                 result.success(
                     // In this order on the paywall.
                     listOf(MONTHLY, YEARLY, LIFETIME_PLAN).mapNotNull { plan ->
@@ -202,6 +207,17 @@ internal class ProStore(
                 )
             }
         }
+
+    /** Not asked for if none of [plans] needs it, so it doesn't have to exist. */
+    private fun subscription(
+        client: BillingClient,
+        plans: List<String>,
+        then: (List<ProductDetails>?) -> Unit,
+    ) = if (MONTHLY in plans || YEARLY in plans) {
+        products(client, ProductType.SUBS, SUBSCRIPTION, then)
+    } else {
+        then(emptyList())
+    }
 
     private fun products(
         client: BillingClient,
@@ -303,9 +319,10 @@ internal class ProStore(
     )
 
     companion object {
-        // The products, as they have to be set up in the Play Console: a
-        // subscription with the base plans "monthly" and "yearly", and a
-        // one-time product. A free trial is an offer on a base plan.
+        // The products, as they have to be set up in the Play Console. The
+        // subscription is only needed once `proPlansProvider` in Dart sells
+        // it. It has the base plans "monthly" and "yearly", and a free trial
+        // is an offer on a base plan.
         const val SUBSCRIPTION = "pro"
         const val LIFETIME = "pro_lifetime"
         private const val MONTHLY = "monthly"

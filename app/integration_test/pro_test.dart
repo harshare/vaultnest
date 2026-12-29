@@ -29,7 +29,11 @@ void main() {
 
     // At the same time, as when the paywall opens.
     await Future.wait([
-      for (final ask in [store.owned, store.offers])
+      for (final ask in [
+        store.owned,
+        () => store.offers({ProPlan.lifetime}),
+        () => store.offers(ProPlan.values.toSet()),
+      ])
         () async {
           try {
             await ask();
