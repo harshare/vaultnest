@@ -69,6 +69,63 @@ void main() {
     expect(find.text('Photos & videos'), findsOneWidget);
   });
 
+  group('after locking by hand', () {
+    Future<void> lockByHand(WidgetTester tester) async {
+      biometrics.enabled = true;
+      repo.platformKeyEnrolled = true;
+      await pumpApp(tester);
+      expect(biometrics.calls, ['unlock']);
+      await tester.tap(find.byTooltip('Lock vault'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> go(WidgetTester tester, List<AppLifecycleState> states) async {
+      for (final state in states) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> leaveAndReturn(WidgetTester tester) => go(tester, const [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]);
+
+    testWidgets(
+      'an iPhone asks for a face only when the app is opened again',
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      (tester) async {
+        await lockByHand(tester);
+        expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+        expect(biometrics.calls, ['unlock']);
+        // A system prompt or a glance at the app switcher.
+        await go(tester, const [
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]);
+        expect(biometrics.calls, ['unlock']);
+
+        await leaveAndReturn(tester);
+        expect(biometrics.calls, ['unlock', 'unlock']);
+        expect(container.read(vaultControllerProvider), isA<VaultUnlocked>());
+
+        // Locked by leaving: asks once on return.
+        await leaveAndReturn(tester);
+        expect(biometrics.calls, ['unlock', 'unlock', 'unlock']);
+      },
+    );
+
+    testWidgets('Android asks for a finger at once', (tester) async {
+      await lockByHand(tester);
+      expect(biometrics.calls, ['unlock', 'unlock']);
+    });
+  });
+
   group('turning biometrics on', () {
     final tile = find.widgetWithText(SwitchListTile, 'Biometric unlock');
 

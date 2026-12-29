@@ -140,7 +140,15 @@ class VaultController extends Notifier<VaultState> {
       _repository.openBackup(_bytes(passphrase));
 
   /// Locks the vault. Running imports, exports and playback stop.
-  Future<void> lock() async {
+  Future<void> lock() => _lock(inFront: true);
+
+  /// Whether the last lock happened while the app was in front of the user,
+  /// by hand or after a minute untouched.
+  bool get lockedInFront => _lockedInFront;
+  bool _lockedInFront = false;
+
+  Future<void> _lock({required bool inFront}) async {
+    _lockedInFront = inFront;
     _locks++;
     await _repository.lock();
     state = const VaultLocked();
@@ -158,7 +166,7 @@ class VaultController extends Notifier<VaultState> {
         // Lost, or too slow. Locking matters more.
       }
     }
-    await lock();
+    await _lock(inFront: false);
   }
 
   /// Makes [lockInBackground] run [finish] first, until the returned

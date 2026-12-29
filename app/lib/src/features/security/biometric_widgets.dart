@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
 /// Shown before biometrics are turned on (threat model, adversary 2 and 5).
@@ -130,6 +131,10 @@ class BiometricUnlockButton extends ConsumerStatefulWidget {
 
   /// Show the prompt as soon as the screen opens (biometric first, then
   /// the passphrase as fallback), unless another screen covers it.
+  ///
+  /// On iOS not when the vault was locked in front of the user: Face ID needs
+  /// no touch, so it would open again at once. There it asks when the app is
+  /// next opened.
   final bool autoPrompt;
 
   @override
@@ -138,6 +143,10 @@ class BiometricUnlockButton extends ConsumerStatefulWidget {
 }
 
 class _BiometricUnlockButtonState extends ConsumerState<BiometricUnlockButton> {
+  AppLifecycleListener? _lifecycle;
+
+  /// Ask once the app is in front: iOS refuses to before.
+  bool _promptOnResume = false;
   bool _enabled = false;
   bool _busy = false;
   String? _message;
@@ -145,17 +154,45 @@ class _BiometricUnlockButtonState extends ConsumerState<BiometricUnlockButton> {
   @override
   void initState() {
     super.initState();
+    if (onIPhone && widget.autoPrompt) {
+      _lifecycle = AppLifecycleListener(
+        onHide: () => _promptOnResume = true,
+        onResume: () {
+          if (_promptOnResume) unawaited(_prompt());
+        },
+      );
+    }
     unawaited(_init());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    super.dispose();
   }
 
   Future<void> _init() async {
     final enabled = await ref.read(biometricUnlockProvider).isEnabled();
     if (!mounted) return;
     setState(() => _enabled = enabled);
+    if (!widget.autoPrompt) return;
+    if (onIPhone) {
+      if (ref.read(vaultControllerProvider.notifier).lockedInFront) return;
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state != null && state != AppLifecycleState.resumed) {
+        _promptOnResume = true;
+        return;
+      }
+    }
+    await _prompt();
+  }
+
+  Future<void> _prompt() async {
+    _promptOnResume = false;
     // The unlock screen is also built underneath the recovery screen, where
     // a prompt would cover what the user asked for.
     final onTop = ModalRoute.of(context)?.isCurrent ?? true;
-    if (enabled && widget.autoPrompt && onTop) await _unlock();
+    if (_enabled && onTop) await _unlock();
   }
 
   Future<void> _unlock() async {

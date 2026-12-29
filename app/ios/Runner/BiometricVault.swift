@@ -50,8 +50,7 @@ final class BiometricVault {
     Self.forget()
     guard let access = Self.access() else { return done("failed") }
     let context = Self.context(cancel)
-    context.evaluateAccessControl(access, operation: .createItem, localizedReason: title) {
-      allowed, error in
+    Self.ask(context, access, .createItem, title) { allowed, error in
       self.worker.async {
         let status = allowed ? Self.enroll(access, context) : Self.status(of: error)
         if status != "ok" { Self.forget() }
@@ -67,8 +66,7 @@ final class BiometricVault {
     guard isEnabled() else { return done("not-enabled") }
     guard let access = Self.access() else { return done("failed") }
     let context = Self.context(cancel)
-    context.evaluateAccessControl(access, operation: .useItem, localizedReason: title) {
-      allowed, error in
+    Self.ask(context, access, .useItem, title) { allowed, error in
       self.worker.async {
         let status = allowed ? Self.unlock(context) : Self.status(of: error)
         if status == "invalidated" { Self.forget() }
@@ -145,10 +143,36 @@ final class BiometricVault {
     ]
   }
 
-  private static func access() -> SecAccessControl? {
-    SecAccessControlCreateWithFlags(
-      nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
-  }
+  // The simulator has no passcode and can't ask for an access control, so there
+  // the key is NOT protected. That build only shows that the steps fit together;
+  // the protection has to be tried on an iPhone.
+  #if targetEnvironment(simulator)
+    private static func access() -> SecAccessControl? {
+      SecAccessControlCreateWithFlags(
+        nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [], nil)
+    }
+
+    private static func ask(
+      _ context: LAContext, _ access: SecAccessControl, _ operation: LAAccessControlOperation,
+      _ reason: String, _ reply: @escaping (Bool, Error?) -> Void
+    ) {
+      context.evaluatePolicy(
+        .deviceOwnerAuthenticationWithBiometrics, localizedReason: reason, reply: reply)
+    }
+  #else
+    private static func access() -> SecAccessControl? {
+      SecAccessControlCreateWithFlags(
+        nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
+    }
+
+    private static func ask(
+      _ context: LAContext, _ access: SecAccessControl, _ operation: LAAccessControlOperation,
+      _ reason: String, _ reply: @escaping (Bool, Error?) -> Void
+    ) {
+      context.evaluateAccessControl(
+        access, operation: operation, localizedReason: reason, reply: reply)
+    }
+  #endif
 
   private static func context(_ cancel: String) -> LAContext {
     let context = LAContext()
