@@ -2,13 +2,14 @@
 
 What works on iOS, what is missing, and what to build it with. `.github/workflows/ios.yml` builds the app and checks it in an iPhone simulator. It has not been tried on a real iPhone.
 
-Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, videos and files, playing a video, exporting (copies are identical to the originals), deleting originals, making documents from photos and PDFs, Face ID, and locking when the app is left. **Only a real iPhone can show** that the Keychain protects the platform key: the simulator has no passcode and refuses `evaluateAccessControl`, so a simulator build uses an unprotected stand-in.
+Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, videos and files, playing a video, exporting (copies are identical to the originals), deleting originals, making documents from photos and PDFs, searching their text, sharing a safe copy, Face ID, and locking when the app is left. **Only a real iPhone can show** that the Keychain protects the platform key: the simulator has no passcode and refuses `evaluateAccessControl`, so a simulator build uses an unprotected stand-in.
 
 ## Written so far
 
 - `app/rust/src/ios.rs` and `VaultNative.swift`: Swift reaches the vault without Dart.
 - `MediaTransfer.swift`, `LibraryStream.swift`: import from the photo library and Files, delete originals, export.
 - Documents from photos and PDFs (`MediaTransfer.swift`, `Previews.swift`). Finding pages, reading and recognising is `/scan`, as on Android. A page from the camera is still missing.
+- `SafeCopy.swift`: shares a safe copy through the share sheet, from memory.
 - `VaultPlayer.swift`: video playback, decrypted range by range in memory.
 - `BiometricVault.swift`: unlocking with Face ID or Touch ID. It asks when the app is opened, not after the vault was locked in front of the user: Face ID needs no touch, so it would open again at once.
 - The vaults' directory is left out of iCloud and computer backups.
@@ -48,7 +49,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 | `ProStore.kt` | **StoreKit 2** behind `ProStore` in Dart | Same products, new ids in App Store Connect. `Transaction.currentEntitlements` is signed and works offline. A purchase on one system doesn't count on the other, because there are no accounts: say so before someone buys. "Restore purchases" is required. Family sharing is a choice per product |
 | `Expiry*.kt`: reminders | `UNUserNotificationCenter`, planned ahead | No daily worker to rely on. iOS keeps the planned dates itself, unencrypted for whoever can read the phone's files. That is weaker than on Android (R2): use days without context and generic text, and write it into the threat model. At most 64 can be waiting |
 | `ExpiryWidgetProvider.kt` | **WidgetKit** extension in SwiftUI | A separate process: it needs an App Group and a shared Keychain item to read the encrypted plan. The timeline refreshes daily |
-| `SafeCopy.kt` | `UIActivityViewController` with an item provider that hands over data from memory | Check what the system writes for apps that want a file |
+| `SafeCopy.kt` (written) | `UIActivityViewController` with an item provider that hands over data from memory | iOS wrote nothing in the app's own folder. An app that wants a file, such as Files, gets one in its own |
 | `FLAG_SECURE` | A cover on `sceneWillResignActive` hides the app switcher's preview | **iOS can't block screenshots.** The app only learns of one afterwards (`userDidTakeScreenshotNotification`), and `isCaptured` tells of a recording. Change the texts in the app and the store that say screenshots are blocked |
 | `Crashes.kt` | A Swift counterpart for the switch, the list and sharing. `MXCrashDiagnostic` from MetricKit gives places in the code after a crash | Check that no exception text gets in. `silenceLogs` already works |
 | Android's own backup off | Data protection class `completeFileProtection` for the vault's files | Uploads run while locked, so the ciphertext may need `completeUntilFirstUserAuthentication` |
@@ -67,7 +68,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 
 1. Swift to Rust, Keychain biometrics, app switcher cover. Import, export and player. After this it is a usable vault.
 2. CloudKit backup, with the backup and restore test on two real iPhones.
-3. Camera, scanner, safe copies.
+3. Camera and scanner.
 4. StoreKit, reminders, widget.
 5. App Store privacy answers, texts and screenshots. TestFlight.
 

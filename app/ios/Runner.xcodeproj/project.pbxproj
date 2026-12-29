@@ -25,6 +25,7 @@
 		A4267AF0785331AB46E2C82C /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E0E0F308EE05E4CF14EBF198 /* Pods_Runner.framework */; };
 		5A17E0062EE0000000000002 /* BiometricVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0062EE0000000000001 /* BiometricVault.swift */; };
 		5A17E0072EE0000000000002 /* HardwareKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0072EE0000000000001 /* HardwareKey.swift */; };
+		5A17E0082EE0000000000002 /* SafeCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0082EE0000000000001 /* SafeCopy.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -84,6 +85,7 @@
 		E39251BCF7CDC31B74F4F87F /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A17E0062EE0000000000001 /* BiometricVault.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BiometricVault.swift; sourceTree = "<group>"; };
 		5A17E0072EE0000000000001 /* HardwareKey.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HardwareKey.swift; sourceTree = "<group>"; };
+		5A17E0082EE0000000000001 /* SafeCopy.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SafeCopy.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -190,6 +192,7 @@
 				5A17E0052EE0000000000001 /* VaultNative.h */,
 				5A17E0062EE0000000000001 /* BiometricVault.swift */,
 				5A17E0072EE0000000000001 /* HardwareKey.swift */,
+				5A17E0082EE0000000000001 /* SafeCopy.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -422,6 +425,7 @@
 				5A17E0042EE0000000000002 /* VaultPlayer.swift in Sources */,
 				5A17E0062EE0000000000002 /* BiometricVault.swift in Sources */,
 				5A17E0072EE0000000000002 /* HardwareKey.swift in Sources */,
+				5A17E0082EE0000000000002 /* SafeCopy.swift in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

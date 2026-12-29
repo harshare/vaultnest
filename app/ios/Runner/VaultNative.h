@@ -6,6 +6,7 @@
 #ifndef VaultNative_h
 #define VaultNative_h
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #pragma clang assume_nonnull begin
@@ -50,6 +51,12 @@ int32_t vaultnest_import_pdf(int64_t session, const VaultInput *input,
                              const uint8_t *name, int64_t created_at,
                              uint8_t *id);
 void vaultnest_clear_pdf(void);
+// The first returns the size of the finished file, the second how many bytes it
+// copied, 0 at the end. Both return a negated status code if they fail.
+int64_t vaultnest_share_copy(uint32_t copy, int64_t token, bool pdf);
+int32_t vaultnest_read_shared(int64_t token, uint64_t position,
+                              uint8_t *buffer);
+void vaultnest_withdraw_copy(int64_t token);
 int32_t vaultnest_export(const uint8_t *id, const VaultOutput *output);
 int32_t vaultnest_read_at(const uint8_t *id, uint64_t position, uint8_t *buffer,
                           int32_t size);

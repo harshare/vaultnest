@@ -110,6 +110,36 @@ enum VaultNative {
   /// Drops the pictures added so far.
   static func clearPdf() { vaultnest_clear_pdf() }
 
+  /// Finishes the copy of a document that Dart made and keeps it for other
+  /// apps, also while the vault is locked. Returns its size.
+  static func shareCopy(_ copy: UInt32, token: Int64, pdf: Bool) throws -> Int {
+    let size = vaultnest_share_copy(copy, token, pdf)
+    guard size >= 0 else { throw Failure(status: Int32(clamping: -size)) }
+    return Int(size)
+  }
+
+  /// All of that copy, which has `size` bytes.
+  static func readShared(token: Int64, size: Int) throws -> Data {
+    let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: bufferSize, alignment: 1)
+    defer {
+      wipe(buffer)
+      buffer.deallocate()
+    }
+    let start = buffer.bindMemory(to: UInt8.self).baseAddress!
+    // Room for all of it: growing would leave copies behind.
+    var content = Data(capacity: size)
+    while content.count < size {
+      let count = vaultnest_read_shared(token, UInt64(content.count), start)
+      guard count >= 0 else { throw Failure(status: -count) }
+      guard count > 0 else { throw Failure.failed }
+      content.append(start, count: Int(count))
+    }
+    return content
+  }
+
+  /// Wipes that copy, unless another one took its place.
+  static func withdrawCopy(token: Int64) { vaultnest_withdraw_copy(token) }
+
   /// Decrypts an item. If it throws, discard what was written.
   static func export(_ id: String, to writer: @escaping Writer) throws {
     let bytes = try idBytes(id)

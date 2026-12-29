@@ -23,6 +23,7 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::api::vault::{parse_album, VaultError};
 use crate::documents::Session;
 use crate::platform;
+use crate::safe_copy;
 
 /// Bytes copied between Swift and Rust at a time.
 const BUFFER_LEN: usize = 64 * 1024;
@@ -337,6 +338,42 @@ pub extern "C" fn vaultnest_clear_pdf() {
     // A panic has nothing to report here, but may not get out.
     let _ = guarded(|| {
         platform::clear_pdf();
+        Ok(())
+    });
+}
+
+/// Finishes the copy that Dart made and keeps it for other apps, under a
+/// `token` that Swift chose at random. Returns its size, or a negated status
+/// code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_share_copy(copy: u32, token: i64, pdf: bool) -> i64 {
+    let size = guarded(|| {
+        let size = platform::share_copy(copy, token, pdf)?;
+        i64::try_from(size).map_err(|_| VaultError::Internal)
+    });
+    size.unwrap_or_else(|status| -i64::from(status))
+}
+
+/// Copies that file from `position` on. Returns how many bytes, 0 at the end,
+/// or a negated status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_read_shared(token: i64, position: u64, buffer: &mut Buffer) -> i32 {
+    let read = guarded(|| {
+        let n = safe_copy::read_shared(token, position, buffer)?;
+        i32::try_from(n).map_err(|_| VaultError::Internal)
+    });
+    read.unwrap_or_else(|status| -status)
+}
+
+/// Wipes that file, unless another one took its place.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_withdraw_copy(token: i64) {
+    // A panic has nothing to report here, but may not get out.
+    let _ = guarded(|| {
+        safe_copy::withdraw(token);
         Ok(())
     });
 }
