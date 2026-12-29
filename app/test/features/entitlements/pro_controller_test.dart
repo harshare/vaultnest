@@ -212,7 +212,10 @@ void main() {
       final store = ProStore();
       expect(await store.load(), isNull);
       await expectLater(store.owned(), throwsA(isA<StoreUnavailable>()));
-      await expectLater(store.offers(), throwsA(isA<StoreUnavailable>()));
+      await expectLater(
+        store.offers({ProPlan.lifetime}),
+        throwsA(isA<StoreUnavailable>()),
+      );
       expect(await store.buy(ProPlan.monthly), BuyResult.failed);
       expect(await store.manage(), isFalse);
     });
@@ -239,7 +242,7 @@ void main() {
         await store.owned(),
         (owned: Owned.lifetime, pending: false, settled: true),
       );
-      final offers = await store.offers();
+      final offers = await store.offers({ProPlan.yearly, ProPlan.lifetime});
       expect(
         [for (final o in offers) (o.plan, o.price, o.trial)],
         [
@@ -248,7 +251,10 @@ void main() {
         ],
       );
       expect(await store.buy(ProPlan.yearly), BuyResult.cancelled);
-      expect(calls, [('owned', null), ('offers', null), ('buy', 'yearly')]);
+      expect(
+        [for (final (method, arguments) in calls) '$method $arguments'],
+        ['owned null', 'offers [yearly, lifetime]', 'buy yearly'],
+      );
 
       await store.save(
         ProRecord(owned: Owned.subscription, confirmedAt: now, askAgain: true),

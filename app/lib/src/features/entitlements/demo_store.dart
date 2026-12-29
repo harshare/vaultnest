@@ -64,12 +64,15 @@ class DemoStore extends ProStore {
   }
 
   @override
-  Future<List<ProOffer>> offers() async {
+  Future<List<ProOffer>> offers(Set<ProPlan> plans) async {
     if (!reachable) throw const StoreUnavailable();
-    return const [
-      ProOffer(ProPlan.monthly, price: r'$2.99'),
-      ProOffer(ProPlan.yearly, price: r'$19.99', trial: '7 days'),
-      ProOffer(ProPlan.lifetime, price: r'$39.99'),
+    return [
+      for (final offer in const [
+        ProOffer(ProPlan.monthly, price: r'$2.99'),
+        ProOffer(ProPlan.yearly, price: r'$19.99', trial: '7 days'),
+        ProOffer(ProPlan.lifetime, price: r'$39.99'),
+      ])
+        if (plans.contains(offer.plan)) offer,
     ];
   }
 

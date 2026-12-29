@@ -28,7 +28,7 @@ Future<bool> requirePro(BuildContext context, ProFeature feature) async {
 /// What the store sells. Asked for each time the paywall opens.
 final FutureProvider<List<ProOffer>> proOffersProvider =
     FutureProvider.autoDispose<List<ProOffer>>(
-  (ref) => ref.watch(proStoreProvider).offers(),
+  (ref) => ref.watch(proStoreProvider).offers(ref.watch(proPlansProvider)),
   retry: (retryCount, error) => null,
 );
 
@@ -202,6 +202,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final status = ref.watch(proProvider);
     final offers = ref.watch(proOffersProvider);
     final theme = Theme.of(context).textTheme;
+    final hasSubscriptions = status.owned == Owned.subscription ||
+        ref.watch(proPlansProvider).any((plan) => plan != ProPlan.lifetime);
     return [
       Text(_title(widget.feature), style: theme.headlineSmall),
       if (_explanation(widget.feature) case final text?) ...[
@@ -225,8 +227,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         )
       else
         ...switch (offers) {
+          // With only one, the bar below says all there is to say.
           AsyncData(value: final offers) when offers.isNotEmpty => [
-              _plans(offers),
+              if (offers.length > 1) _plans(offers),
             ],
           AsyncLoading() => const [
               Center(child: CircularProgressIndicator()),
@@ -248,8 +251,10 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         child: const Text('Restore purchases'),
       ),
       const SizedBox(height: 16),
-      Text(_afterwards, style: theme.bodySmall),
-      const SizedBox(height: 8),
+      if (hasSubscriptions) ...[
+        Text(_afterwards, style: theme.bodySmall),
+        const SizedBox(height: 8),
+      ],
       Text(
         'Google Play handles the payment. It learns that you bought Pro, and '
         "lists it with the app's name in your order history. It learns "
@@ -296,6 +301,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   Widget _buyBar(ProOffer chosen) {
     final trial = chosen.trial;
     final price = chosen.price;
+    final theme = Theme.of(context).textTheme;
     return Material(
       elevation: 3,
       child: SafeArea(
@@ -322,7 +328,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                             '${trial == null ? '' : ', also before the free '
                                 'days are over'}.',
                     },
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: chosen.plan == ProPlan.lifetime
+                        ? theme.titleMedium
+                        : theme.bodySmall,
                   ),
                   const SizedBox(height: 8),
                   FilledButton(

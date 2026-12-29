@@ -206,7 +206,8 @@ paywall ──plan──> ProStore.kt ──product id──> Play Store app on 
 unlock, at most once a day while the user has Pro ──> "what does this user own?" ──> remembered on the phone
 ```
 
-- **Three products:** monthly, yearly (with a free trial) and a one-time purchase. Prices and trial come from Google Play in the user's currency; none are in the app. The Play Console needs a subscription `pro` with the base plans `monthly` and `yearly`, the trial as an offer on `yearly`, and a one-time product `pro_lifetime`.
+- **One product for now:** a one-time purchase, `pro_lifetime` in the Play Console. The price comes from Google Play in the user's currency; none is in the app.
+- **Subscriptions come later.** The code for them is there and tested, but the paywall doesn't offer or mention them, and Google Play isn't asked for their prices. To sell them, add them to `proPlansProvider` (`pro_store.dart`) and set up a subscription `pro` in the Play Console with the base plans `monthly` and `yearly`, and a free trial as an offer on `yearly`. Check the rules on renewals and cancelling first, and the privacy policy and terms.
 - **Needs Pro:** more than 500 photos, videos and files or 5 documents in a vault, the camera, making a decoy, turning the disguise on, searching the text in documents, turning reminders or the widget on, and safe copies.
 - **Never needs Pro:** unlocking, viewing, exporting, backup, restore, searching names, "Expiring soon", deleting a decoy, turning anything off.
 - **`requirePro`** is called when something new is about to start. It opens the paywall and goes on if the user buys. The paywall never opens by itself.

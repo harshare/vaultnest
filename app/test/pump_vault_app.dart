@@ -36,6 +36,7 @@ Future<ProviderContainer> pumpVaultApp(
   FakeCrashReports? crashes,
   DateTime Function()? clock,
   DemoStore? store,
+  Set<ProPlan>? plans,
   String? policy,
 }) async {
   final container = ProviderContainer(
@@ -44,6 +45,7 @@ Future<ProviderContainer> pumpVaultApp(
       proStoreProvider.overrideWithValue(
         store ?? DemoStore.pro(),
       ),
+      if (plans != null) proPlansProvider.overrideWithValue(plans),
       biometricUnlockProvider.overrideWithValue(biometrics),
       backupServiceProvider.overrideWithValue(backup ?? FakeBackupService()),
       crashReportsProvider.overrideWithValue(crashes ?? FakeCrashReports()),

@@ -433,7 +433,7 @@ void main() {
     // Documents have a limit of their own.
     repo.addDocument('scan');
     await tapText(tester, 'Import');
-    await tapText(tester, 'Start free trial');
+    await tapText(tester, 'Buy Pro');
     expect(find.text('1 item imported'), findsOneWidget);
   });
 
@@ -458,7 +458,7 @@ void main() {
     transfer.phone = [PhoneItem('a.jpg'), PhoneItem('b.jpg')];
     await tapText(tester, 'Import');
     await tapText(tester, 'See Pro');
-    await tapText(tester, 'Start free trial');
+    await tapText(tester, 'Buy Pro');
     expect(find.text('2 items imported'), findsOneWidget);
     expect(await stored(), 501);
   });
