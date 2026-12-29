@@ -1,0 +1,51 @@
+name: iOS
+
+on:
+  push:
+    branches: [main, claude/project-thread-v0wwe9]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: iPhone simulator
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
+          key: ios
+      - name: cargo clippy (aarch64-apple-ios)
+        run: ../.github/annotate.sh cargo clippy --manifest-path rust/Cargo.toml --target aarch64-apple-ios -- -D warnings
+      - name: Build for the simulator
+        run: ../.github/annotate.sh flutter build ios --simulator --debug
+      - name: Start a simulator
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+      - name: Vault checks (Dart to Rust)
+        run: ../.github/annotate.sh flutter test integration_test/vault_test.dart -d "$SIMULATOR"
+      - name: App flow
+        if: success() || failure()
+        run: ../.github/annotate.sh flutter test integration_test/app_flow_test.dart -d "$SIMULATOR"
