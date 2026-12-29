@@ -373,7 +373,8 @@ String? _explanation(ProFeature? feature) => switch (feature) {
       null => null,
       ProFeature.media =>
         'The free version holds ${_free.mediaLimit} photos, videos and files. '
-            'To add more, get Pro or delete some you no longer need.',
+            'To add more, get Pro or delete some until you have fewer than '
+            '${_free.mediaLimit}.',
       ProFeature.documents =>
         'The free version holds ${_free.documentLimit} documents. To add '
             'another, get Pro or delete some until you have fewer than '

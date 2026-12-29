@@ -5,10 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/entitlements/demo_store.dart';
+import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/media/items_screen.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/vault_player.dart';
+import 'package:vault/src/features/media/viewer_screen.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -422,13 +424,13 @@ void main() {
   testWidgets('a full free vault offers Pro before the picker', (
     tester,
   ) async {
-    await openWithPhotos(tester, 500);
+    await openWithPhotos(tester, 75);
     transfer.phone = [PhoneItem('one.jpg')];
     await tapText(tester, 'Import');
     expect(find.text('Your vault is full'), findsOneWidget);
     expect(transfer.suspendedWhileAway, isEmpty, reason: 'no picker opened');
     await back(tester);
-    expect(await stored(), 500);
+    expect(await stored(), 75);
 
     // Documents have a limit of their own.
     repo.addDocument('scan');
@@ -437,29 +439,52 @@ void main() {
     expect(find.text('1 item imported'), findsOneWidget);
   });
 
+  testWidgets('over the limit, photos can still be viewed and exported', (
+    tester,
+  ) async {
+    // As after a restore, or when a subscription ends.
+    await openWithPhotos(tester, 78);
+    transfer.phone = [PhoneItem('one.jpg')];
+    await tapText(tester, 'Import');
+    expect(find.textContaining('fewer than 75'), findsOneWidget);
+    await back(tester);
+
+    await tester.tap(tile(0));
+    await tester.pumpAndSettle();
+    expect(find.byType(ViewerScreen), findsOneWidget);
+    await back(tester);
+    await tester.longPress(tile(0));
+    await tester.pumpAndSettle();
+    await tapTip(tester, 'Export selected');
+    await tapText(tester, 'Export');
+    expect(transfer.exported, hasLength(1));
+    expect(find.byType(PaywallScreen), findsNothing);
+    expect(await stored(), 78);
+  });
+
   testWidgets('if only some fit, the user decides', (tester) async {
-    await openWithPhotos(tester, 498);
+    await openWithPhotos(tester, 73);
     transfer.phone = [
       for (final name in ['a', 'b', 'c']) PhoneItem('$name.jpg'),
     ];
     await tapText(tester, 'Import');
     expect(find.text('Only 2 of 3 fit'), findsOneWidget);
     await tapText(tester, 'Cancel');
-    expect(await stored(), 498);
+    expect(await stored(), 73);
 
     await tapText(tester, 'Import');
     await tapText(tester, 'Import the first 2');
     expect(find.text('2 items imported'), findsOneWidget);
-    expect(await stored(), 500);
+    expect(await stored(), 75);
   });
 
   testWidgets('with Pro, all of them fit', (tester) async {
-    await openWithPhotos(tester, 499);
+    await openWithPhotos(tester, 74);
     transfer.phone = [PhoneItem('a.jpg'), PhoneItem('b.jpg')];
     await tapText(tester, 'Import');
     await tapText(tester, 'See Pro');
     await tapText(tester, 'Buy Pro');
     expect(find.text('2 items imported'), findsOneWidget);
-    expect(await stored(), 501);
+    expect(await stored(), 76);
   });
 }

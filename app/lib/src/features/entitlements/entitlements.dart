@@ -13,10 +13,10 @@ class Entitlements {
   final bool isPro;
 
   /// Most photos, videos and files one vault can get, or null for no limit.
-  int? get mediaLimit => isPro ? null : 500;
+  int? get mediaLimit => isPro ? null : 75;
 
   /// Most documents one vault can get, or null for no limit.
-  int? get documentLimit => isPro ? null : 5;
+  int? get documentLimit => isPro ? null : 2;
 }
 
 final entitlementsProvider = Provider<Entitlements>(

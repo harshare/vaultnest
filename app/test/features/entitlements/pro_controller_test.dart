@@ -50,7 +50,7 @@ void main() {
     await start();
     await unlock();
     final free = container.read(entitlementsProvider);
-    expect((free.isPro, free.mediaLimit, free.documentLimit), (false, 500, 5));
+    expect((free.isPro, free.mediaLimit, free.documentLimit), (false, 75, 2));
     expect(store.asked, 0);
     expect(store.saved, isNull);
   });
