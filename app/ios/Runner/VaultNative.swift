@@ -7,6 +7,7 @@ import Foundation
 /// so their sizes must match VaultNative.h.
 enum VaultNative {
   static let bufferSize = Int(VAULTNEST_BUFFER_LEN)
+  static let keySize = 32
 
   enum Kind: Int32 {
     case photo = 0
@@ -27,6 +28,16 @@ enum VaultNative {
   /// it wrote, 0 at the end.
   typealias Reader = (UnsafeMutableRawBufferPointer) throws -> Int
   typealias Writer = (UnsafeRawBufferPointer) throws -> Void
+
+  /// Unlocks the vault that has this platform key, of `keySize` bytes.
+  static func unlock(_ key: UnsafeRawBufferPointer) throws {
+    try withKey(key, vaultnest_unlock_with_platform_key)
+  }
+
+  /// Makes this platform key open the vault that is open now.
+  static func enrollPlatformKey(_ key: UnsafeRawBufferPointer) throws {
+    try withKey(key, vaultnest_enroll_platform_key)
+  }
 
   /// The time until the vault locks, which whatever adds something needs. Take
   /// it when the user acts, before slow work.
@@ -109,6 +120,16 @@ enum VaultNative {
   // MARK: - Pointers
 
   private static let idLength = 32
+
+  private static func withKey(
+    _ key: UnsafeRawBufferPointer, _ body: (UnsafePointer<UInt8>) -> Int32
+  ) throws {
+    guard key.count == keySize,
+      let start = key.bindMemory(to: UInt8.self).baseAddress
+    else { throw Failure.failed }
+    let status = body(start)
+    guard status == 0 else { throw Failure(status: status) }
+  }
 
   private final class Box<T> {
     let value: T

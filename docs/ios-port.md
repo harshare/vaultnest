@@ -7,6 +7,7 @@ What works on iOS, what is missing, and what to build it with. `.github/workflow
 - `app/rust/src/ios.rs` and `VaultNative.swift`: Swift reaches the vault without Dart.
 - `MediaTransfer.swift`, `LibraryStream.swift`: import from the photo library and Files, delete originals, export.
 - `VaultPlayer.swift`: video playback, decrypted range by range in memory.
+- `BiometricVault.swift`: unlocking with Face ID or Touch ID.
 - The vaults' directory is left out of iCloud and computer backups.
 
 **Before any release:** a PIN on iOS isn't bound to the phone yet (`HardwareKey.kt` below), so someone who copies the vault's files can guess at a PIN elsewhere.
@@ -24,13 +25,13 @@ What works on iOS, what is missing, and what to build it with. `.github/workflow
 
 Kotlin calls Rust directly through JNI, so that keys and content never pass through Dart. `ios.rs` does the same for Swift with C functions, declared in `VaultNative.h`. Swift passes buffers of fixed sizes, so the parameters are plain references to arrays and Rust needs no `unsafe` blocks. What the compiler can't check is that Swift keeps to those sizes: only `VaultNative.swift` makes the pointers, and it, the header and `ios.rs` change together.
 
-Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and `memset_s` for keys, never `Data`.
+Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and `memset_s` for keys. The one exception is the platform key when it is read from the Keychain, which only returns `Data`.
 
 ## Feature by feature
 
 | Android | iOS | What to watch |
 |---|---|---|
-| `BiometricVault.kt`: Keystore key, biometric prompt | **Keychain and Secure Enclave.** A random platform key as a Keychain item with `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` and `SecAccessControl` flag `.biometryCurrentSet`, read through `LAContext` | `.biometryCurrentSet` is what makes a new face or finger invalidate it (R4). Never `.userPresence`: it accepts the phone's passcode. Keychain items survive deleting the app, so clear old ones at first start. Needs `NSFaceIDUsageDescription` |
+| `BiometricVault.kt` (written): Keystore key, biometric prompt | **Keychain and Secure Enclave.** A random platform key as a Keychain item with `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` and `SecAccessControl` flag `.biometryCurrentSet`, read through `LAContext` | `.biometryCurrentSet` is what makes a new face or finger invalidate it (R4). Never `.userPresence`: it accepts the phone's passcode. Keychain items survive deleting the app, so clear old ones at first start. Needs `NSFaceIDUsageDescription` |
 | PIN bound to the phone (`HardwareKey.kt`) | A **Secure Enclave** key. It holds P-256 keys only and has no HMAC | The core asks for "a value from this phone for this input". Elliptic-curve key agreement with a fixed public point could give that, but it is a **crypto change**: design, review and tests first. Vaults are never moved between phones except by backup, so both can differ |
 | `DriveRemote.kt`, `BackupWorker.kt` | **CloudKit**, private database: `CKAsset` records behind the `Remote` trait in `core/src/backup/` | Needs an iCloud container. Large files: `CKModifyRecordsOperation` with a long-lived configuration. Background: `BGProcessingTask`, which iOS starts when it likes, so "last backup" matters more. Exclude the vault directory from iCloud and computer backups (`isExcludedFromBackup`). Backups don't move between Android and iOS until both can use the same storage: decide whether to offer Google Drive on iOS as well |
 | `VaultCamera.kt`, `VaultMuxer.kt` | `AVCaptureSession`: photos from `AVCapturePhotoOutput` in memory; video through `AVCaptureVideoDataOutput` and `VTCompressionSession` into our own MP4 writer in `/core` | `AVCaptureMovieFileOutput` and `AVAssetWriter` with a URL write files, so they are out (R1) |

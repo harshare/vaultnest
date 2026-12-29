@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Opens your vault with Face ID, if you turn that on.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Saves the photos and videos that you export from your vault.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
