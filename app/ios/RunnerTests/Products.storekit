@@ -1,0 +1,56 @@
+{
+  "identifier" : "5A17E0A1",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "34.99",
+      "familyShareable" : false,
+      "internalID" : "5A17E0A2",
+      "localizations" : [ { "description" : "Everything, paid once", "displayName" : "Pro", "locale" : "en_GB" } ],
+      "productID" : "uk.co.emergys.vaultnest.pro_lifetime",
+      "referenceName" : "Pro lifetime",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : { "_locale" : "en_GB", "_storefront" : "GBR" },
+  "subscriptionGroups" : [
+    {
+      "id" : "5A17E0B0",
+      "localizations" : [],
+      "name" : "Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "2.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "5A17E0B1",
+          "introductoryOffer" : null,
+          "localizations" : [ { "description" : "", "displayName" : "Pro monthly", "locale" : "en_GB" } ],
+          "productID" : "uk.co.emergys.vaultnest.pro_monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pro monthly",
+          "subscriptionGroupID" : "5A17E0B0",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "19.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "5A17E0B2",
+          "introductoryOffer" : { "internalID" : "5A17E0B3", "paymentMode" : "free", "subscriptionPeriod" : "P1W" },
+          "localizations" : [ { "description" : "", "displayName" : "Pro yearly", "locale" : "en_GB" } ],
+          "productID" : "uk.co.emergys.vaultnest.pro_yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Pro yearly",
+          "subscriptionGroupID" : "5A17E0B0",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : { "major" : 4, "minor" : 0 }
+}

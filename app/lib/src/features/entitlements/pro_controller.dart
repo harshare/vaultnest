@@ -33,7 +33,8 @@ class ProStatus {
   final bool isPending;
 }
 
-/// Whether the user has Pro. It belongs to the phone and its Google account,
+/// Whether the user has Pro. It belongs to the phone and its Google or
+/// Apple account,
 /// not to a vault, so it looks the same in a decoy.
 ///
 /// The store is only asked once the user has something to do with it: on the
@@ -99,6 +100,14 @@ class ProController extends Notifier<ProStatus> {
       if (ref.mounted) state = _status(isPending: state.isPending);
       return false;
     }
+  }
+
+  /// [refresh], when the user asked for it.
+  Future<bool> restore() async {
+    await ref
+        .read(vaultControllerProvider.notifier)
+        .whileAway(() => _store.sync());
+    return ref.mounted && await refresh();
   }
 
   /// Buys [plan] on the store's own screen.

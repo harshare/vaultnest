@@ -46,6 +46,13 @@ jobs:
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
       - name: Vault checks (Dart to Rust)
         run: LIMIT=900 ../.github/annotate.sh flutter test integration_test/vault_test.dart -d "$SIMULATOR"
+      - name: Buying Pro (Apple's test store)
+        if: success() || failure()
+        run: |
+          flutter build ios --simulator --debug
+          cd ios
+          LIMIT=900 ../../.github/annotate.sh xcodebuild test -workspace Runner.xcworkspace \
+            -scheme Runner -destination "id=$SIMULATOR" -parallel-testing-enabled NO
       - name: PIN bound to the phone
         if: success() || failure()
         run: LIMIT=600 ../.github/annotate.sh flutter test integration_test/security_test.dart -d "$SIMULATOR"

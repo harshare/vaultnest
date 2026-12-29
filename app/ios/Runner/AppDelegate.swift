@@ -2,13 +2,14 @@ import Flutter
 import UIKit
 
 /// Hosts the Flutter UI, media import, export and playback (`MediaTransfer`,
-/// `VaultPlayer`), sharing (`SafeCopy`), and the security channel used by `biometric_unlock.dart` and
+/// `VaultPlayer`), sharing (`SafeCopy`), buying Pro (`ProStore`), and the security channel used by `biometric_unlock.dart` and
 /// `keep_awake.dart`. Android has more channels; the app hides what isn't here.
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var media: MediaTransfer?
   private var player: VaultPlayer?
   private var safeCopy: SafeCopy?
+  private var pro: ProStore?
   private let biometrics = BiometricVault()
   private var security: FlutterMethodChannel?
 
@@ -28,6 +29,7 @@ import UIKit
     media = MediaTransfer(messenger: registrar.messenger())
     player = VaultPlayer(messenger: registrar.messenger(), textures: registrar.textures())
     safeCopy = SafeCopy(messenger: registrar.messenger())
+    pro = ProStore(messenger: registrar.messenger())
     let security = FlutterMethodChannel(
       name: "vaultnest/security", binaryMessenger: registrar.messenger())
     security.setMethodCallHandler { [biometrics] call, result in

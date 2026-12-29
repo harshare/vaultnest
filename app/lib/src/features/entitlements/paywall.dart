@@ -115,7 +115,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   Future<void> _restore() async {
     setState(() => _busy = true);
     try {
-      final reached = await ref.read(proProvider.notifier).refresh();
+      final reached = await ref.read(proProvider.notifier).restore();
       if (!mounted) return;
       ref.invalidate(proOffersProvider);
       if (!reached) {

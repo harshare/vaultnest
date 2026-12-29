@@ -217,11 +217,15 @@ unlock, at most once a day while the user has Pro ──> "what does this user o
 - **Interrupted purchases:** before Google's screen opens, the app notes that it has to ask again. The next unlock finds the purchase and acknowledges it, or Google would refund it after 3 days. Payments that arrive later, such as cash, work the same way.
 - **No server, so no proof.** The app believes the Play Store app on the phone. Someone who controls their phone can fake that and get Pro without paying. They get no access to anyone's vault.
 - **To try the paywall** without products: `flutter run --dart-define=DEMO_STORE=true`, debug builds only (`demo_store.dart`, which the tests use too).
-- iOS has no store yet, so it has the free version only.
+- **On iOS** (`ProStore.swift`) StoreKit 2 does the same, with the ids `uk.co.emergys.vaultnest.pro_lifetime`, `.pro_yearly` and `.pro_monthly`.
+  - iOS keeps what was bought, signed by Apple, so asking works offline. "Restore purchases" also syncs with Apple, which may ask the user to sign in.
+  - StoreKit can't be asked about a purchase that waits for a parent's approval, and doesn't tell of a refusal. So the app remembers when it was asked for, and stops waiting after a day.
+  - StoreKit isn't used before Dart asks for something. An app that uses it at launch also never sees Apple's test store.
 
 #### What the store learns
 
 - **Not RevenueCat.** The plan named it. We read version 11.10.1 of its Android SDK (`HTTPClient.kt`, `Backend.kt`). It never sees vault content or file names. But it contacts its servers when the app starts, with a random id that stays the same, the phone's model and brand, Android and app version, languages and store country; a purchase adds the purchase token, product and price. RevenueCat keeps a purchase history for each id, and [says](https://www.revenuecat.com/docs/platform-resources/google-platform-resources/google-plays-data-safety) that it also uses it for analytics. Usage reports are off, but can be turned on from its servers. That breaks R10.
+- **On iOS** Apple learns the same instead of Google. StoreKit is part of the system, and the app passes on no account id (`appAccountToken`).
 - **The app opens no connection.** The billing library talks to the Play Store app on the phone, and that to Google. It isn't contacted before the user opens the paywall.
 - **Google learns** which Google account bought which product of this app, and when the app asks about it: at most about once a day while the user has Pro. The app passes on the product id and nothing else, no account or vault id. The purchase shows in the user's Google Play order history, with the app's name also while the app is disguised. The paywall says so.
 - **The library's own reports are cut off.** It sends Google how it is used, through a library called "datatransport". That one looks in the manifest for where to send things, and drops every report if it finds nothing. `AndroidManifest.xml` removes the entry, and `no_network_test.dart` checks that. We read this in the code of billing 9.2.1 and datatransport 3.1.8: check again when raising the version.

@@ -178,6 +178,7 @@ void main() {
     expect(find.text('Buy Pro'), findsOneWidget);
     await tapText(tester, 'Restore purchases');
     expect(find.textContaining('There is no Pro purchase'), findsOneWidget);
+    expect(store.synced, 2);
     store.has = Owned.lifetime;
     await tapText(tester, 'Restore purchases');
     expect(find.byType(CameraScreen), findsOneWidget);

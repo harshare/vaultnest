@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault/src/features/entitlements/demo_store.dart';
 
-/// The ways to buy Pro. `ProStore.kt` maps them to products in Google Play.
+/// The ways to buy Pro. `ProStore.kt` maps them to products in Google Play, and
+/// `ProStore.swift` to those in the App Store.
 enum ProPlan { monthly, yearly, lifetime }
 
 /// The plans that are for sale, in the order of [ProPlan]. For now only the
@@ -61,7 +62,8 @@ class StoreUnavailable implements Exception {
   const StoreUnavailable();
 }
 
-/// Google Play's own billing (`ProStore.kt`). The app gives it nothing but
+/// Google Play's own billing (`ProStore.kt`), or the App Store's
+/// (`ProStore.swift`). The app gives it nothing but
 /// the product to buy.
 class ProStore {
   static const _channel = MethodChannel('vaultnest/pro');
@@ -86,7 +88,7 @@ class ProStore {
         askAgain: saved['askAgain']! as bool,
       );
     } on MissingPluginException {
-      return null; // iOS for now, tests
+      return null; // tests
     } on PlatformException {
       return null;
     }
@@ -116,6 +118,19 @@ class ProStore {
       pending: answer['pending']! as bool,
       settled: answer['settled']! as bool,
     );
+  }
+
+  /// Fetches purchases that this phone doesn't know of yet, when the user asks
+  /// to restore them. The App Store may want them to sign in. Google Play has
+  /// no such step.
+  Future<void> sync() async {
+    try {
+      await _channel.invokeMethod<void>('sync');
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
   }
 
   /// What can be bought of [plans]. Throws [StoreUnavailable].

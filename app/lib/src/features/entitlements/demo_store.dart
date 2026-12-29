@@ -63,6 +63,12 @@ class DemoStore extends ProStore {
     return (owned: has, pending: pending, settled: !pending && confirms);
   }
 
+  /// How often purchases were fetched again.
+  int synced = 0;
+
+  @override
+  Future<void> sync() async => synced++;
+
   @override
   Future<List<ProOffer>> offers(Set<ProPlan> plans) async {
     if (!reachable) throw const StoreUnavailable();

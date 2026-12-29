@@ -10,12 +10,13 @@ Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, v
 - `MediaTransfer.swift`, `LibraryStream.swift`: import from the photo library and Files, delete originals, export.
 - Documents from photos and PDFs (`MediaTransfer.swift`, `Previews.swift`). Finding pages, reading and recognising is `/scan`, as on Android. A page from the camera is still missing.
 - `SafeCopy.swift`: shares a safe copy through the share sheet, from memory.
+- `ProStore.swift`: buying Pro with StoreKit 2. `ProPurchasesTests.swift` runs it against Apple's test store, with the products in `RunnerTests/Products.storekit`.
 - `VaultPlayer.swift`: video playback, decrypted range by range in memory.
 - `BiometricVault.swift`: unlocking with Face ID or Touch ID. It asks when the app is opened, not after the vault was locked in front of the user: Face ID needs no touch, so it would open again at once.
 - The vaults' directory is left out of iCloud and computer backups.
 - `HardwareKey.swift`: a PIN needs keys from this phone's Secure Enclave.
 
-**Before any release:** try Face ID and the PIN's keys on a real iPhone.
+**Before any release:** try Face ID and the PIN's keys on a real iPhone. Say in the privacy policy, which the app shows, what Apple does instead of Google.
 
 ## What carries over
 
@@ -46,7 +47,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 | `MediaTransfer.kt` (written) | `PHPickerViewController` to import, `PHAssetChangeRequest` to delete originals, `PHAssetCreationRequest` to export | The picker's `loadFileRepresentation` **copies the file unencrypted into a temp directory**, so it isn't used. With access to the library, everything is streamed with `PHAssetResourceManager`. Without it, photos are loaded into memory and videos can't be imported. Only the still of a Live Photo is imported, so its original isn't offered for deletion. Photos takes a video only as a file: an exported one is unencrypted in the app's temp directory until it is moved into the library |
 | `VaultPlayer.kt` (written) | `AVPlayer` with an `AVAssetResourceLoaderDelegate` over `VaultStore::read_at` | |
 | `Disguise.kt`: calculator icon and name | **Alternate app icons**, `setAlternateIconName` | Only the icon can change. **The name under it can't**, and iOS shows a message when it changes. A calculator icon over the name "Vaultnest" fools nobody. Apple also rejects apps with hidden features (App Review Guideline 2.3.1), so ask before building. Likely outcome: neutral icons, no calculator |
-| `ProStore.kt` | **StoreKit 2** behind `ProStore` in Dart | Same products, new ids in App Store Connect. `Transaction.currentEntitlements` is signed and works offline. A purchase on one system doesn't count on the other, because there are no accounts: say so before someone buys. "Restore purchases" is required. Family sharing is a choice per product |
+| `ProStore.kt` (written) | **StoreKit 2** behind `ProStore` in Dart | The products have to be set up in App Store Connect with the ids in `ProStore.swift`. `Transaction.currentEntitlements` is signed and works offline. A purchase on one system doesn't count on the other, because there are no accounts: say so before someone buys. "Restore purchases" is required. Family sharing is a choice per product |
 | `Expiry*.kt`: reminders | `UNUserNotificationCenter`, planned ahead | No daily worker to rely on. iOS keeps the planned dates itself, unencrypted for whoever can read the phone's files. That is weaker than on Android (R2): use days without context and generic text, and write it into the threat model. At most 64 can be waiting |
 | `ExpiryWidgetProvider.kt` | **WidgetKit** extension in SwiftUI | A separate process: it needs an App Group and a shared Keychain item to read the encrypted plan. The timeline refreshes daily |
 | `SafeCopy.kt` (written) | `UIActivityViewController` with an item provider that hands over data from memory | iOS wrote nothing in the app's own folder. An app that wants a file, such as Files, gets one in its own |
@@ -69,7 +70,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 1. Swift to Rust, Keychain biometrics, app switcher cover. Import, export and player. After this it is a usable vault.
 2. CloudKit backup, with the backup and restore test on two real iPhones.
 3. Camera and scanner.
-4. StoreKit, reminders, widget.
+4. Reminders, widget.
 5. App Store privacy answers, texts and screenshots. TestFlight.
 
 ## Decide first
