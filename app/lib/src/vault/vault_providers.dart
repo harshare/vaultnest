@@ -56,6 +56,10 @@ class _Away {
   Future<void>? lock;
 }
 
+class _Signal extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
 class VaultController extends Notifier<VaultState> {
   final Set<_Away> _away = {};
   int _idleLockHolds = 0;
@@ -199,7 +203,9 @@ class VaultController extends Notifier<VaultState> {
       timer.cancel();
       // Also when the phone slept through the timer.
       await lockIfAwayTooLong();
-      if (!_away.remove(away)) {
+      if (_away.remove(away)) {
+        _idleLockResumed.notify();
+      } else {
         await away.lock;
         // One frame to show the lock screen, one to dispose of the others.
         await SchedulerBinding.instance.endOfFrame;
@@ -226,14 +232,21 @@ class VaultController extends Notifier<VaultState> {
   /// that the user watches without touching the screen.
   bool get idleLockSuspended => autoLockSuspended || _idleLockHolds > 0;
 
+  /// Tells the idle lock to start its time over, because something it waited
+  /// for has ended. Otherwise it could lock moments after a picker closed.
+  Listenable get idleLockResumed => _idleLockResumed;
+  final _idleLockResumed = _Signal();
+
   /// Makes the idle lock wait until the returned function is called. Going
   /// to the background still locks.
   VoidCallback holdIdleLock() {
     _idleLockHolds++;
     var held = true;
     return () {
-      if (held) _idleLockHolds--;
+      if (!held) return;
       held = false;
+      _idleLockHolds--;
+      _idleLockResumed.notify();
     };
   }
 
