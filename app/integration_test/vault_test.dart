@@ -6,7 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:vault/src/rust/api/vault.dart';
-import 'package:vault/src/rust/frb_generated.dart';
+import 'package:vault/src/vault/load_rust.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
 /// Draws a [width]×[height] PNG with the engine, so the test image is real.
@@ -40,7 +40,7 @@ Future<void> expectVaultError(Future<Object?> call, VaultError code) async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(RustLib.init);
+  setUpAll(loadRust);
 
   late Directory temp;
   late BridgeVaultRepository repository;

@@ -7,15 +7,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:vault/src/app.dart';
 import 'package:vault/src/features/crash_reports/crash_reports.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
-import 'package:vault/src/rust/frb_generated.dart';
 import 'package:vault/src/silence_logs.dart';
+import 'package:vault/src/vault/load_rust.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (!kDebugMode) silenceLogs(report: CrashReports().record);
-  await RustLib.init();
+  await loadRust();
 
   // App-private storage, for the encrypted vaults.
   final support = await getApplicationSupportDirectory();

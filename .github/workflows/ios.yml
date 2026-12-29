@@ -45,12 +45,7 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
       - name: Vault checks (Dart to Rust)
-        run: LIMIT=900 ../.github/annotate.sh flutter test integration_test/vault_test.dart -d "$SIMULATOR" -v
-      - name: What is on the screen
-        if: failure()
-        run: |
-          xcrun simctl io "$SIMULATOR" screenshot screen.png || true
-          echo "::notice title=screen::$(sips -Z 240 -s format jpeg -s formatOptions 25 screen.png --out screen.jpg >/dev/null && base64 -i screen.jpg | head -c 3900)"
+        run: LIMIT=900 ../.github/annotate.sh flutter test integration_test/vault_test.dart -d "$SIMULATOR"
       - name: App flow
         if: success() || failure()
         run: LIMIT=900 ../.github/annotate.sh flutter test integration_test/app_flow_test.dart -d "$SIMULATOR"

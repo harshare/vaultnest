@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
-import 'package:vault/src/rust/frb_generated.dart';
+import 'package:vault/src/vault/load_rust.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
 /// The header of a vault made before PINs needed the phone's own key. Its PIN
@@ -39,7 +39,7 @@ void main() {
       File header(String vault) => File('${temp.path}/vaults/$vault/header');
       Uint8List pin(String digits) => utf8.encode(digits);
 
-      setUpAll(RustLib.init);
+      setUpAll(loadRust);
       setUp(() async {
         temp = await Directory.systemTemp.createTemp('vault_pin');
         repository = await BridgeVaultRepository.open(root: temp);

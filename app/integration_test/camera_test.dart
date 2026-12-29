@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:vault/src/features/camera/vault_camera.dart';
 import 'package:vault/src/features/media/vault_player.dart';
 import 'package:vault/src/rust/api/vault.dart';
-import 'package:vault/src/rust/frb_generated.dart';
+import 'package:vault/src/vault/load_rust.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
 import 'plaintext_files.dart';
@@ -25,7 +25,7 @@ void main() {
   testWidgets(
     'photos and videos are only ever in the vault',
     (tester) async {
-      await RustLib.init();
+      await loadRust();
       final support = await getApplicationSupportDirectory();
       final root = await support.createTemp('camera_test');
       addTearDown(() => root.delete(recursive: true));

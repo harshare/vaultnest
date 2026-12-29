@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/rust/api/vault.dart';
-import 'package:vault/src/rust/frb_generated.dart';
+import 'package:vault/src/vault/load_rust.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
 /// Export through the real Kotlin and JNI code, which the widget tests
@@ -18,7 +18,7 @@ void main() {
   testWidgets(
     'exports through Android, and fails cleanly when locked',
     (_) async {
-      await RustLib.init();
+      await loadRust();
       final root = await Directory.systemTemp.createTemp('vault_export');
       addTearDown(() => root.delete(recursive: true));
       final repository = await BridgeVaultRepository.open(root: root);
@@ -59,7 +59,7 @@ void main() {
   testWidgets(
     'exports a photo through iOS, and fails cleanly when locked',
     (_) async {
-      await RustLib.init();
+      await loadRust();
       final root = await Directory.systemTemp.createTemp('vault_export');
       addTearDown(() => root.delete(recursive: true));
       final repository = await BridgeVaultRepository.open(root: root);
