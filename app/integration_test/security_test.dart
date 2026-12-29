@@ -29,7 +29,8 @@ void main() {
     skip: !Platform.isAndroid,
   );
 
-  // What copied files can't be guessed at without: see HardwareKey.kt.
+  // What copied files can't be guessed at without: see HardwareKey.kt and
+  // HardwareKey.swift.
   group(
     "a PIN needs this phone's own key",
     () {
@@ -73,6 +74,6 @@ void main() {
         expect(await repository.unlock(pin('482913')), _oldVault);
       });
     },
-    skip: !Platform.isAndroid,
+    skip: !Platform.isAndroid && !Platform.isIOS,
   );
 }

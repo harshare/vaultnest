@@ -14,9 +14,10 @@
 use std::ffi::c_void;
 use std::io::{self, Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
 
 use vault_core::store::{ImportRequest, ItemType};
-use vault_core::PlatformKey;
+use vault_core::{DeviceKey, DeviceKeyError, PlatformKey};
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::api::vault::{parse_album, VaultError};
@@ -150,6 +151,46 @@ impl Write for SwiftOutput<'_> {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+// Results of a `HardwareKey`. They must match `HardwareKey.swift`.
+const KEY_OK: i32 = 0;
+const KEY_LOST: i32 = 1;
+
+/// `HardwareKey.swift` as a [`DeviceKey`].
+struct SwiftKey {
+    ensure: extern "C" fn() -> i32,
+    mac: extern "C" fn(&mut [u8; KEY_LEN]) -> i32,
+}
+
+fn key_result(status: i32) -> Result<(), DeviceKeyError> {
+    match status {
+        KEY_OK => Ok(()),
+        KEY_LOST => Err(DeviceKeyError::Lost),
+        _ => Err(DeviceKeyError::Unavailable),
+    }
+}
+
+impl DeviceKey for SwiftKey {
+    fn ensure(&self) -> Result<(), DeviceKeyError> {
+        key_result((self.ensure)())
+    }
+
+    fn mac(&self, input: &[u8; KEY_LEN]) -> Result<Zeroizing<[u8; KEY_LEN]>, DeviceKeyError> {
+        let mut data = Zeroizing::new(*input);
+        key_result((self.mac)(&mut data))?;
+        Ok(data)
+    }
+}
+
+/// Makes vaults opened from now on use the key in the Secure Enclave.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_set_hardware_key(
+    ensure: extern "C" fn() -> i32,
+    mac: extern "C" fn(&mut [u8; KEY_LEN]) -> i32,
+) {
+    platform::set_device_key(Arc::new(SwiftKey { ensure, mac }));
 }
 
 /// Unlocks the vault that has this platform key. Returns a status code.
@@ -395,6 +436,42 @@ mod tests {
         assert_eq!(
             vaultnest_read_at(&id, 0, &mut buffer, more),
             -STATUS_WRONG_KEY
+        );
+    }
+
+    #[test]
+    fn swifts_key_answers_or_says_why_not() {
+        extern "C" fn ok() -> i32 {
+            KEY_OK
+        }
+        extern "C" fn lost() -> i32 {
+            KEY_LOST
+        }
+        extern "C" fn invert(data: &mut [u8; KEY_LEN]) -> i32 {
+            data.iter_mut().for_each(|b| *b = !*b);
+            KEY_OK
+        }
+        // Writes something, but it must not be used.
+        extern "C" fn no_key(data: &mut [u8; KEY_LEN]) -> i32 {
+            *data = [1; KEY_LEN];
+            KEY_LOST
+        }
+        extern "C" fn unknown(_: &mut [u8; KEY_LEN]) -> i32 {
+            -7
+        }
+
+        let key = |ensure, mac| SwiftKey { ensure, mac };
+        let input = [0x0f; KEY_LEN];
+        assert_eq!(key(ok, invert).ensure(), Ok(()));
+        assert!(*key(ok, invert).mac(&input).expect("mac") == [0xf0; KEY_LEN]);
+        assert_eq!(key(lost, no_key).ensure(), Err(DeviceKeyError::Lost));
+        assert_eq!(
+            key(ok, no_key).mac(&input).err(),
+            Some(DeviceKeyError::Lost)
+        );
+        assert_eq!(
+            key(ok, unknown).mac(&input).err(),
+            Some(DeviceKeyError::Unavailable)
         );
     }
 }

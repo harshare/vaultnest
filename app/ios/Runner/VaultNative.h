@@ -28,6 +28,11 @@ typedef struct {
   int32_t (*write)(void *_Nullable context, const uint8_t *buffer, int32_t len);
 } VaultOutput;
 
+// Rust calls these from any thread, for as long as the app runs. Both return
+// 0 ok, 1 the key is lost, 2 it is unavailable. `mac` replaces the 32 bytes of
+// `data`. Call this before the vaults are opened.
+void vaultnest_set_hardware_key(int32_t (*ensure)(void),
+                                int32_t (*mac)(uint8_t *data));
 int32_t vaultnest_unlock_with_platform_key(const uint8_t *key);
 int32_t vaultnest_enroll_platform_key(const uint8_t *key);
 int64_t vaultnest_session(void);

@@ -15,13 +15,15 @@ use zeroize::Zeroizing;
 use crate::aead::{random_array, SecretKey, KEY_LEN};
 use crate::error::Result;
 
-/// An HMAC-SHA256 key in the device's secure hardware (Android Keystore, iOS
-/// Secure Enclave), which can be used but not read.
+/// A key in the device's secure hardware, which can be used but not read. With
+/// Android's Keystore it is an HMAC-SHA256 key. The Secure Enclave of iOS has
+/// none, so there it is key agreement with a key derivation (`HardwareKey.swift`).
 pub trait DeviceKey: Send + Sync {
     /// Creates the key if there is none.
     fn ensure(&self) -> core::result::Result<(), DeviceKeyError>;
 
-    /// The HMAC-SHA256 of `input`. Must never create a key.
+    /// What the key makes of `input`: always the same, and useless for telling
+    /// what it makes of another. Must never create a key.
     fn mac(
         &self,
         input: &[u8; KEY_LEN],

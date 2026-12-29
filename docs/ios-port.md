@@ -11,8 +11,9 @@ Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, v
 - `VaultPlayer.swift`: video playback, decrypted range by range in memory.
 - `BiometricVault.swift`: unlocking with Face ID or Touch ID. It asks when the app is opened, not after the vault was locked in front of the user: Face ID needs no touch, so it would open again at once.
 - The vaults' directory is left out of iCloud and computer backups.
+- `HardwareKey.swift`: a PIN needs keys from this phone's Secure Enclave.
 
-**Before any release:** a PIN on iOS isn't bound to the phone yet (`HardwareKey.kt` below), so someone who copies the vault's files can guess at a PIN elsewhere.
+**Before any release:** try Face ID and the PIN's keys on a real iPhone.
 
 ## What carries over
 
@@ -34,7 +35,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 | Android | iOS | What to watch |
 |---|---|---|
 | `BiometricVault.kt` (written): Keystore key, biometric prompt | **Keychain and Secure Enclave.** A random platform key as a Keychain item with `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` and `SecAccessControl` flag `.biometryCurrentSet`, read through `LAContext` | `.biometryCurrentSet` is what makes a new face or finger invalidate it (R4). Never `.userPresence`: it accepts the phone's passcode. Keychain items survive deleting the app, so clear old ones at first start. Needs `NSFaceIDUsageDescription` |
-| PIN bound to the phone (`HardwareKey.kt`) | A **Secure Enclave** key. It holds P-256 keys only and has no HMAC | The core asks for "a value from this phone for this input". Elliptic-curve key agreement with a fixed public point could give that, but it is a **crypto change**: design, review and tests first. Vaults are never moved between phones except by backup, so both can differ |
+| PIN bound to the phone (`HardwareKey.kt`, written) | Two **Secure Enclave** keys and ECDH, since it holds P-256 keys only and has no HMAC | See `architecture.md`, "The device key". Vaults are never moved between phones except by backup, so both systems can differ |
 | `DriveRemote.kt`, `BackupWorker.kt` | **CloudKit**, private database: `CKAsset` records behind the `Remote` trait in `core/src/backup/` | Needs an iCloud container. Large files: `CKModifyRecordsOperation` with a long-lived configuration. Background: `BGProcessingTask`, which iOS starts when it likes, so "last backup" matters more. Exclude the vault directory from iCloud and computer backups (`isExcludedFromBackup`). Backups don't move between Android and iOS until both can use the same storage: decide whether to offer Google Drive on iOS as well |
 | `VaultCamera.kt`, `VaultMuxer.kt` | `AVCaptureSession`: photos from `AVCapturePhotoOutput` in memory; video through `AVCaptureVideoDataOutput` and `VTCompressionSession` into our own MP4 writer in `/core` | `AVCaptureMovieFileOutput` and `AVAssetWriter` with a URL write files, so they are out (R1) |
 | Document scanner (camera and `/scan`) | **VisionKit**, `VNDocumentCameraViewController`, returns pages as pictures in memory. Or keep our own scanner | Apple's is better at finding pages and costs no app size. Check that it writes nothing to disk and that `FLAG_SECURE`'s replacement covers it. Its pages can go to `/scan` for everything after |

@@ -17,6 +17,7 @@ import UIKit
   ) -> Bool {
     MediaTransfer.removeLeftovers()
     prepareVaults()
+    VaultNative.useHardwareKey()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

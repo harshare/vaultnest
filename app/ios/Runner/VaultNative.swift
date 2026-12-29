@@ -29,6 +29,13 @@ enum VaultNative {
   typealias Reader = (UnsafeMutableRawBufferPointer) throws -> Int
   typealias Writer = (UnsafeRawBufferPointer) throws -> Void
 
+  /// Lets Rust use `HardwareKey` for vaults opened from now on.
+  static func useHardwareKey() {
+    vaultnest_set_hardware_key(
+      { HardwareKey.ensure().rawValue },
+      { HardwareKey.mac(UnsafeMutableRawBufferPointer(start: $0, count: VaultNative.keySize)).rawValue })
+  }
+
   /// Unlocks the vault that has this platform key, of `keySize` bytes.
   static func unlock(_ key: UnsafeRawBufferPointer) throws {
     try withKey(key, vaultnest_unlock_with_platform_key)
