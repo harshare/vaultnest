@@ -72,6 +72,44 @@ enum VaultNative {
     return String(decoding: id, as: UTF8.self)
   }
 
+  /// Adds a photo (JPEG or PNG) to the scan that is being made, which is only
+  /// in memory. Returns the new page's id.
+  static func addScanPage(session: Int64, photo: Data) throws -> Int32 {
+    guard session >= 0 else { throw Failure(status: Int32(clamping: -session)) }
+    let page = withInput(reader(of: photo)) {
+      vaultnest_add_scan_page(session, $0, UInt64(photo.count))
+    }
+    guard page >= 0 else { throw Failure(status: -page) }
+    return page
+  }
+
+  /// Adds the picture (JPEG) of the next page of a PDF, before `importPdf`.
+  static func addPdfPage(session: Int64, jpeg: Data) throws {
+    guard session >= 0 else { throw Failure(status: Int32(clamping: -session)) }
+    let status = withInput(reader(of: jpeg)) {
+      vaultnest_add_pdf_page(session, $0, UInt64(jpeg.count))
+    }
+    guard status == 0 else { throw Failure(status: status) }
+  }
+
+  /// Encrypts a PDF into the vault with those pictures. Returns the new
+  /// document's id.
+  static func importPdf(
+    session: Int64, name: String, createdAt: Int64, from reader: @escaping Reader
+  ) throws -> String {
+    guard session >= 0 else { throw Failure(status: Int32(clamping: -session)) }
+    let nameBytes = padded(name)
+    var id = [UInt8](repeating: 0, count: idLength)
+    let status = withInput(reader) {
+      vaultnest_import_pdf(session, $0, nameBytes, createdAt, &id)
+    }
+    guard status == 0 else { throw Failure(status: status) }
+    return String(decoding: id, as: UTF8.self)
+  }
+
+  /// Drops the pictures added so far.
+  static func clearPdf() { vaultnest_clear_pdf() }
+
   /// Decrypts an item. If it throws, discard what was written.
   static func export(_ id: String, to writer: @escaping Writer) throws {
     let bytes = try idBytes(id)

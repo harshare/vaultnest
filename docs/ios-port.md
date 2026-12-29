@@ -2,12 +2,13 @@
 
 What works on iOS, what is missing, and what to build it with. `.github/workflows/ios.yml` builds the app and checks it in an iPhone simulator. It has not been tried on a real iPhone.
 
-Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, videos and files, playing a video, exporting (copies are identical to the originals), deleting originals, Face ID, and locking when the app is left. **Only a real iPhone can show** that the Keychain protects the platform key: the simulator has no passcode and refuses `evaluateAccessControl`, so a simulator build uses an unprotected stand-in.
+Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, videos and files, playing a video, exporting (copies are identical to the originals), deleting originals, making documents from photos and PDFs, Face ID, and locking when the app is left. **Only a real iPhone can show** that the Keychain protects the platform key: the simulator has no passcode and refuses `evaluateAccessControl`, so a simulator build uses an unprotected stand-in.
 
 ## Written so far
 
 - `app/rust/src/ios.rs` and `VaultNative.swift`: Swift reaches the vault without Dart.
 - `MediaTransfer.swift`, `LibraryStream.swift`: import from the photo library and Files, delete originals, export.
+- Documents from photos and PDFs (`MediaTransfer.swift`, `Previews.swift`). Finding pages, reading and recognising is `/scan`, as on Android. A page from the camera is still missing.
 - `VaultPlayer.swift`: video playback, decrypted range by range in memory.
 - `BiometricVault.swift`: unlocking with Face ID or Touch ID. It asks when the app is opened, not after the vault was locked in front of the user: Face ID needs no touch, so it would open again at once.
 - The vaults' directory is left out of iCloud and computer backups.
@@ -40,7 +41,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 | `VaultCamera.kt`, `VaultMuxer.kt` | `AVCaptureSession`: photos from `AVCapturePhotoOutput` in memory; video through `AVCaptureVideoDataOutput` and `VTCompressionSession` into our own MP4 writer in `/core` | `AVCaptureMovieFileOutput` and `AVAssetWriter` with a URL write files, so they are out (R1) |
 | Document scanner (camera and `/scan`) | **VisionKit**, `VNDocumentCameraViewController`, returns pages as pictures in memory. Or keep our own scanner | Apple's is better at finding pages and costs no app size. Check that it writes nothing to disk and that `FLAG_SECURE`'s replacement covers it. Its pages can go to `/scan` for everything after |
 | Text recognition (`/scan`, 22 MB of models) | **Vision**, `VNRecognizeTextRequest`, on the phone. `RecognizeDocumentsRequest` also gives tables and needs iOS 26 | Recognising documents only takes `TextLine`s, so either works. Results differ, so run the test documents through both. Keeping our own gives the same results on both systems. Vision would save the 22 MB and read more scripts |
-| `Previews.kt`, PDF import | `CGImageSource`, `AVAssetImageGenerator` with a resource loader, `PDFKit` | From memory, never a temp file |
+| `Previews.kt`, PDF import (written) | `CGImageSource`, and `PDFKit` to draw pages with what was filled in on them | From memory, never a temp file. A PDF with a password is refused, as on Android |
 | `MediaTransfer.kt` (written) | `PHPickerViewController` to import, `PHAssetChangeRequest` to delete originals, `PHAssetCreationRequest` to export | The picker's `loadFileRepresentation` **copies the file unencrypted into a temp directory**, so it isn't used. With access to the library, everything is streamed with `PHAssetResourceManager`. Without it, photos are loaded into memory and videos can't be imported. Only the still of a Live Photo is imported, so its original isn't offered for deletion. Photos takes a video only as a file: an exported one is unencrypted in the app's temp directory until it is moved into the library |
 | `VaultPlayer.kt` (written) | `AVPlayer` with an `AVAssetResourceLoaderDelegate` over `VaultStore::read_at` | |
 | `Disguise.kt`: calculator icon and name | **Alternate app icons**, `setAlternateIconName` | Only the icon can change. **The name under it can't**, and iOS shows a message when it changes. A calculator icon over the name "Vaultnest" fools nobody. Apple also rejects apps with hidden features (App Review Guideline 2.3.1), so ask before building. Likely outcome: neutral icons, no calculator |

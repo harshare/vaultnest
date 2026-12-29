@@ -50,6 +50,18 @@ void main() {
     expect(uses(files.where((f) => !isBackup(f)), network), isEmpty);
   });
 
+  test('nothing uses the network on iOS', () {
+    final files = sources('ios/Runner', '.swift');
+    expect(files.length, greaterThan(5));
+    final network = RegExp(
+      r'\bURL(Session|Connection|Request|Protocol)\b|\bNW[A-Z]\w+'
+      r'|\bCF(Socket|HTTP|Stream)\w*|\bimport (Network|WebKit|CFNetwork)\b'
+      r'|\bsocket\(|WKWebView|SFSafariViewController|contentsOf: URL\(string',
+    );
+    expect(network.hasMatch('URLSession.shared'), isTrue);
+    expect(uses(files, network), isEmpty);
+  });
+
   test('no dependency phones home', () {
     // ML Kit sends usage data to Google, which is why the scanner and the
     // text recognition are our own.

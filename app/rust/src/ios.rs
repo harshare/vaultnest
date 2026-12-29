@@ -33,6 +33,8 @@ const ID_LEN: usize = 32;
 const TEXT_LEN: usize = 1024;
 /// A thumbnail that Swift made is far smaller.
 const MAX_THUMBNAIL: u64 = 4 * 1024 * 1024;
+/// So is a page of a document, which it makes no larger than 3000 pixels.
+const MAX_PAGE: u64 = 64 * 1024 * 1024;
 
 type Buffer = [u8; BUFFER_LEN];
 type Id = [u8; ID_LEN];
@@ -268,6 +270,77 @@ fn read_thumbnail(input: impl Read) -> Option<Vec<u8>> {
     Some(jpeg) // the request zeroizes it
 }
 
+/// Reads the `len` bytes of a page's picture.
+fn read_page(input: &VaultInput, len: u64) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+    if len > MAX_PAGE {
+        return Err(VaultError::InvalidInput);
+    }
+    let len = usize::try_from(len).map_err(|_| VaultError::InvalidInput)?;
+    // Not `read_to_end`: growing would leave copies behind.
+    let mut page = Zeroizing::new(vec![0; len]);
+    SwiftInput::new(input)
+        .read_exact(&mut page)
+        .map_err(|_| VaultError::InvalidInput)?;
+    Ok(page)
+}
+
+/// Adds a photo (JPEG or PNG) of `len` bytes to the scan. Returns the new
+/// page's id, or a negated status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_add_scan_page(session: i64, photo: &VaultInput, len: u64) -> i32 {
+    let page = guarded(|| {
+        let photo = read_page(photo, len)?;
+        let id = platform::add_scan_page(Session::from_raw(session), &photo)?;
+        i32::try_from(id).map_err(|_| VaultError::Internal)
+    });
+    page.unwrap_or_else(|status| -status)
+}
+
+/// Adds the picture (JPEG) of the next page of a PDF, before
+/// [`vaultnest_import_pdf`]. Returns a status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_add_pdf_page(session: i64, jpeg: &VaultInput, len: u64) -> i32 {
+    to_status(guarded(|| {
+        let jpeg = read_page(jpeg, len)?;
+        platform::add_pdf_page(Session::from_raw(session), &jpeg)
+    }))
+}
+
+/// Encrypts a PDF into the vault with those pictures, writes the new item's id
+/// to `id` and returns a status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_import_pdf(
+    session: i64,
+    input: &VaultInput,
+    name: &Text,
+    created_at: i64,
+    id: &mut Id,
+) -> i32 {
+    to_status(guarded(|| {
+        let request = ImportRequest::new(text(name)?, ItemType::Document, created_at);
+        let session = Session::from_raw(session);
+        let new = platform::import_pdf(session, SwiftInput::new(input), request)?;
+        for (dst, src) in id.iter_mut().zip(new.bytes()) {
+            *dst = src;
+        }
+        Ok(())
+    }))
+}
+
+/// Drops the pictures added so far.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_clear_pdf() {
+    // A panic has nothing to report here, but may not get out.
+    let _ = guarded(|| {
+        platform::clear_pdf();
+        Ok(())
+    });
+}
+
 /// Decrypts an item to `output` and returns a status code. Unless it is 0,
 /// discard what was written.
 #[allow(unsafe_code)]
@@ -375,6 +448,18 @@ mod tests {
             assert!(out.is_empty());
             assert!(read_thumbnail(SwiftInput::new(&bad)).is_none());
         }
+    }
+
+    #[test]
+    fn a_page_is_read_whole_or_not_at_all() {
+        let bytes: Vec<u8> = (0..100).collect();
+        SOURCE.set(bytes.clone());
+        assert!(*read_page(&input(read), 100).expect("page") == bytes);
+        // Less than promised, a failure, and more than any page has.
+        SOURCE.set(bytes);
+        assert!(read_page(&input(read), 101).is_err());
+        assert!(read_page(&input(fails), 1).is_err());
+        assert!(read_page(&input(read), MAX_PAGE + 1).is_err());
     }
 
     #[test]

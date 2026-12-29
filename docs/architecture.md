@@ -119,7 +119,7 @@ video:  CameraX Recorder ──encoded frames──> VaultMuxer ──JNI──>
 
 ```
 camera, photo picker ──JPEG in memory──> JNI ──> page found ──> scan in Rust memory ──user checks it──> PDF + page pictures ──> encrypted blobs
-PDF from the phone ──> Android's PdfRenderer ──page pictures──> JNI ──────────────────────────────────> the PDF itself + page pictures ──> encrypted blobs
+PDF from the phone ──> PdfRenderer or PDFKit ──page pictures──> JNI ──────────────────────────────────> the PDF itself + page pictures ──> encrypted blobs
 page picture ──decrypted──> text models in Rust ──> text and where it is ──> kind and fields, once every page is read ──> the item's sealed record
 ```
 
@@ -132,7 +132,7 @@ page picture ──decrypted──> text models in Rust ──> text and where i
 - **Work can't cross a lock** (`app/rust/src/documents.rs`). Each piece of work belongs to a session that ends with the next lock. Otherwise a photo taken in one vault could be added to another one opened a moment later, such as the decoy.
 - **The number** is in full only on the document's own screen and in its sealed record, which also has the pages' text. Lists and search only know its last 4 characters; see [Search](#search).
 - **Limit:** the free version adds up to 2 documents to each vault (see [Pro](#pro-featuresentitlements-prostorekt)). It is checked before adding and before saving. Documents over the limit, for example after a restore, can still be opened, changed and exported.
-- iOS has no scanner or PDF import yet. `/scan` works there too, but needs the camera and `PDFKit`.
+- On iOS, photos are decoded with ImageIO and PDF pages drawn with `PDFKit`, both in memory. There is no scanning with the camera yet.
 
 #### Recognising documents (`scan/src/recognise/`)
 
@@ -152,7 +152,7 @@ Besides what the camera table above lists:
 
 | Where | What | How long |
 |---|---|---|
-| Decoded photo or PDF page (Kotlin) | One picture | Until Rust has it. The JPEG is zeroed; the bitmap is freed, not wiped |
+| Decoded photo or PDF page (Kotlin, Swift) | One picture | Until Rust has it. The JPEG is zeroed on Android; the bitmap, and on iOS both, are freed, not wiped |
 | Unsaved scan (Rust) | Up to 30 photos as JPEG | Until saved, discarded or locked; zeroed |
 | Pictures of a PDF being imported (Rust) | Up to 100 pages as JPEG | Until imported, stopped or locked; zeroed |
 | Pixels while finding, straightening or reading a page (Rust) | One page | A few seconds; zeroed |

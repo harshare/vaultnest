@@ -1,4 +1,5 @@
 import Flutter
+import PDFKit
 import Photos
 import PhotosUI
 import UIKit
@@ -30,7 +31,7 @@ final class MediaTransfer: NSObject {
 
   /// Its raw value is a name in Dart's `TransferFailure`.
   private enum Failure: String, Error {
-    case locked, cancelled, unreadable, unsupported, failed
+    case locked, cancelled, unreadable, unsupported, tooLong, failed
   }
 
   private let channel: FlutterMethodChannel
@@ -61,9 +62,10 @@ final class MediaTransfer: NSObject {
     switch call.method {
     case "pick":
       switch call.arguments as? String {
-      case "media": pickMedia(result)
-      case "files": pickFiles(result)
-      // Documents aren't on iOS yet.
+      case "media": pickMedia(.any(of: [.images, .videos]), result)
+      case "photos": pickMedia(.images, result)
+      case "files": pickFiles(.data, several: true, result)
+      case "pdf": pickFiles(.pdf, several: false, result)
       default: result(error(.unsupported))
       }
     case "import":
@@ -75,6 +77,20 @@ final class MediaTransfer: NSObject {
       let session = VaultNative.session()
       cancelled = false
       inBackground(result) { try self.importItem(item, session: session, album: album) }
+    case "scan":
+      guard let index = arguments["index"] as? Int, picked.indices.contains(index) else {
+        return result(error(.unreadable))
+      }
+      let item = picked[index]
+      let session = VaultNative.session()
+      inBackground(result) { try self.scan(item, session) }
+    case "importPdf":
+      guard case .file(let url)? = picked.first?.source else {
+        return result(error(.unreadable))
+      }
+      let session = VaultNative.session()
+      cancelled = false
+      inBackground(result) { try self.importPdf(url, session) }
     case "cancelImport":
       cancelled = true
       result(nil)
@@ -142,13 +158,13 @@ final class MediaTransfer: NSObject {
 
   // MARK: - Choosing
 
-  private func pickMedia(_ result: @escaping FlutterResult) {
+  private func pickMedia(_ filter: PHPickerFilter, _ result: @escaping FlutterResult) {
     // With access, videos can be read without a copy on disk, and originals
     // can be deleted. Without it, photos still work.
     PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in
       DispatchQueue.main.async {
         var options = PHPickerConfiguration(photoLibrary: .shared())
-        options.filter = .any(of: [.images, .videos])
+        options.filter = filter
         options.selectionLimit = 100
         options.preferredAssetRepresentationMode = .current
         let picker = PHPickerViewController(configuration: options)
@@ -158,10 +174,10 @@ final class MediaTransfer: NSObject {
     }
   }
 
-  private func pickFiles(_ result: @escaping FlutterResult) {
+  private func pickFiles(_ type: UTType, several: Bool, _ result: @escaping FlutterResult) {
     // Not `asCopy`, which would leave an unencrypted copy.
-    let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data])
-    picker.allowsMultipleSelection = true
+    let picker = UIDocumentPickerViewController(forOpeningContentTypes: [type])
+    picker.allowsMultipleSelection = several
     picker.delegate = self
     show(picker, result)
   }
@@ -257,13 +273,24 @@ final class MediaTransfer: NSObject {
     let size = CGSize(width: Previews.side, height: Previews.side)
     PHImageManager.default().requestImage(
       for: asset, targetSize: size, contentMode: .aspectFit, options: options
-    ) { image, _ in jpeg = image?.cgImage.flatMap(Previews.jpeg) }
+    ) { image, _ in jpeg = image?.cgImage.flatMap { Previews.jpeg($0) } }
     return jpeg
   }
 
   private func importPhoto(
     _ provider: NSItemProvider, _ session: Int64, _ album: String?
   ) throws -> Any? {
+    let (photo, type) = try load(provider)
+    var name = provider.suggestedName ?? "Photo"
+    if let end = UTType(type)?.preferredFilenameExtension { name += "." + end }
+    return try add(
+      session, album, name: name, kind: .photo, created: Date(),
+      thumbnail: Previews.ofPhoto(photo), deletable: false,
+      from: VaultNative.reader(of: photo))
+  }
+
+  /// A photo and its type.
+  private func load(_ provider: NSItemProvider) throws -> (Data, String) {
     let types = provider.registeredTypeIdentifiers
     guard let type = types.first(where: { UTType($0)?.conforms(to: .image) == true }) else {
       throw Failure.unreadable
@@ -277,15 +304,33 @@ final class MediaTransfer: NSObject {
     }
     done.wait()
     guard let photo = loaded else { throw Failure.unreadable }
-    var name = provider.suggestedName ?? "Photo"
-    if let end = UTType(type)?.preferredFilenameExtension { name += "." + end }
-    return try add(
-      session, album, name: name, kind: .photo, created: Date(),
-      thumbnail: Previews.ofPhoto(photo), deletable: false,
-      from: VaultNative.reader(of: photo))
+    return (photo, type)
   }
 
   private func importFile(_ url: URL, _ session: Int64, _ album: String?) throws -> Any? {
+    try reading(url) { url, file, details in
+      let size = details?.fileSize ?? 0
+      var done = 0
+      var reported = Date.distantPast
+      return try self.add(
+        session, album, name: url.lastPathComponent, kind: .file,
+        created: details?.contentModificationDate ?? Date(), thumbnail: nil, deletable: false
+      ) { buffer in
+        let count = try Self.read(file, buffer)
+        done += count
+        if size > 0, Date().timeIntervalSince(reported) >= 0.1 {
+          reported = Date()
+          self.report(Double(done) / Double(size))
+        }
+        return count
+      }
+    }
+  }
+
+  /// Opens a file where it is, which other apps may not change meanwhile.
+  private func reading(
+    _ url: URL, _ body: (URL, FileHandle, URLResourceValues?) throws -> Any?
+  ) throws -> Any? {
     var coordination: NSError?
     var outcome: Result<Any?, Error> = .failure(Failure.unreadable)
     // Also fetches it, if it is only in the cloud.
@@ -294,25 +339,97 @@ final class MediaTransfer: NSObject {
         guard let file = try? FileHandle(forReadingFrom: url) else { throw Failure.unreadable }
         defer { try? file.close() }
         let details = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        let size = details?.fileSize ?? 0
-        var done = 0
-        var reported = Date.distantPast
-        return try self.add(
-          session, album, name: url.lastPathComponent, kind: .file,
-          created: details?.contentModificationDate ?? Date(), thumbnail: nil, deletable: false
-        ) { buffer in
-          let count = Darwin.read(file.fileDescriptor, buffer.baseAddress, buffer.count)
-          guard count >= 0 else { throw Failure.unreadable }
-          done += count
-          if size > 0, Date().timeIntervalSince(reported) >= 0.1 {
-            reported = Date()
-            self.report(Double(done) / Double(size))
-          }
-          return count
-        }
+        return try body(url, file, details)
       }
     }
     return try outcome.get()
+  }
+
+  private static func read(_ file: FileHandle, _ buffer: UnsafeMutableRawBufferPointer) throws
+    -> Int
+  {
+    let count = Darwin.read(file.fileDescriptor, buffer.baseAddress, buffer.count)
+    guard count >= 0 else { throw Failure.unreadable }
+    return count
+  }
+
+  // MARK: - Documents
+
+  /// Must match `MAX_PDF_PAGES` in app/rust/src/documents.rs.
+  private static let maxPdfPages = 100
+
+  /// Adds a photo to the scan. Replies with the page's id, and whether the
+  /// original can be deleted.
+  private func scan(_ item: Picked, _ session: Int64) throws -> Any? {
+    var photo: Data?
+    var deletable = false
+    switch item.source {
+    case .asset(let asset):
+      // As the user sees it, so with their edits.
+      let options = PHImageRequestOptions()
+      options.isSynchronous = true
+      options.isNetworkAccessAllowed = true
+      options.deliveryMode = .highQualityFormat
+      PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) {
+        data, _, _, _ in photo = data
+      }
+      deletable = asset.canPerform(.delete)
+    case .provider(let provider): photo = try load(provider).0
+    case .file: break
+    }
+    guard let jpeg = photo.flatMap(Previews.ofDocument) else { throw Failure.unreadable }
+    do {
+      let page = try VaultNative.addScanPage(session: session, photo: jpeg)
+      return ["page": Int(page), "deletable": deletable] as [String: Any]
+    } catch VaultNative.Failure.wrongKey {
+      throw Failure.unreadable
+    }
+  }
+
+  /// Imports a PDF as a document, with a picture of each page.
+  private func importPdf(_ url: URL, _ session: Int64) throws -> Any? {
+    VaultNative.clearPdf()
+    defer { VaultNative.clearPdf() }
+    return try reading(url) { url, file, details in
+      try self.drawPages(url, session)
+      var readFailed = false
+      do {
+        let id = try VaultNative.importPdf(
+          session: session, name: url.lastPathComponent,
+          createdAt: Int64((details?.contentModificationDate ?? Date()).timeIntervalSince1970)
+        ) { buffer in
+          if self.cancelled { throw Failure.cancelled }
+          do {
+            return try Self.read(file, buffer)
+          } catch {
+            readFailed = true
+            throw error
+          }
+        }
+        return ["id": id, "deletable": false] as [String: Any]
+      } catch {
+        if self.cancelled { throw Failure.cancelled }
+        throw readFailed ? Failure.unreadable : error
+      }
+    }
+  }
+
+  private func drawPages(_ url: URL, _ session: Int64) throws {
+    guard let pdf = PDFDocument(url: url), !pdf.isLocked, pdf.pageCount > 0 else {
+      throw Failure.unreadable
+    }
+    guard pdf.pageCount <= Self.maxPdfPages else { throw Failure.tooLong }
+    for i in 0..<pdf.pageCount {
+      if cancelled { throw Failure.cancelled }
+      // Each page's picture is large. Don't keep them all until the end.
+      try autoreleasepool {
+        guard let picture = pdf.page(at: i).flatMap(Previews.ofPdfPage) else {
+          throw Failure.unreadable
+        }
+        try VaultNative.addPdfPage(session: session, jpeg: picture)
+      }
+      report(Double(i + 1) / Double(pdf.pageCount))
+    }
   }
 
   private func report(_ fraction: Double) {

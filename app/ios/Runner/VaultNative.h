@@ -40,6 +40,16 @@ int32_t vaultnest_import(int64_t session, const VaultInput *input,
                          const uint8_t *name, int32_t kind, int64_t created_at,
                          const uint8_t *_Nullable album,
                          const VaultInput *_Nullable thumbnail, uint8_t *id);
+// `len` is how many bytes `photo` and `jpeg` give. The first returns the
+// page's id, or a negated status code.
+int32_t vaultnest_add_scan_page(int64_t session, const VaultInput *photo,
+                                uint64_t len);
+int32_t vaultnest_add_pdf_page(int64_t session, const VaultInput *jpeg,
+                               uint64_t len);
+int32_t vaultnest_import_pdf(int64_t session, const VaultInput *input,
+                             const uint8_t *name, int64_t created_at,
+                             uint8_t *id);
+void vaultnest_clear_pdf(void);
 int32_t vaultnest_export(const uint8_t *id, const VaultOutput *output);
 int32_t vaultnest_read_at(const uint8_t *id, uint64_t position, uint8_t *buffer,
                           int32_t size);
