@@ -1,6 +1,6 @@
 # Privacy policy (draft)
 
-> **Draft for a lawyer to review. Not in force.** Fill in everything in [square brackets]. It describes the Android app as of version 0.9.0.
+> **Draft. Not in force, and not reviewed by a lawyer.** Something in [square brackets] is still missing. It describes the Android app as of version 0.9.0.
 
 Last changed: [date]
 
@@ -35,11 +35,11 @@ If you delete the app, all of this is deleted. Copies you exported and backups a
 
 If you allow your PIN to open the backup, someone who gets into your Google account could find the PIN by trying. The app warns you, and this is off unless you choose it.
 
-**Buying Pro.** Google Play handles the purchase and the payment. Google learns which Google account bought what. The app asks Google Play whether you have Pro, at most about once a day while you do. It doesn't pass on anything about your vault. As the seller, we can see orders in Google Play's console: [the order number, product, price, country and time; check what the console shows when the first orders arrive].
+**Buying Pro.** Google Play handles the purchase and the payment. Google learns which Google account bought what. The app asks Google Play whether you have Pro, at most about once a day while you do. It doesn't pass on anything about your vault. We can see orders in Google Play's console: the order number, what was bought, the price, taxes and status. We can find an order by the email address of the Google account that made it. We never see your card details. We use orders only for refunds, questions about a purchase and our accounts.
 
 **What you share or export.** If you export a file or share a copy of a document, it leaves the vault unencrypted and goes where you send it. The app warns you first.
 
-**Crash reports.** Off until you turn them on. The app then notes on your phone where in its code something went wrong, with the date and the versions of the app and of Android. A report never contains names, text, pictures or what an error said. You can read the reports in the app. They are sent only if you share them yourself. If you email them to us, we get your email address and use both only to find the fault and to answer you. We delete them after [12 months].
+**Crash reports.** Off until you turn them on. The app then notes on your phone where in its code something went wrong, with the date and the versions of the app and of Android. A report never contains names, text, pictures or what an error said. You can read the reports in the app. They are sent only if you share them yourself. If you email them to us, we get your email address and use both only to find the fault and to answer you. We delete them after 12 months.
 
 **Android's own reports.** If you share usage and diagnostics data with Google in your phone's settings, Google may tell app makers about crashes: the kind of phone, the Android version and where in the code it happened. We get these without your name or account. The app removes the text of its errors first. You can turn this off in the phone's settings.
 
@@ -55,16 +55,27 @@ If you allow your PIN to open the backup, someone who gets into your Google acco
 
 The app doesn't ask for access to your gallery. You pick photos in Android's own picker, and the app only gets those.
 
+## What we hold, and why
+
+We are the controller, which means responsible under data protection law, for the data that reaches us. We can't open or reach what is in your vault or your backup. Google is responsible for what it does with data about your Google account and your purchases.
+
+| What | Why we may use it | How long we keep it |
+|---|---|---|
+| Emails you send us, with any crash report in them | Our legitimate interest in answering you and fixing faults | 12 months after the last message |
+| Orders | To handle your purchase, and because the law makes us keep accounting records | 6 years after the end of the financial year |
+
+Our email provider stores emails for us. We don't sell data or use it for advertising, and nothing is decided about you automatically.
+
 ## Your rights
 
-Under laws such as the GDPR and the UK GDPR you can ask for access to your data, for its correction or deletion, and object to its use. For what is in the app, you do this yourself, because we don't have it: you can see, export and delete everything at any time. If you have written to us, write to info@akshainielimited.co.uk to have that deleted. You can complain to the data protection authority where you live.
+The app is offered in the United Kingdom, and UK data protection law applies. You can ask us for a copy of your data, to correct or delete it, or to limit how we use it, and you can object to its use. For what is in the app, you do this yourself, because we don't have it: you can see, export and delete everything at any time. For anything else, write to info@akshainielimited.co.uk. It's free, and we answer within a month.
 
-[Lawyer: legal bases for support email and order data; whether we or Google are controller for what; whether we, as a UK company, need a representative in the EU; other laws of the countries where the app is sold.]
+**Complaints.** If you are unhappy with how we use your data, write to the same address. We confirm within 30 days that we have your complaint, look into it and tell you the outcome. You can also complain to the Information Commissioner's Office at ico.org.uk.
 
 ## Children
 
-The app isn't meant for children under [16/18].
+The app is for adults. It isn't meant for anyone under 18.
 
 ## Changes
 
-If the app starts to handle data differently, we change this policy first and say so in the app. Older versions are at [address].
+If the app starts to handle data differently, we change this policy first and say so in the app. This policy and its older versions are at www.emergys.co.uk.

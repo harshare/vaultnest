@@ -14,15 +14,19 @@ Nothing goes to production while a box in "Before the first release" or "Every r
   - the company's website (https://www.emergys.co.uk/) and phone number, and a contact email address that is neither generic nor personal.
   - Google Play shows everyone the legal name, address, D-U-N-S number, and the developer email address and phone number.
   - Google states its rule about [a closed test](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) with at least 12 testers for 14 days in a row for personal accounts made after 13 November 2023. The page doesn't mention organization accounts, so check in Play Console that it asks for none.
-- [ ] Prices for Pro.
-- [ ] A lawyer has reviewed `docs/privacy-policy.md` and `docs/terms.md`, and the final texts have a public address.
+- [x] Price for Pro: **£34.99**, paid once. The first release sells **only the one-time purchase**. Subscriptions come later, if at all: contracts made from 1 January 2027 fall under the [UK's subscription rules](https://assets.publishing.service.gov.uk/media/6acf97da2de3184ccf8b814e/subscription-contracts-rules-guidance.pdf), so the terms, the privacy policy and the reminders need work first.
+- [ ] `docs/privacy-policy.md` and `docs/terms.md` are final, with nothing left in [square brackets], and have public pages on www.emergys.co.uk, not PDFs. No lawyer has reviewed them. A short paid review is recommended before the first sale, mainly of "Our responsibility" and refunds in the terms.
+- [ ] www.emergys.co.uk shows the company's name, that it is registered in England and Wales, its number and its registered office. [The law asks for that](https://www.legislation.gov.uk/uksi/2015/17) on every company website.
+- [ ] ICO data protection fee: paid, or [the ICO's self-assessment](https://ico.org.uk/for-organisations/data-protection-fee/) says that none is due.
+- [ ] Trader status declared in Play Console, with the link to the terms for the app. [Google's deadline](https://support.google.com/googleplay/android-developer/answer/17594752) for accounts that already exist is 1 February 2027.
+- [ ] Before 1 March 2027, when Google plans to make Google Play a marketplace in the UK: check in Google's new terms who the seller is, who handles refunds, and **who asks buyers to agree that they lose the 14-day right to cancel** and confirms it to them. If Google doesn't, [the law](https://www.legislation.gov.uk/uksi/2013/3134/regulation/37) lets them cancel, and the app has to ask. Then update "Who sells it" in the terms.
 - [x] The public support email address, info@akshainielimited.co.uk, receives mail. It is in the Play listing, the privacy policy and the terms.
 - [ ] The public phone number, entered directly in Play Console. Don't write it in this repository.
-- [ ] Export rules for apps with encryption, for the countries where it is offered.
+- [ ] Export rules for encryption: write down why the app meets the UK's [Cryptography Note](https://www.gov.uk/government/publications/notice-to-exporters-201807-guidance-on-the-cryptography-note/notice-to-exporters-201807-guidance-on-the-cryptography-note) for products sold to everyone, and answer Play Console's questions about it.
 
 ### Still to build
 
-- [ ] **The reviewed privacy policy in the app.** The page is there, but shows the draft. Put the final text in `docs/privacy-policy.md`, then run `cp ../docs/privacy-policy.md assets/privacy-policy.md` in `app/`. A test fails if the two differ, and `tool/release.sh` warns while it is the draft.
+- [ ] **The final privacy policy in the app.** The page is there, but shows the draft. Put the final text in `docs/privacy-policy.md`, then run `cp ../docs/privacy-policy.md assets/privacy-policy.md` in `app/`. A test fails if the two differ, and `tool/release.sh` warns while it is the draft.
 - [x] **The PIN change** (PIN needs a key from the phone's security chip) was tested on a real phone without StrongBox. See finding 1 in `docs/security-review.md`.
 - [ ] **The same on a phone with StrongBox**, such as a Pixel: make a vault, restart the phone, and unlock. Note whether unlocking is slow.
 - [ ] **A backup that the PIN opens:** turn it on, back up with a release build, restore on another phone or after a reinstall with the PIN, then unlock twice.
@@ -62,9 +66,9 @@ Backup only works if the project knows the application id *and* the certificate 
 
 - [ ] Store listing and graphics: `store-listing.md`
 - [ ] Data safety and the other declarations: `data-safety.md`
-- [ ] Subscription `pro` with the base plans `monthly` and `yearly`, the 7-day trial as an offer on `yearly`, and the one-time product `pro_lifetime`
+- [ ] The one-time product `pro_lifetime`, at £34.99 as the price that buyers in the UK see. No subscription in the first release
 - [ ] Licence testers, to buy without paying
-- [ ] Countries
+- [ ] Countries: **United Kingdom only** at first. Other countries need changes to the terms and the privacy policy
 
 ## Every release
 
@@ -101,8 +105,9 @@ Not a build from your computer: Google signs it again, and backup and purchases 
 - [ ] "Turn off and delete backup", then a restore finds nothing.
 
 **Purchases**
-- [ ] As a licence tester: monthly, yearly with the trial, and lifetime. Pro turns on each time.
-- [ ] Cancel, let it run out: everything can still be opened and exported, and new Pro actions ask again.
+- [ ] As a licence tester: buy the one-time purchase. Pro turns on, and no subscription is offered.
+- [ ] Refund it in Play Console: everything can still be opened and exported, and new Pro actions ask again.
+- [ ] Play Console shows no more about an order than the privacy policy says under "Buying Pro".
 - [ ] Delete and install the app: "Restore purchases" works.
 
 **Camera, unlocking, screen**
