@@ -1,6 +1,15 @@
 # Porting to iOS
 
-What works on iOS today, what is missing, and what to build it with. The list follows the code as of version 0.9.0. Nothing here has been built or tried on an iPhone, and it can't be without a Mac with Xcode and an Apple Developer account.
+What works on iOS, what is missing, and what to build it with. `.github/workflows/ios.yml` builds the app and checks it in an iPhone simulator. It has not been tried on a real iPhone, which needs a Mac with Xcode.
+
+## Written so far
+
+- `app/rust/src/ios.rs` and `VaultNative.swift`: Swift reaches the vault without Dart.
+- `MediaTransfer.swift`, `LibraryStream.swift`: import from the photo library and Files, delete originals, export.
+- `VaultPlayer.swift`: video playback, decrypted range by range in memory.
+- The vaults' directory is left out of iCloud and computer backups.
+
+**Before any release:** a PIN on iOS isn't bound to the phone yet (`HardwareKey.kt` below), so someone who copies the vault's files can guess at a PIN elsewhere.
 
 ## What carries over
 
@@ -11,12 +20,11 @@ What works on iOS today, what is missing, and what to build it with. The list fo
 | `/app/lib` (screens and state) | Runs. Every platform feature says "not available" and its button is hidden, because the channel has no iOS side |
 | `/app/rust` | Builds with cargokit. `android.rs` has the entry points for Kotlin; iOS needs its own (see below) |
 
-## Before anything else: Swift to Rust
+## Swift to Rust
 
-Kotlin calls Rust directly through JNI, so that keys and content never pass through Dart. iOS needs the same as C functions (`#[unsafe(no_mangle)] extern "C"`) in a new `app/rust/src/ios.rs`, with a header for Swift. Most of `platform.rs` can be reused.
+Kotlin calls Rust directly through JNI, so that keys and content never pass through Dart. `ios.rs` does the same for Swift with C functions, declared in `VaultNative.h`. Swift passes buffers of fixed sizes, so the parameters are plain references to arrays and Rust needs no `unsafe` blocks. What the compiler can't check is that Swift keeps to those sizes: only `VaultNative.swift` makes the pointers, and it, the header and `ios.rs` change together.
 
-- Reading from pointers needs `unsafe` blocks, which `CLAUDE.md` forbids outside of generated code. That rule has to be widened on purpose, for one small file with a review. Generating the glue, for example with `uniffi` or `swift-bridge`, would keep hand-written `unsafe` out.
-- Swift has no byte buffer that is sure to be wiped. Use `UnsafeMutableRawBufferPointer` and `memset_s`, not `Data`, for keys.
+Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and `memset_s` for keys, never `Data`.
 
 ## Feature by feature
 
@@ -29,8 +37,8 @@ Kotlin calls Rust directly through JNI, so that keys and content never pass thro
 | Document scanner (camera and `/scan`) | **VisionKit**, `VNDocumentCameraViewController`, returns pages as pictures in memory. Or keep our own scanner | Apple's is better at finding pages and costs no app size. Check that it writes nothing to disk and that `FLAG_SECURE`'s replacement covers it. Its pages can go to `/scan` for everything after |
 | Text recognition (`/scan`, 22 MB of models) | **Vision**, `VNRecognizeTextRequest`, on the phone. `RecognizeDocumentsRequest` also gives tables and needs iOS 26 | Recognising documents only takes `TextLine`s, so either works. Results differ, so run the test documents through both. Keeping our own gives the same results on both systems. Vision would save the 22 MB and read more scripts |
 | `Previews.kt`, PDF import | `CGImageSource`, `AVAssetImageGenerator` with a resource loader, `PDFKit` | From memory, never a temp file |
-| `MediaTransfer.kt` | `PHPickerViewController` to import, `PHAssetChangeRequest` to delete originals, `PHAssetCreationRequest` to export | The picker's `loadFileRepresentation` **copies the file unencrypted into a temp directory**. For photos use `loadDataRepresentation`. Long videos don't fit in memory: ask for access to the library and stream with `PHAssetResourceManager.requestData`, or accept and document a wiped temp file. That would be an exception to R1 |
-| `VaultPlayer.kt` | `AVPlayer` with an `AVAssetResourceLoaderDelegate` over `VaultStore::read_at` | |
+| `MediaTransfer.kt` (written) | `PHPickerViewController` to import, `PHAssetChangeRequest` to delete originals, `PHAssetCreationRequest` to export | The picker's `loadFileRepresentation` **copies the file unencrypted into a temp directory**, so it isn't used. With access to the library, everything is streamed with `PHAssetResourceManager`. Without it, photos are loaded into memory and videos can't be imported. Only the still of a Live Photo is imported, so its original isn't offered for deletion. Photos takes a video only as a file: an exported one is unencrypted in the app's temp directory until it is moved into the library |
+| `VaultPlayer.kt` (written) | `AVPlayer` with an `AVAssetResourceLoaderDelegate` over `VaultStore::read_at` | |
 | `Disguise.kt`: calculator icon and name | **Alternate app icons**, `setAlternateIconName` | Only the icon can change. **The name under it can't**, and iOS shows a message when it changes. A calculator icon over the name "Vaultnest" fools nobody. Apple also rejects apps with hidden features (App Review Guideline 2.3.1), so ask before building. Likely outcome: neutral icons, no calculator |
 | `ProStore.kt` | **StoreKit 2** behind `ProStore` in Dart | Same products, new ids in App Store Connect. `Transaction.currentEntitlements` is signed and works offline. A purchase on one system doesn't count on the other, because there are no accounts: say so before someone buys. "Restore purchases" is required. Family sharing is a choice per product |
 | `Expiry*.kt`: reminders | `UNUserNotificationCenter`, planned ahead | No daily worker to rely on. iOS keeps the planned dates itself, unencrypted for whoever can read the phone's files. That is weaker than on Android (R2): use days without context and generic text, and write it into the threat model. At most 64 can be waiting |
@@ -42,7 +50,7 @@ Kotlin calls Rust directly through JNI, so that keys and content never pass thro
 
 ## Project setup
 
-- Bundle id: `com.example.vault` in `Runner.xcodeproj` is a placeholder. The display name there is "Vaultnest".
+- Bundle id: `uk.co.emergys.vaultnest`, the same as on Android. It can't be changed once the app is in the App Store.
 - Minimum iOS version is 15.0 today.
 - `Info.plist`: texts for Face ID, camera, microphone, location, and adding to and reading the photo library.
 - Capabilities: iCloud (CloudKit), Keychain sharing, App Groups, background processing, in-app purchase.
