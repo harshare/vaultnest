@@ -38,8 +38,8 @@ Don't use the app to store or share anything that is illegal where you are, or t
 - Pro is **one payment**. It doesn't renew. The price is shown before you buy.
 - Pro stays with the Google account that bought it, for as long as we offer the app. You can restore it on a new phone with the same account.
 - **Who sells it:** Google Play handles the purchase and the payment. Its terms say who the seller is: Google Commerce Limited, or us, once Google Play works as a marketplace in the United Kingdom, which Google plans for 1 March 2027. Whoever the seller is, you can write to us if something is wrong with Pro.
-- **Changing your mind:** Pro works as soon as you buy it. Google Play asks you to agree to that, and you then lose the legal right to cancel within 14 days. We still refund Pro if you ask us within 14 days of buying it, for any reason.
-- **If Pro is faulty,** you have legal rights to a repair and, if that doesn't work, to some or all of your money back. The 14 days don't limit them.
+- **Changing your mind:** Pro works as soon as you buy it. If you agree to that when you buy it, and that you lose the legal right to cancel within 14 days, you can't cancel only because you changed your mind. Otherwise you have that right.
+- **If Pro is faulty,** you have legal rights to a repair and, if that doesn't work, to some or all of your money back. That doesn't depend on the 14 days.
 - **If Pro ends,** for example after a refund, you can still open, export and back up everything in your vault. Only adding new things that need Pro stops.
 
 ## 6. Our responsibility
