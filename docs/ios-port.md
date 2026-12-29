@@ -1,13 +1,15 @@
 # Porting to iOS
 
-What works on iOS, what is missing, and what to build it with. `.github/workflows/ios.yml` builds the app and checks it in an iPhone simulator. It has not been tried on a real iPhone, which needs a Mac with Xcode.
+What works on iOS, what is missing, and what to build it with. `.github/workflows/ios.yml` builds the app and checks it in an iPhone simulator. It has not been tried on a real iPhone.
+
+Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, videos and files, playing a video, exporting (copies are identical to the originals), deleting originals, Face ID, and locking when the app is left. **Only a real iPhone can show** that the Keychain protects the platform key: the simulator has no passcode and refuses `evaluateAccessControl`, so a simulator build uses an unprotected stand-in.
 
 ## Written so far
 
 - `app/rust/src/ios.rs` and `VaultNative.swift`: Swift reaches the vault without Dart.
 - `MediaTransfer.swift`, `LibraryStream.swift`: import from the photo library and Files, delete originals, export.
 - `VaultPlayer.swift`: video playback, decrypted range by range in memory.
-- `BiometricVault.swift`: unlocking with Face ID or Touch ID.
+- `BiometricVault.swift`: unlocking with Face ID or Touch ID. It asks when the app is opened, not after the vault was locked in front of the user: Face ID needs no touch, so it would open again at once.
 - The vaults' directory is left out of iCloud and computer backups.
 
 **Before any release:** a PIN on iOS isn't bound to the phone yet (`HardwareKey.kt` below), so someone who copies the vault's files can guess at a PIN elsewhere.
