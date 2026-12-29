@@ -61,7 +61,7 @@ English (United Kingdom), the only country at first. Each text is within Google'
 > • Text recognition works for Latin letters, and can make mistakes. Check the dates.
 >
 > FREE AND PRO
-> Free: 500 photos, videos and files, 5 documents, fingerprint unlock, and encrypted backup.
+> Free: 50 photos, videos and files, 2 documents, fingerprint unlock, and encrypted backup.
 > Pro: no limits, and everything marked Pro above. You pay once, there is no subscription.
 >
 > The app's source code is public, so anyone can check how it works.
