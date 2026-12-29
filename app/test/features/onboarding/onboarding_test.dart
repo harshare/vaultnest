@@ -257,6 +257,18 @@ void main() {
     expect(find.text('Photos & videos'), findsOneWidget);
   });
 
+  testWidgets(
+    'an iPhone without backup is not told about Google Play',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      backup.available = false;
+      await toBiometrics(tester);
+      await tapText(tester, 'Not now');
+      expect(find.textContaining('on iPhone yet'), findsOneWidget);
+      expect(find.textContaining('Google'), findsNothing);
+    },
+  );
+
   testWidgets('biometrics: cancel stays, failure is shown, can be skipped', (
     tester,
   ) async {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/media/media_providers.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/progress_sheet.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
@@ -27,10 +28,12 @@ Future<bool> confirmAndExportItems(
     context: context,
     builder: (context) => AlertDialog(
       title: Text('Export ${countItems(items)}?'),
-      content: const Text(
-        "Exported copies are not encrypted. They're saved to your gallery or "
-        'Downloads, where other apps and anyone using this phone can see '
-        'them, and cloud backup may upload them.',
+      content: Text(
+        "Exported copies are not encrypted. They're saved to "
+        '${onIPhone ? 'your photo library, or to a folder you choose' : 'your '
+            'gallery or Downloads'}, where other apps and anyone using this '
+        'phone can see them, and '
+        '${onIPhone ? 'iCloud' : 'cloud backup'} may upload them.',
       ),
       actions: [
         TextButton(

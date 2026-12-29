@@ -233,10 +233,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            available
-                ? kBackupExplanation
-                : "Backup isn't available on this phone. It needs Google Play "
-                    'services.',
+            available ? kBackupExplanation : backupUnavailable,
           ),
           if (deleting) ...[
             const SizedBox(height: 16),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
@@ -183,6 +184,11 @@ const kBackupExplanation =
     'Keeps an encrypted copy in your own Google Drive, in case you lose this '
     'phone. Everything is encrypted here first, so Google cannot read it. To '
     'restore it you need your 24 recovery words.';
+
+/// Shown instead of [kBackupExplanation] where there is no backup.
+String get backupUnavailable => onIPhone
+    ? "Backup isn't available on iPhone yet."
+    : "Backup needs Google Play services, which this phone doesn't have.";
 
 /// Shown when [turnOnBackup] throws.
 const kBackupNotTurnedOn =

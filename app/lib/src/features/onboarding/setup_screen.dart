@@ -321,9 +321,8 @@ class _BackupStepState extends ConsumerState<_BackupStep> {
           'Encrypted backup',
           available
               ? kBackupExplanation
-              : "Backup needs Google Play services, which this phone doesn't "
-                  'have. This phone holds the only copy of your vault, so '
-                  "don't delete originals you can't lose.",
+              : '$backupUnavailable This phone holds the only copy of your '
+                  "vault, so don't delete originals you can't lose.",
         ),
         if (_error case final error?) _errorText(context, error),
         const SizedBox(height: 24),

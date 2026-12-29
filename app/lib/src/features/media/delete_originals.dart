@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/progress_sheet.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
@@ -101,6 +102,15 @@ class _DeleteOriginalsDialog extends StatelessWidget {
   /// Whether backup is on. These items are uploaded only later, though.
   final bool backedUp;
 
+  String get _androidDeletes => 'Android will ask you to confirm. Deleting '
+      "${count == 1 ? 'it' : 'them'} can't be undone.";
+
+  /// iOS keeps deleted photos, and an app can't empty that album.
+  String get _iPhoneDeletes => 'Your iPhone will ask you to confirm, and then '
+      'keeps ${count == 1 ? 'it' : 'them'} in Recently Deleted for up to 30 '
+      'days. To remove ${count == 1 ? 'it' : 'them'} at once, delete '
+      '${count == 1 ? 'it' : 'them'} there too, in the Photos app.';
+
   @override
   Widget build(BuildContext context) {
     final one = count == 1;
@@ -108,9 +118,9 @@ class _DeleteOriginalsDialog extends StatelessWidget {
       title: Text(one ? 'Delete the original?' : 'Delete $count originals?'),
       content: Text(
         '${intro ?? '${one ? 'It is' : 'They are'} in the vault now.'} The '
-        '${one ? 'original is' : 'originals are'} still in your gallery, '
-        'unencrypted. Android will ask you to confirm. Deleting '
-        "${one ? 'it' : 'them'} can't be undone, and the vault has the only "
+        '${one ? 'original is' : 'originals are'} still in your '
+        '${onIPhone ? 'photo library' : 'gallery'}, unencrypted. '
+        '${onIPhone ? _iPhoneDeletes : _androidDeletes} The vault has the only '
         'copy ${backedUp ? 'until its next backup.' : 'after that. Backup is '
             'off.'}',
       ),

@@ -8,6 +8,7 @@ import 'package:vault/src/features/security/keep_awake.dart';
 import 'package:vault/src/features/unlock/current_secret_form.dart';
 import 'package:vault/src/features/unlock/recovery_phrase_form.dart';
 import 'package:vault/src/features/unlock/vault_error_message.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
@@ -250,8 +251,10 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
               ? 'Sign in with the Google account you used on your old phone. '
                   'This app can only see its own encrypted backup there, not '
                   'your other files.'
-              : 'Restoring needs Google Play services, which this phone '
-                  "doesn't have.",
+              : onIPhone
+                  ? "Restoring a backup isn't available on iPhone yet."
+                  : 'Restoring needs Google Play services, which this phone '
+                      "doesn't have.",
         ),
         const SizedBox(height: 24),
         FilledButton(

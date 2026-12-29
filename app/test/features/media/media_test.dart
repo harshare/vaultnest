@@ -104,6 +104,21 @@ void main() {
       expect(locked(), isFalse);
     });
 
+    for (final (platform, says, never) in [
+      (TargetPlatform.android, "can't be undone", 'Recently Deleted'),
+      (TargetPlatform.iOS, 'Recently Deleted for up to 30 days', 'Android'),
+    ]) {
+      testWidgets(
+        'says what happens to the originals on ${platform.name}',
+        variant: TargetPlatformVariant.only(platform),
+        (tester) async {
+          await openWith(tester, [PhoneItem('a.jpg')]);
+          expect(find.textContaining(says), findsOneWidget);
+          expect(find.textContaining(never), findsNothing);
+        },
+      );
+    }
+
     testWidgets('keeping the originals deletes nothing', (tester) async {
       await openWith(tester, [PhoneItem('a.jpg')]);
       await tapText(tester, 'Keep');
