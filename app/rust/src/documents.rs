@@ -37,7 +37,7 @@ pub(crate) const MAX_PDF_PAGES: usize = 100;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Session(usize);
 
-#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android and crate::ios
 impl Session {
     /// For Kotlin, which passes it back.
     pub(crate) fn to_raw(self) -> i64 {

@@ -7,6 +7,8 @@
 mod android;
 pub mod api;
 mod documents;
+#[cfg(any(target_os = "ios", test))]
+mod ios;
 mod panics;
 mod platform;
 mod recording;

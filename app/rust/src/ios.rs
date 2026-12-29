@@ -1,0 +1,400 @@
+//! C entry points for Swift (`app/ios/Runner/VaultNative.swift`), declared in
+//! `app/ios/Runner/VaultNative.h`. What `android.rs` is for Kotlin: keys and
+//! content go straight between Swift and Rust, never through Dart.
+//!
+//! There are no `unsafe` blocks here. Swift passes buffers of fixed sizes, so
+//! each parameter is a plain reference to an array. What the compiler can't
+//! check is Swift's side of that: the header marks which pointers may be null,
+//! and `VaultNative.swift` is the only file that makes them, with the sizes
+//! given here. Both must be changed together.
+//!
+//! Text is UTF-8 in a [`Text`], filled up with zeros. Errors become a status
+//! code and are never described or logged. No panic gets out.
+
+use std::ffi::c_void;
+use std::io::{self, Read, Write};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+use vault_core::store::{ImportRequest, ItemType};
+use vault_core::PlatformKey;
+use zeroize::{Zeroize, Zeroizing};
+
+use crate::api::vault::{parse_album, VaultError};
+use crate::documents::Session;
+use crate::platform;
+
+/// Bytes copied between Swift and Rust at a time.
+const BUFFER_LEN: usize = 64 * 1024;
+const KEY_LEN: usize = 32;
+/// An item's or album's id, as hexadecimal digits.
+const ID_LEN: usize = 32;
+/// The longest text, such as a file name. iOS allows 255 bytes for one.
+const TEXT_LEN: usize = 1024;
+/// A thumbnail that Swift made is far smaller.
+const MAX_THUMBNAIL: u64 = 4 * 1024 * 1024;
+
+type Buffer = [u8; BUFFER_LEN];
+type Id = [u8; ID_LEN];
+type Text = [u8; TEXT_LEN];
+
+const STATUS_OK: i32 = 0;
+const STATUS_WRONG_KEY: i32 = 1;
+const STATUS_LOCKED: i32 = 2;
+const STATUS_ERROR: i32 = 3;
+
+fn status(error: &VaultError) -> i32 {
+    match error {
+        VaultError::WrongSecretOrCorrupted | VaultError::InvalidInput => STATUS_WRONG_KEY,
+        VaultError::Locked => STATUS_LOCKED,
+        _ => STATUS_ERROR,
+    }
+}
+
+/// Runs `f`, which may not unwind into Swift.
+fn guarded<T>(f: impl FnOnce() -> Result<T, VaultError>) -> Result<T, i32> {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(result) => result.map_err(|e| status(&e)),
+        Err(_) => Err(STATUS_ERROR),
+    }
+}
+
+fn to_status(result: Result<(), i32>) -> i32 {
+    result.err().unwrap_or(STATUS_OK)
+}
+
+fn text(bytes: &[u8]) -> Result<&str, VaultError> {
+    let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+    let used = bytes.get(..end).unwrap_or_default();
+    std::str::from_utf8(used).map_err(|_| VaultError::InvalidInput)
+}
+
+/// Where Swift's bytes come from. `read` fills the start of a buffer and
+/// returns how many bytes it wrote: 0 at the end, negative if it failed.
+#[repr(C)]
+pub struct VaultInput {
+    context: *mut c_void,
+    read: extern "C" fn(*mut c_void, &mut Buffer) -> i32,
+}
+
+/// [`VaultInput`] as a [`Read`].
+struct SwiftInput<'a> {
+    source: &'a VaultInput,
+    buffer: Box<Zeroizing<Buffer>>,
+    start: usize,
+    end: usize,
+}
+
+impl<'a> SwiftInput<'a> {
+    fn new(source: &'a VaultInput) -> Self {
+        Self {
+            source,
+            buffer: Box::new(Zeroizing::new([0; BUFFER_LEN])),
+            start: 0,
+            end: 0,
+        }
+    }
+}
+
+impl Read for SwiftInput<'_> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if out.is_empty() {
+            return Ok(0);
+        }
+        if self.start == self.end {
+            let read = (self.source.read)(self.source.context, &mut self.buffer);
+            self.start = 0;
+            self.end = 0;
+            self.end = usize::try_from(read)
+                .ok()
+                .filter(|n| *n <= BUFFER_LEN)
+                .ok_or(io::ErrorKind::Other)?;
+        }
+        let waiting = self.buffer.get(self.start..self.end).unwrap_or_default();
+        let n = waiting.len().min(out.len());
+        for (dst, src) in out.iter_mut().zip(waiting) {
+            *dst = *src;
+        }
+        self.start += n;
+        Ok(n)
+    }
+}
+
+/// Where decrypted bytes go. `write` gets a buffer and how much of it to use,
+/// and returns 0, or anything else if it failed.
+#[repr(C)]
+pub struct VaultOutput {
+    context: *mut c_void,
+    write: extern "C" fn(*mut c_void, &Buffer, i32) -> i32,
+}
+
+/// [`VaultOutput`] as a [`Write`].
+struct SwiftOutput<'a> {
+    target: &'a VaultOutput,
+    buffer: Box<Zeroizing<Buffer>>,
+}
+
+impl Write for SwiftOutput<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let n = bytes.len().min(BUFFER_LEN);
+        for (dst, src) in self.buffer.iter_mut().zip(bytes) {
+            *dst = *src;
+        }
+        let len = i32::try_from(n).map_err(|_| io::ErrorKind::Other)?;
+        match (self.target.write)(self.target.context, &self.buffer, len) {
+            0 => Ok(n),
+            _ => Err(io::ErrorKind::Other.into()),
+        }
+    }
+
+    /// Swift closes its file itself.
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Unlocks the vault that has this platform key. Returns a status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_unlock_with_platform_key(key: &[u8; KEY_LEN]) -> i32 {
+    to_status(guarded(|| {
+        platform::unlock_with_platform_key(&PlatformKey::from_slice(key)?)
+    }))
+}
+
+/// Enrols this platform key for the open vault. Returns a status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_enroll_platform_key(key: &[u8; KEY_LEN]) -> i32 {
+    to_status(guarded(|| {
+        platform::enroll_platform_key(&PlatformKey::from_slice(key)?)
+    }))
+}
+
+/// What the functions that add something need, or a negated status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_session() -> i64 {
+    match guarded(platform::session) {
+        Ok(session) => session.to_raw(),
+        Err(status) => -i64::from(status),
+    }
+}
+
+/// Encrypts everything from `input` into the open vault, writes the new item's
+/// id to `id` and returns a status code. `kind` is 0 photo, 1 video, 2 file.
+#[allow(unsafe_code, clippy::too_many_arguments)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_import(
+    session: i64,
+    input: &VaultInput,
+    name: &Text,
+    kind: i32,
+    created_at: i64,
+    album: Option<&Id>,
+    thumbnail: Option<&VaultInput>,
+    id: &mut Id,
+) -> i32 {
+    to_status(guarded(|| {
+        let kind = match kind {
+            0 => ItemType::Photo,
+            1 => ItemType::Video,
+            _ => ItemType::File,
+        };
+        let mut request = ImportRequest::new(text(name)?, kind, created_at);
+        if let Some(album) = album {
+            request.album = Some(parse_album(text(album)?)?);
+        }
+        if let Some(thumbnail) = thumbnail {
+            request.thumbnail = read_thumbnail(SwiftInput::new(thumbnail));
+        }
+        let session = Session::from_raw(session);
+        let new = platform::import(session, SwiftInput::new(input), request)?;
+        for (dst, src) in id.iter_mut().zip(new.bytes()) {
+            *dst = src;
+        }
+        Ok(())
+    }))
+}
+
+/// None if it can't be read. The item is worth more than its thumbnail.
+fn read_thumbnail(input: impl Read) -> Option<Vec<u8>> {
+    // Room for all of it from the start: growing would leave copies behind.
+    let mut jpeg = Vec::with_capacity(usize::try_from(MAX_THUMBNAIL).ok()?);
+    if input.take(MAX_THUMBNAIL).read_to_end(&mut jpeg).is_err() || jpeg.is_empty() {
+        jpeg.zeroize();
+        return None;
+    }
+    Some(jpeg) // the request zeroizes it
+}
+
+/// Decrypts an item to `output` and returns a status code. Unless it is 0,
+/// discard what was written.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_export(id: &Id, output: &VaultOutput) -> i32 {
+    to_status(guarded(|| {
+        let output = SwiftOutput {
+            target: output,
+            buffer: Box::new(Zeroizing::new([0; BUFFER_LEN])),
+        };
+        platform::export(text(id)?, output)
+    }))
+}
+
+/// Decrypts up to `size` bytes of an item from `position` on. Returns how many
+/// were copied, 0 at the end, or a negated status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_read_at(id: &Id, position: u64, buffer: &mut Buffer, size: i32) -> i32 {
+    let read = guarded(|| {
+        let size = usize::try_from(size).map_err(|_| VaultError::InvalidInput)?;
+        let part = buffer.get_mut(..size).ok_or(VaultError::InvalidInput)?;
+        let n = platform::read_at(text(id)?, position, part)?;
+        i32::try_from(n).map_err(|_| VaultError::Internal)
+    });
+    read.unwrap_or_else(|status| -status)
+}
+
+/// An item's size in bytes, or a negated status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_item_size(id: &Id) -> i64 {
+    let size = guarded(|| {
+        let size = platform::item_size(text(id)?)?;
+        i64::try_from(size).map_err(|_| VaultError::Internal)
+    });
+    size.unwrap_or_else(|status| -i64::from(status))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::ptr;
+
+    use super::*;
+
+    thread_local! {
+        static SOURCE: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        static WRITTEN: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Hands out SOURCE, at most 7 bytes at a time.
+    extern "C" fn read(_: *mut c_void, buffer: &mut Buffer) -> i32 {
+        SOURCE.with_borrow_mut(|source| {
+            let n = source.len().min(7);
+            for (dst, src) in buffer.iter_mut().zip(source.drain(..n)) {
+                *dst = src;
+            }
+            i32::try_from(n).expect("small")
+        })
+    }
+
+    extern "C" fn fails(_: *mut c_void, _: &mut Buffer) -> i32 {
+        -1
+    }
+
+    extern "C" fn claims_too_much(_: *mut c_void, _: &mut Buffer) -> i32 {
+        i32::MAX
+    }
+
+    extern "C" fn write(_: *mut c_void, buffer: &Buffer, len: i32) -> i32 {
+        let len = usize::try_from(len).expect("positive");
+        WRITTEN.with_borrow_mut(|written| written.extend_from_slice(&buffer[..len]));
+        0
+    }
+
+    extern "C" fn disk_full(_: *mut c_void, _: &Buffer, _: i32) -> i32 {
+        1
+    }
+
+    fn input(read: extern "C" fn(*mut c_void, &mut Buffer) -> i32) -> VaultInput {
+        VaultInput {
+            context: ptr::null_mut(),
+            read,
+        }
+    }
+
+    #[test]
+    fn reads_all_of_swifts_bytes() {
+        let bytes: Vec<u8> = (0..100).collect();
+        SOURCE.set(bytes.clone());
+        let source = input(read);
+        let mut out = Vec::new();
+        SwiftInput::new(&source)
+            .read_to_end(&mut out)
+            .expect("read");
+        assert_eq!(out, bytes);
+    }
+
+    #[test]
+    fn a_failed_read_is_not_the_end() {
+        for bad in [input(fails), input(claims_too_much)] {
+            let mut out = Vec::new();
+            assert!(SwiftInput::new(&bad).read_to_end(&mut out).is_err());
+            assert!(out.is_empty());
+            assert!(read_thumbnail(SwiftInput::new(&bad)).is_none());
+        }
+    }
+
+    #[test]
+    fn writes_in_parts_and_reports_failure() {
+        let buffer = || Box::new(Zeroizing::new([0; BUFFER_LEN]));
+        let mut target = VaultOutput {
+            context: ptr::null_mut(),
+            write,
+        };
+        let bytes: Vec<u8> = (0..=250).cycle().take(BUFFER_LEN + 9).collect();
+        WRITTEN.take();
+        SwiftOutput {
+            target: &target,
+            buffer: buffer(),
+        }
+        .write_all(&bytes)
+        .expect("write");
+        assert!(WRITTEN.take() == bytes);
+
+        target.write = disk_full;
+        let mut full = SwiftOutput {
+            target: &target,
+            buffer: buffer(),
+        };
+        assert!(full.write_all(b"x").is_err());
+    }
+
+    #[test]
+    fn text_ends_at_the_first_zero() {
+        let mut name = [0; TEXT_LEN];
+        name[..5].copy_from_slice(
+            "ä.p"
+                .as_bytes()
+                .iter()
+                .chain(b"d")
+                .copied()
+                .collect::<Vec<_>>()
+                .as_slice(),
+        );
+        assert_eq!(text(&name), Ok("ä.pd"));
+        assert_eq!(text(&[b'a'; 32]), Ok("a".repeat(32).as_str()));
+        assert_eq!(text(&[0xff, 0]), Err(VaultError::InvalidInput));
+    }
+
+    #[test]
+    fn a_panic_becomes_a_status() {
+        assert_eq!(guarded::<()>(|| panic!("no")), Err(STATUS_ERROR));
+    }
+
+    #[test]
+    fn sizes_that_make_no_sense_are_refused() {
+        let mut buffer = Box::new([0; BUFFER_LEN]);
+        let id = [b'0'; ID_LEN];
+        assert_eq!(
+            vaultnest_read_at(&id, 0, &mut buffer, -1),
+            -STATUS_WRONG_KEY
+        );
+        let more = i32::try_from(BUFFER_LEN + 1).expect("small");
+        assert_eq!(
+            vaultnest_read_at(&id, 0, &mut buffer, more),
+            -STATUS_WRONG_KEY
+        );
+    }
+}

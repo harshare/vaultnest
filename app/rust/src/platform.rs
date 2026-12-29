@@ -9,7 +9,7 @@
 //! registers a weak reference here. When Dart drops the handle, Kotlin
 //! simply finds no store.
 
-#![cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android
+#![cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android and crate::ios
 
 use std::io::{Read, Write};
 use std::path::Path;

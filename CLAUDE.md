@@ -71,7 +71,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 
 ## Conventions
 
-- Rust: `cargo clippy -D warnings` must pass; errors use `thiserror` enums (see `core/src/error.rs`); public items documented; no `unwrap`/`expect` outside tests. `unsafe` is forbidden in `vault_core`; in `vault_bridge` it is denied everywhere except the generated `frb_generated` module and the `#[unsafe(no_mangle)]` JNI exports in `app/rust/src/android.rs` (no `unsafe` blocks there).
+- Rust: `cargo clippy -D warnings` must pass; errors use `thiserror` enums (see `core/src/error.rs`); public items documented; no `unwrap`/`expect` outside tests. `unsafe` is forbidden in `vault_core`; in `vault_bridge` it is denied everywhere except the generated `frb_generated` module and the `#[unsafe(no_mangle)]` exports for Kotlin in `app/rust/src/android.rs` and for Swift in `ios.rs` (no `unsafe` blocks in either).
 - Flutter: state with `riverpod`, navigation with `go_router`, lints from `very_good_analysis`. Import widgets from `package:material_ui/material_ui.dart` (`package:flutter/material.dart` is deprecated). Package imports only (`package:vault/...`). Features live under `lib/src/features/<name>/`.
 - Generated code (`app/lib/src/rust/`, `app/rust/src/frb_generated.rs`) and the vendored `app/rust_builder/` are not edited by hand.
 - All vault access from Dart goes through `VaultRepository` (`app/lib/src/vault/`); widgets never call the generated bindings directly. Lock state comes from `vaultControllerProvider`.

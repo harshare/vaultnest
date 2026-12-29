@@ -118,7 +118,7 @@ fn shared() -> MutexGuard<'static, Option<Shared>> {
 
 /// Finishes a copy as a PDF, or as a JPEG if it has only one page, and keeps
 /// it for other apps to read. Returns its size.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android and crate::ios
 pub(crate) fn share(
     store: &SharedStore,
     copy: u32,
@@ -142,7 +142,7 @@ pub(crate) fn share(
 
 /// Copies part of the shared file to `out` and returns how much; less than
 /// asked for only at the end. Fails once it is withdrawn.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android and crate::ios
 pub(crate) fn read_shared(token: i64, offset: u64, out: &mut [u8]) -> Result<usize, VaultError> {
     let shared = shared();
     let current = shared.as_ref().filter(|s| s.token == token);
@@ -155,7 +155,7 @@ pub(crate) fn read_shared(token: i64, offset: u64, out: &mut [u8]) -> Result<usi
 }
 
 /// Wipes the shared file, unless another one took its place.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // used by crate::android and crate::ios
 pub(crate) fn withdraw(token: i64) {
     let mut shared = shared();
     if shared.as_ref().is_some_and(|s| s.token == token) {
