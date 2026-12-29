@@ -49,3 +49,9 @@ jobs:
       - name: App flow
         if: success() || failure()
         run: ../.github/annotate.sh flutter test integration_test/app_flow_test.dart -d "$SIMULATOR"
+      - name: Photo library
+        if: success() || failure()
+        run: |
+          xcrun simctl install "$SIMULATOR" build/ios/iphonesimulator/Runner.app
+          xcrun simctl privacy "$SIMULATOR" grant photos-add uk.co.emergys.vaultnest
+          ../.github/annotate.sh flutter test integration_test/media_transfer_test.dart -d "$SIMULATOR"
