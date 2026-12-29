@@ -13,6 +13,7 @@ import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/media/vault_image.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
@@ -95,14 +96,15 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final (icon, label, action) in const [
-              (Icons.document_scanner_outlined, 'Scan', scanDocument),
-              (
+            for (final (icon, label, action) in [
+              if (hasCamera)
+                (Icons.document_scanner_outlined, 'Scan', scanDocument),
+              const (
                 Icons.photo_library_outlined,
                 'Choose photos',
                 importDocumentPhotos,
               ),
-              (Icons.picture_as_pdf_outlined, 'Choose a PDF', importPdf),
+              const (Icons.picture_as_pdf_outlined, 'Choose a PDF', importPdf),
             ])
               ListTile(
                 leading: Icon(icon),
@@ -153,11 +155,13 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
         label: const Text('Add'),
       ),
       body: switch (documents) {
-        AsyncValue(value: final all?) when all.isEmpty => const Center(
+        AsyncValue(value: final all?) when all.isEmpty => Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Text(
-                'No documents yet. Scan one, or add photos or a PDF.',
+                hasCamera
+                    ? 'No documents yet. Scan one, or add photos or a PDF.'
+                    : 'No documents yet. Add photos or a PDF.',
                 textAlign: TextAlign.center,
               ),
             ),

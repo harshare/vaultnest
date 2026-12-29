@@ -5,6 +5,7 @@ import 'package:vault/src/features/camera/open_camera.dart';
 import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/home/failed_attempts_notice.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
+import 'package:vault/src/on_iphone.dart';
 
 /// What the vault holds. Everything else is in the menu (`MenuScreen`).
 class HomeScreen extends StatelessWidget {
@@ -41,19 +42,21 @@ class HomeScreen extends StatelessWidget {
             ),
             onTap: () => context.push('/albums'),
           ),
-          ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Camera'),
-            subtitle: const Text('Straight into the vault, not the gallery'),
-            trailing: const ProBadge(),
-            onTap: () => openCamera(context),
-          ),
+          if (hasCamera)
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Camera'),
+              subtitle: const Text('Straight into the vault, not the gallery'),
+              trailing: const ProBadge(),
+              onTap: () => openCamera(context),
+            ),
           ListTile(
             leading: const Icon(Icons.description_outlined),
             title: const Text('Documents'),
-            subtitle: const Text(
-              'Passports, IDs and other papers. Scan or add them, and see '
-              'when they expire',
+            subtitle: Text(
+              'Passports, IDs and other papers. '
+              '${hasCamera ? 'Scan or add' : 'Add'} them, and see when they '
+              'expire',
             ),
             onTap: () => context.push('/documents'),
           ),

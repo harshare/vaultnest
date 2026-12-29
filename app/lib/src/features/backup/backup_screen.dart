@@ -7,6 +7,7 @@ import 'package:vault/src/features/backup/backup_format.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
 import 'package:vault/src/features/unlock/vault_error_message.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
@@ -30,7 +31,9 @@ class BackupTile extends ConsumerWidget {
       leading: const Icon(Icons.cloud_outlined),
       title: const Text('Encrypted backup'),
       subtitle: Text(
-        '$subtitle\nKeeps an encrypted copy in your Google Drive',
+        hasBackup
+            ? '$subtitle\nKeeps an encrypted copy in your Google Drive'
+            : backupUnavailable,
       ),
       onTap: () => context.push('/backup'),
     );

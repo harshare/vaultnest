@@ -7,6 +7,7 @@ import 'package:vault/src/features/entitlements/entitlements.dart';
 import 'package:vault/src/features/entitlements/pro_controller.dart';
 import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_state.dart';
 
@@ -98,11 +99,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       switch (result) {
         case BuyResult.bought:
           _say(
-            "Google Play hasn't confirmed your purchase yet. Tap Restore "
+            "$storeNameFirst hasn't confirmed your purchase yet. Tap Restore "
             'purchases in a moment.',
           );
         case BuyResult.failed:
-          _say("That didn't work. Google Play did not confirm a purchase.");
+          _say("That didn't work. $storeNameFirst did not confirm a purchase.");
         // The screen says that it is pending.
         case BuyResult.pending || BuyResult.cancelled:
       }
@@ -118,10 +119,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       if (!mounted) return;
       ref.invalidate(proOffersProvider);
       if (!reached) {
-        _say("Google Play can't be reached right now.");
+        _say("$storeNameFirst can't be reached right now.");
       } else if (!ref.read(entitlementsProvider).isPro &&
           !ref.read(proProvider).isPending) {
-        _say('There is no Pro purchase in the Google account of this phone.');
+        _say('There is no Pro purchase in the '
+            '${onIPhone ? 'Apple' : 'Google'} account of this phone.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -130,7 +132,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
   Future<void> _manage() async {
     if (!await ref.read(proStoreProvider).manage() && mounted) {
-      _say("Google Play couldn't be opened.");
+      _say("$storeNameFirst couldn't be opened.");
     }
   }
 
@@ -176,7 +178,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       Text(
         isLifetime
             ? 'You bought it once, and it stays.'
-            : 'It goes on until you cancel it in Google Play.',
+            : 'It goes on until you cancel it in $storeName.',
       ),
       const SizedBox(height: 24),
       const _Comparison(),
@@ -186,7 +188,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         const SizedBox(height: 16),
         OutlinedButton(
           onPressed: _manage,
-          child: const Text('Manage in Google Play'),
+          child: Text('Manage in $storeName'),
         ),
       ],
     ];
@@ -221,8 +223,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       const _Comparison(),
       const SizedBox(height: 24),
       if (status.isPending)
-        const Text(
-          'Google Play is waiting for your payment. Pro turns on when it '
+        Text(
+          '$storeNameFirst is waiting for your payment. Pro turns on when it '
           'arrives.',
         )
       else
@@ -235,8 +237,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               Center(child: CircularProgressIndicator()),
             ],
           _ => [
-              const Text(
-                "Google Play can't be reached right now, so there are no "
+              Text(
+                "$storeNameFirst can't be reached right now, so there are no "
                 'prices to show. Everything that is free works without it.',
               ),
               TextButton(
@@ -256,8 +258,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         const SizedBox(height: 8),
       ],
       Text(
-        'Google Play handles the payment. It learns that you bought Pro, and '
-        "lists it with the app's name in your order history. It learns "
+        '$storeNameFirst handles the payment. It learns that you bought Pro, '
+        "and lists it with the app's name in your order history. It learns "
         'nothing about what is in your vault.',
         style: theme.bodySmall,
       ),
@@ -324,7 +326,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                             '$price every '
                             '${plan == ProPlan.monthly ? 'month' : 'year'} '
                             'until you cancel. You can cancel at any time in '
-                            'Google Play'
+                            '$storeName'
                             '${trial == null ? '' : ', also before the free '
                                 'days are over'}.',
                     },
@@ -432,15 +434,15 @@ class _Comparison extends StatelessWidget {
           ],
         ),
         for (final (label, free, pro) in <(String, Object, Object)>[
-          ('Encrypted backup and restore', true, true),
+          if (hasBackup) ('Encrypted backup and restore', true, true),
           ('Opening and exporting your files', true, true),
           ('Photos, videos and files', _free.mediaLimit!, 'No limit'),
           ('Documents', _free.documentLimit!, 'No limit'),
-          ('Camera inside the vault', false, true),
+          if (hasCamera) ('Camera inside the vault', false, true),
           ('Decoy vault', false, true),
-          ('Calculator disguise', false, true),
+          if (hasDisguise) ('Calculator disguise', false, true),
           ('Search the text in documents', false, true),
-          ('Expiry reminders and widget', false, true),
+          if (hasReminders) ('Expiry reminders and widget', false, true),
           ('Safe copies of documents', false, true),
         ])
           TableRow(

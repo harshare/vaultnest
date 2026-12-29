@@ -12,6 +12,7 @@ import 'package:vault/src/features/media/media_providers.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/vault_image.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
@@ -195,7 +196,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
         },
       ),
       actions: [
-        if (!_files)
+        if (!_files && hasCamera)
           IconButton(
             onPressed: () => openCamera(
               context,

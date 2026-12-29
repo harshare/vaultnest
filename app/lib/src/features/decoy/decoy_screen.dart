@@ -12,6 +12,7 @@ import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/features/unlock/current_secret_form.dart';
 import 'package:vault/src/features/unlock/vault_error_message.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 import 'package:vault/src/vault/vault_repository.dart';
@@ -198,23 +199,26 @@ class _DecoyScreenState extends ConsumerState<DecoyScreen> {
             'instead. It looks and works the same.',
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Put some harmless photos in it, or it will look like a decoy. '
-            'Leave backup off in it: someone who gets into your Google '
-            'account could see that two vaults are backed up.',
+          Text(
+            'Put some harmless photos in it, or it will look like a decoy.'
+            '${hasBackup ? ' Leave backup off in it: someone who gets into '
+                'your Google account could see that two vaults are backed '
+                'up.' : ''}',
           ),
           const SizedBox(height: 16),
           const Text(
             'Biometric unlock will be off for this vault as long as it has a '
             'decoy. You can turn it on in the decoy.',
           ),
-          const SizedBox(height: 16),
-          const Text(
-            'So will reminders and the widget for documents that expire: they '
-            "would be about documents that aren't in the decoy. Notifications "
-            'that Android has shown before can stay in its notification '
-            'history for a day.',
-          ),
+          if (hasReminders) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'So will reminders and the widget for documents that expire: '
+              "they would be about documents that aren't in the decoy. "
+              'Notifications that Android has shown before can stay in its '
+              'notification history for a day.',
+            ),
+          ],
           const SizedBox(height: 16),
           const _Limits(),
           const SizedBox(height: 24),

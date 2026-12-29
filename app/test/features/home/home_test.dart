@@ -56,6 +56,46 @@ void main() {
     expectDescriptions(tester);
   });
 
+  testWidgets(
+    'the iPhone app offers and advertises only what it can do',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 5400);
+      addTearDown(tester.view.reset);
+      await open(tester);
+      expect(titles(tester), [
+        'Photos & videos',
+        'Albums & files',
+        'Documents',
+      ]);
+      expect(find.textContaining('Scan'), findsNothing);
+      await tapText(tester, 'Photos & videos');
+      expect(find.byTooltip('Camera'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tapText(tester, 'Documents');
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose photos'), findsOneWidget);
+      expect(find.text('Scan'), findsNothing);
+      await tester.tapAt(const Offset(10, 10)); // closes the sheet
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Google'), findsNothing);
+      await tapText(tester, 'Pro');
+      expect(find.text('Safe copies of documents'), findsOneWidget);
+      for (final missing in ['amera', 'backup', 'Calculator', 'reminders']) {
+        expect(find.textContaining(missing), findsNothing, reason: missing);
+      }
+      expect(find.textContaining('Google'), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   testWidgets('the menu has everything else, described, and goes back home', (
     tester,
   ) async {
