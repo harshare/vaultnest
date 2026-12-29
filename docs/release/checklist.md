@@ -14,7 +14,7 @@ Nothing goes to production while a box in "Before the first release" or "Every r
   - the company's website (https://www.emergys.co.uk/) and phone number, and a contact email address that is neither generic nor personal.
   - Google Play shows everyone the legal name, address, D-U-N-S number, and the developer email address and phone number.
   - Google states its rule about [a closed test](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) with at least 12 testers for 14 days in a row for personal accounts made after 13 November 2023. The page doesn't mention organization accounts, so check in Play Console that it asks for none.
-- [ ] Price for Pro. The first release sells **only the one-time purchase**. Subscriptions come later, if at all: contracts made from 1 January 2027 fall under the [UK's subscription rules](https://assets.publishing.service.gov.uk/media/6acf97da2de3184ccf8b814e/subscription-contracts-rules-guidance.pdf), so the terms, the privacy policy and the reminders need work first.
+- [x] Price for Pro: **£34.99**, paid once. The first release sells **only the one-time purchase**. Subscriptions come later, if at all: contracts made from 1 January 2027 fall under the [UK's subscription rules](https://assets.publishing.service.gov.uk/media/6acf97da2de3184ccf8b814e/subscription-contracts-rules-guidance.pdf), so the terms, the privacy policy and the reminders need work first.
 - [ ] `docs/privacy-policy.md` and `docs/terms.md` are final, with nothing left in [square brackets], and have public pages on www.emergys.co.uk, not PDFs. No lawyer has reviewed them. A short paid review is recommended before the first sale, mainly of "Our responsibility" and refunds in the terms.
 - [ ] www.emergys.co.uk shows the company's name, that it is registered in England and Wales, its number and its registered office. [The law asks for that](https://www.legislation.gov.uk/uksi/2015/17) on every company website.
 - [ ] ICO data protection fee: paid, or [the ICO's self-assessment](https://ico.org.uk/for-organisations/data-protection-fee/) says that none is due.
@@ -66,7 +66,7 @@ Backup only works if the project knows the application id *and* the certificate 
 
 - [ ] Store listing and graphics: `store-listing.md`
 - [ ] Data safety and the other declarations: `data-safety.md`
-- [ ] The one-time product `pro_lifetime`. No subscription in the first release
+- [ ] The one-time product `pro_lifetime`, at £34.99 as the price that buyers in the UK see. No subscription in the first release
 - [ ] Licence testers, to buy without paying
 - [ ] Countries: **United Kingdom only** at first. Other countries need changes to the terms and the privacy policy
 
