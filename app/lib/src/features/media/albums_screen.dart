@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/entitlements/free_usage.dart';
 import 'package:vault/src/features/media/album_dialogs.dart';
 import 'package:vault/src/features/media/media_providers.dart';
 import 'package:vault/src/features/media/vault_image.dart';
@@ -46,6 +47,7 @@ class AlbumsScreen extends ConsumerWidget {
                 bottom: 88 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
+                const FreeUsageBar(documents: false),
                 ListTile(
                   leading: const _Cover(icon: Icons.folder_outlined),
                   title: const Text('Files'),

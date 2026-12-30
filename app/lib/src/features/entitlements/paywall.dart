@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/disguise/disguise.dart';
 import 'package:vault/src/features/entitlements/entitlements.dart';
 import 'package:vault/src/features/entitlements/free_usage.dart';
 import 'package:vault/src/features/entitlements/pro_controller.dart';
@@ -35,37 +36,127 @@ final FutureProvider<List<ProOffer>> proOffersProvider =
 
 /// Marks what needs Pro. Nothing for those who have it.
 class ProBadge extends ConsumerWidget {
-  const ProBadge({super.key});
+  const ProBadge({this.margin = EdgeInsets.zero, super.key});
+
+  /// Space around it, which goes away with it.
+  final EdgeInsets margin;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(entitlementsProvider).isPro
-          ? const SizedBox.shrink()
-          : Text('Pro', style: Theme.of(context).textTheme.labelMedium);
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(entitlementsProvider).isPro) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: margin,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: theme.colorScheme.primaryContainer,
+          shape: const StadiumBorder(),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          child: Text(
+            'Pro',
+            style: theme.textTheme.labelMedium
+                ?.copyWith(color: theme.colorScheme.onPrimaryContainer),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// Menu entry. Without Pro, it also says how much of the limits is used.
+/// Leads to the paywall, and says how much of the free limits is used. For
+/// those without Pro only.
+class ProCard extends ConsumerWidget {
+  const ProCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(entitlementsProvider).isPro) return const SizedBox.shrink();
+    final colors = Theme.of(context).colorScheme;
+    return Card.filled(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      color: colors.primaryContainer,
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        iconColor: colors.onPrimaryContainer,
+        textColor: colors.onPrimaryContainer,
+        leading: const Icon(Icons.workspace_premium_outlined),
+        title: const Text('Get Pro'),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('No limits, and more ways to protect your vault'),
+            for (final documents in [false, true])
+              if (watchFreeUsage(ref, documents: documents) case final usage?)
+                Text(usageText(usage, documents: documents)),
+          ],
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push('/pro'),
+      ),
+    );
+  }
+}
+
+/// On the home screen, for those without Pro: what the open vault uses of the
+/// free limits, in one line. Quiet until little is left.
+class HomeProCard extends ConsumerWidget {
+  const HomeProCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(entitlementsProvider).isPro) return const SizedBox.shrink();
+    final media = watchFreeUsage(ref, documents: false);
+    final documents = watchFreeUsage(ref, documents: true);
+    final nearlyFull = watchNearlyFull(ref);
+    final colors = Theme.of(context).colorScheme;
+    // A restored vault can hold more than the limit.
+    String count(FreeUsage usage) => usage.used > usage.limit
+        ? '${usage.used}'
+        : '${usage.used} of ${usage.limit}';
+    return Card.filled(
+      margin: const EdgeInsets.all(16),
+      color:
+          nearlyFull ? colors.secondaryContainer : colors.surfaceContainerHigh,
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        dense: true,
+        leading: Icon(
+          nearlyFull ? Icons.info_outline : Icons.workspace_premium_outlined,
+        ),
+        title: Text(
+          media == null || documents == null
+              ? 'Free version'
+              : '${count(media)} items · '
+                  '${count(documents)} documents',
+        ),
+        subtitle: Text(
+          nearlyFull
+              ? 'Get Pro to add as many as you like'
+              : 'Get Pro for no limits and more protection',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push('/pro'),
+      ),
+    );
+  }
+}
+
+/// Menu entry: the [ProCard], or that Pro is on.
 class ProTile extends ConsumerWidget {
   const ProTile({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ListTile(
-        leading: const Icon(Icons.workspace_premium_outlined),
-        title: const Text('Pro'),
-        subtitle: ref.watch(entitlementsProvider).isPro
-            ? const Text('On. No limits, and every feature')
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('No limits, and more ways to protect your vault'),
-                  for (final documents in [false, true])
-                    if (watchFreeUsage(ref, documents: documents)
-                        case final usage?)
-                      Text(usageText(usage, documents: documents)),
-                ],
-              ),
-        onTap: () => context.push('/pro'),
-      );
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(entitlementsProvider).isPro
+          ? ListTile(
+              leading: const Icon(Icons.workspace_premium_outlined),
+              title: const Text('Pro'),
+              subtitle: const Text('On. No limits, and every feature'),
+              onTap: () => context.push('/pro'),
+            )
+          : const ProCard();
 }
 
 /// Compares the free version with Pro and sells it. Pops with true once the
@@ -218,6 +309,15 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         const SizedBox(height: 8),
         Text(text),
       ],
+      if (!hasSubscriptions) ...[
+        const SizedBox(height: 8),
+        Text(
+          'Pay once. No subscription.',
+          style: theme.titleMedium
+              ?.copyWith(color: Theme.of(context).colorScheme.primary),
+        ),
+      ],
+      const _Usage(),
       if (status.owned == Owned.subscription) ...[
         const SizedBox(height: 16),
         const Text(
@@ -264,9 +364,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         const SizedBox(height: 8),
       ],
       Text(
-        'Google Play handles the payment. It learns that you bought Pro, and '
-        "lists it with the app's name in your order history. It learns "
-        'nothing about what is in your vault.',
+        "Google Play handles the payment and can't see what's in your vault. "
+        "Your order history there shows the app's name.",
         style: theme.bodySmall,
       ),
     ];
@@ -324,33 +423,38 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    switch (chosen.plan) {
-                      ProPlan.lifetime => '$price, paid once.',
-                      final plan =>
-                        '${trial == null ? '' : 'Free for $trial, then '}'
-                            '$price every '
-                            '${plan == ProPlan.monthly ? 'month' : 'year'} '
-                            'until you cancel. You can cancel at any time in '
-                            'Google Play'
-                            '${trial == null ? '' : ', also before the free '
-                                'days are over'}.',
-                    },
-                    style: chosen.plan == ProPlan.lifetime
-                        ? theme.titleMedium
-                        : theme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
+                  if (chosen.plan != ProPlan.lifetime) ...[
+                    Text(
+                      '${trial == null ? '' : 'Free for $trial, then '}'
+                      '$price every '
+                      '${chosen.plan == ProPlan.monthly ? 'month' : 'year'} '
+                      'until you cancel. You can cancel at any time in '
+                      'Google Play'
+                      '${trial == null ? '' : ', also before the free '
+                          'days are over'}.',
+                      style: theme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   FilledButton(
                     onPressed: _busy ? null : () => _buy(chosen.plan),
                     child: Text(
                       switch (chosen.plan) {
-                        ProPlan.lifetime => 'Buy Pro',
+                        ProPlan.lifetime => 'Unlock Pro for $price',
                         _ when trial != null => 'Start free trial',
                         _ => 'Subscribe',
                       },
+                      textAlign: TextAlign.center,
                     ),
                   ),
+                  if (chosen.plan == ProPlan.lifetime) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'One payment, yours to keep',
+                      textAlign: TextAlign.center,
+                      style: theme.bodySmall,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -364,7 +468,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 const _free = Entitlements(isPro: false);
 
 String _title(ProFeature? feature) => switch (feature) {
-      null => 'Get more from your vault',
+      null => 'Keep everything in your vault',
       ProFeature.media => 'Your vault is full',
       // No count: a restored vault can hold more than the limit.
       ProFeature.documents => 'You have reached the free limit',
@@ -407,58 +511,214 @@ String? _explanation(ProFeature? feature) => switch (feature) {
             'for. Exporting the document as it is stays free.',
     };
 
-class _Comparison extends StatelessWidget {
+/// How much of each free limit the open vault uses.
+class _Usage extends ConsumerWidget {
+  const _Usage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final documents in [false, true])
+            if (watchFreeUsage(ref, documents: documents) case final usage?)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(usageText(usage, documents: documents)),
+                    const SizedBox(height: 6),
+                    // The text says it already.
+                    ExcludeSemantics(
+                      child: LinearProgressIndicator(
+                        value: (usage.used / usage.limit).clamp(0, 1),
+                        minHeight: 6,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+        ],
+      );
+}
+
+/// What Pro adds, next to the free version.
+class _Comparison extends ConsumerWidget {
   const _Comparison();
+
+  static const double _proWidth = 76;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // Null on phones that can't have it.
+    final hasDisguise = ref.watch(disguisedProvider) != null;
+    Widget value(Object value, {bool isPro = false}) {
+      final color = isPro ? colors.onPrimaryContainer : colors.onSurfaceVariant;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+        child: Center(
+          child: switch (value) {
+            true => Icon(Icons.check, color: color, semanticLabel: 'Yes'),
+            false => Icon(Icons.remove, color: color, semanticLabel: 'No'),
+            // Smaller rather than broken in two when text is set large.
+            _ => FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '$value',
+                  style: theme.textTheme.titleSmall?.copyWith(color: color),
+                ),
+              ),
+          },
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          children: [
+            // Behind the whole Pro column.
+            PositionedDirectional(
+              top: 0,
+              bottom: 0,
+              end: 0,
+              width: _proWidth,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+            Table(
+              columnWidths: const {
+                0: FlexColumnWidth(),
+                1: FixedColumnWidth(48),
+                2: FixedColumnWidth(_proWidth),
+              },
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              border: TableBorder(
+                horizontalInside: BorderSide(color: colors.outlineVariant),
+              ),
+              children: [
+                TableRow(
+                  children: [
+                    const SizedBox.shrink(),
+                    value('Free'),
+                    value('Pro', isPro: true),
+                  ],
+                ),
+                for (final (icon, title, text, free) in [
+                  (
+                    Icons.photo_library_outlined,
+                    'Photos, videos and files',
+                    null,
+                    _free.mediaLimit!,
+                  ),
+                  (
+                    Icons.description_outlined,
+                    'Documents',
+                    null,
+                    _free.documentLimit!,
+                  ),
+                  (
+                    Icons.theater_comedy_outlined,
+                    'Decoy vault',
+                    'A second PIN opens a separate vault',
+                    false,
+                  ),
+                  if (hasDisguise)
+                    (
+                      Icons.calculate_outlined,
+                      'Calculator disguise',
+                      'The app looks and works like a calculator',
+                      false,
+                    ),
+                  (
+                    Icons.photo_camera_outlined,
+                    'Camera inside the vault',
+                    'Photos and videos skip the gallery',
+                    false,
+                  ),
+                  (
+                    Icons.ios_share,
+                    'Safe copies',
+                    'Black out private details before you share a document',
+                    false,
+                  ),
+                  (
+                    Icons.notifications_outlined,
+                    'Expiry reminders and widget',
+                    'Know before your passport runs out',
+                    false,
+                  ),
+                  (
+                    Icons.manage_search,
+                    'Search the text in documents',
+                    'Find one by any word on its pages',
+                    false,
+                  ),
+                ])
+                  TableRow(
+                    children: [
+                      _Benefit(icon, title, text),
+                      value(free),
+                      value(free is int ? 'No limit' : true, isPro: true),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Text('Backup, restore and export are always free.'),
+        const SizedBox(height: 8),
+        Text(
+          'Reminders and the widget are off in a vault that has a decoy'
+          '${hasDisguise ? ', and while the app is disguised' : ''}.',
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+class _Benefit extends StatelessWidget {
+  const _Benefit(this.icon, this.title, this.text);
+
+  final IconData icon;
+  final String title;
+  final String? text;
 
   @override
   Widget build(BuildContext context) {
-    final header = Theme.of(context).textTheme.titleSmall;
-    final color = Theme.of(context).colorScheme.outlineVariant;
-    Widget cell(Widget child, {bool isFirst = false}) => Padding(
-          padding: EdgeInsets.fromLTRB(isFirst ? 0 : 8, 8, 0, 8),
-          child: isFirst ? child : Center(child: child),
-        );
-    Widget value(Object value) => switch (value) {
-          true => const Icon(Icons.check, size: 20, semanticLabel: 'Yes'),
-          false => const Icon(Icons.remove, size: 20, semanticLabel: 'No'),
-          _ => Text('$value', textAlign: TextAlign.center),
-        };
-    return Table(
-      columnWidths: const {
-        0: FlexColumnWidth(),
-        1: FixedColumnWidth(64),
-        2: FixedColumnWidth(88),
-      },
-      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-      border: TableBorder(horizontalInside: BorderSide(color: color)),
-      children: [
-        TableRow(
-          children: [
-            const SizedBox.shrink(),
-            cell(Text('Free', style: header)),
-            cell(Text('Pro', style: header)),
-          ],
-        ),
-        for (final (label, free, pro) in <(String, Object, Object)>[
-          ('Encrypted backup and restore', true, true),
-          ('Opening and exporting your files', true, true),
-          ('Photos, videos and files', _free.mediaLimit!, 'No limit'),
-          ('Documents', _free.documentLimit!, 'No limit'),
-          ('Camera inside the vault', false, true),
-          ('Decoy vault', false, true),
-          ('Calculator disguise', false, true),
-          ('Search the text in documents', false, true),
-          ('Expiry reminders and widget', false, true),
-          ('Safe copies of documents', false, true),
-        ])
-          TableRow(
-            children: [
-              cell(Text(label), isFirst: true),
-              cell(value(free)),
-              cell(value(pro)),
-            ],
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Icon(icon, color: theme.colorScheme.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleSmall),
+                if (text case final text?)
+                  Text(
+                    text,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+              ],
+            ),
           ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -134,7 +134,13 @@ class _DocumentScreenState extends ConsumerState<DocumentScreen> {
                     child: OutlinedButton.icon(
                       onPressed: _busy ? null : () => _share(item),
                       icon: const Icon(Icons.ios_share),
-                      label: const Text('Share a safe copy'),
+                      label: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(child: Text('Share a safe copy')),
+                          ProBadge(margin: EdgeInsets.only(left: 8)),
+                        ],
+                      ),
                     ),
                   ),
                 const SizedBox(height: 8),
