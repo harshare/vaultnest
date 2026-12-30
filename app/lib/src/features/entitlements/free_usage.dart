@@ -30,6 +30,11 @@ String usageText(FreeUsage usage, {required bool documents}) {
       : '${usage.used} of ${usage.limit} $what used';
 }
 
+/// Whether little is left: the last 10 photos. Documents have so few that only
+/// the end counts.
+bool isNearlyFull(FreeUsage usage) =>
+    usage.limit - usage.used <= usage.limit ~/ 7;
+
 /// Above a list, for those without Pro: how much of the limit is used. It
 /// says more once the vault is nearly full.
 class FreeUsageBar extends ConsumerWidget {
@@ -44,16 +49,15 @@ class FreeUsageBar extends ConsumerWidget {
     if (usage == null) return const SizedBox.shrink();
     final (:used, :limit) = usage;
     final left = limit - used;
-    // The last 10 photos. Documents have so few that only the end counts.
-    final isNearlyFull = left <= limit ~/ 7;
+    final nearlyFull = isNearlyFull(usage);
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: isNearlyFull ? colors.secondaryContainer : colors.surface,
+      color: nearlyFull ? colors.secondaryContainer : colors.surface,
       child: ListTile(
         dense: true,
-        leading: isNearlyFull ? const Icon(Icons.info_outline) : null,
+        leading: nearlyFull ? const Icon(Icons.info_outline) : null,
         title: Text(usageText(usage, documents: documents)),
-        subtitle: isNearlyFull
+        subtitle: nearlyFull
             ? Text(
                 left > 0
                     ? '$left left in the free version'
@@ -61,7 +65,13 @@ class FreeUsageBar extends ConsumerWidget {
                         'To add more, delete some or get Pro.',
               )
             : null,
-        trailing: const Icon(Icons.chevron_right),
+        trailing: Text(
+          'Get Pro',
+          style: Theme.of(context)
+              .textTheme
+              .labelLarge
+              ?.copyWith(color: colors.primary),
+        ),
         onTap: () => unawaited(context.push('/pro')),
       ),
     );

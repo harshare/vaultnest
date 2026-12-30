@@ -66,6 +66,7 @@ void main() {
     await back(tester);
 
     await tapText(tester, 'Albums & files');
+    expect(find.text(media), findsOneWidget);
     await tapText(tester, 'Files');
     expect(find.text(media), findsOneWidget);
     await back(tester);
@@ -81,6 +82,24 @@ void main() {
     expect(find.text(media), findsOneWidget);
     expect(find.text(documents), findsOneWidget);
   });
+
+  for (final (media, documents, title, isNearlyFull) in [
+    (12, 1, '12 of 75 items · 1 of 2 documents', false),
+    (65, 0, '65 of 75 items · 0 of 2 documents', true),
+    (0, 2, '0 of 75 items · 2 of 2 documents', true),
+    (78, 3, '78 items · 3 documents', true),
+  ]) {
+    testWidgets('home says it in one line: $title', (tester) async {
+      await open(tester, media: media, documents: documents);
+      expect(find.text(title), findsOneWidget);
+      expect(
+        find.byIcon(Icons.info_outline),
+        isNearlyFull ? findsOneWidget : findsNothing,
+      );
+      await tapText(tester, title);
+      expect(find.byType(PaywallScreen), findsOneWidget);
+    });
+  }
 
   testWidgets('an empty vault shows the limits too', (tester) async {
     await open(tester);
@@ -126,6 +145,8 @@ void main() {
   testWidgets('with Pro there is nothing of it', (tester) async {
     store = DemoStore.pro();
     await open(tester, media: 75, documents: 2);
+    expect(find.textContaining(' of '), findsNothing);
+    expect(find.textContaining('Get Pro'), findsNothing);
     await tapText(tester, 'Photos & videos');
     expect(find.byType(ListTile), findsNothing);
     await back(tester);
@@ -144,6 +165,7 @@ void main() {
     await tester.pumpAndSettle();
     await enter(tester, 'passphrase', '471082');
     await tapText(tester, 'Unlock');
+    expect(find.text('0 of 75 items · 0 of 2 documents'), findsOneWidget);
     await tapText(tester, 'Photos & videos');
     expect(find.text('0 of 75 photos, videos and files used'), findsOneWidget);
   });

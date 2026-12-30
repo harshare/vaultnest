@@ -57,6 +57,7 @@ class HomeScreen extends StatelessWidget {
             ),
             onTap: () => context.push('/documents'),
           ),
+          const HomeProCard(),
         ],
       ),
     );

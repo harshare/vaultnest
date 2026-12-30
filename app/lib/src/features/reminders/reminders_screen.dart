@@ -132,7 +132,14 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         value: settings.remind,
         onChanged:
             enabled ? (on) => unawaited(_save(settings, remind: on)) : null,
-        title: const Text('Remind me before documents expire'),
+        title: Row(
+          children: [
+            const Expanded(child: Text('Remind me before documents expire')),
+            // Turning it off is free.
+            if (!settings.remind)
+              const ProBadge(margin: EdgeInsets.only(left: 8)),
+          ],
+        ),
         subtitle: const Text(
           'A notification says that a document expires, but never which one '
           'or what kind. It comes in the morning, or later if Android is '
@@ -178,9 +185,17 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
       const Divider(),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-        child: Semantics(
-          header: true,
-          child: Text('Home screen widget', style: theme.titleMedium),
+        child: Row(
+          children: [
+            Flexible(
+              child: Semantics(
+                header: true,
+                child: Text('Home screen widget', style: theme.titleMedium),
+              ),
+            ),
+            if (settings.widget == ExpiryWidget.off)
+              const ProBadge(margin: EdgeInsets.only(left: 8)),
+          ],
         ),
       ),
       const Padding(
