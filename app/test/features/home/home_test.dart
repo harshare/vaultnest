@@ -65,11 +65,11 @@ void main() {
       expect(titles(tester), [
         'Photos & videos',
         'Albums & files',
+        'Camera',
         'Documents',
       ]);
-      expect(find.textContaining('Scan'), findsNothing);
       await tapText(tester, 'Photos & videos');
-      expect(find.byTooltip('Camera'), findsNothing);
+      expect(find.byTooltip('Camera'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -77,7 +77,7 @@ void main() {
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       expect(find.text('Choose photos'), findsOneWidget);
-      expect(find.text('Scan'), findsNothing);
+      expect(find.text('Scan'), findsOneWidget);
       await tester.tapAt(const Offset(10, 10)); // closes the sheet
       await tester.pumpAndSettle();
       await tester.pageBack();
@@ -89,7 +89,8 @@ void main() {
       await tapText(tester, 'Pro');
       expect(find.text('Safe copies of documents'), findsOneWidget);
       expect(find.text('Expiry reminders'), findsOneWidget);
-      for (final missing in ['amera', 'backup', 'Calculator', 'widget']) {
+      expect(find.text('Camera inside the vault'), findsOneWidget);
+      for (final missing in ['backup', 'Calculator', 'widget']) {
         expect(find.textContaining(missing), findsNothing, reason: missing);
       }
       expect(find.textContaining('Google'), findsNothing);

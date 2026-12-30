@@ -16,6 +16,7 @@ use std::io::{self, Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
+use vault_core::media::mp4::{AudioTrack, Mp4Info, TrackKind, VideoTrack};
 use vault_core::store::{ImportRequest, ItemType};
 use vault_core::{DeviceKey, DeviceKeyError, PlatformKey};
 use zeroize::{Zeroize, Zeroizing};
@@ -36,6 +37,8 @@ const TEXT_LEN: usize = 1024;
 const MAX_THUMBNAIL: u64 = 4 * 1024 * 1024;
 /// So is a page of a document, which it makes no larger than 3000 pixels.
 const MAX_PAGE: u64 = 64 * 1024 * 1024;
+/// And one encoded video frame.
+const MAX_FRAME: u64 = 16 * 1024 * 1024;
 
 type Buffer = [u8; BUFFER_LEN];
 type Id = [u8; ID_LEN];
@@ -236,6 +239,7 @@ pub extern "C" fn vaultnest_import(
     created_at: i64,
     album: Option<&Id>,
     thumbnail: Option<&VaultInput>,
+    without_location: bool,
     id: &mut Id,
 ) -> i32 {
     to_status(guarded(|| {
@@ -252,7 +256,12 @@ pub extern "C" fn vaultnest_import(
             request.thumbnail = read_thumbnail(SwiftInput::new(thumbnail));
         }
         let session = Session::from_raw(session);
-        let new = platform::import(session, SwiftInput::new(input), request)?;
+        let input = SwiftInput::new(input);
+        let new = if without_location {
+            platform::import_without_location(session, input, request)?
+        } else {
+            platform::import(session, input, request)?
+        };
         for (dst, src) in id.iter_mut().zip(new.bytes()) {
             *dst = src;
         }
@@ -273,7 +282,12 @@ fn read_thumbnail(input: impl Read) -> Option<Vec<u8>> {
 
 /// Reads the `len` bytes of a page's picture.
 fn read_page(input: &VaultInput, len: u64) -> Result<Zeroizing<Vec<u8>>, VaultError> {
-    if len > MAX_PAGE {
+    read_all(input, len, MAX_PAGE)
+}
+
+/// Reads exactly `len` bytes, if that is no more than `max`.
+fn read_all(input: &VaultInput, len: u64, max: u64) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+    if len > max {
         return Err(VaultError::InvalidInput);
     }
     let len = usize::try_from(len).map_err(|_| VaultError::InvalidInput)?;
@@ -283,6 +297,134 @@ fn read_page(input: &VaultInput, len: u64) -> Result<Zeroizing<Vec<u8>>, VaultEr
         .read_exact(&mut page)
         .map_err(|_| VaultError::InvalidInput)?;
     Ok(page)
+}
+
+/// How the phone's encoder describes the picture and the sound of a video.
+#[repr(C)]
+pub struct VideoFormat {
+    width: i32,
+    height: i32,
+    /// Clockwise degrees to turn it for viewing.
+    rotation: i32,
+    /// How many bytes of the parameter sets below are used.
+    sps_len: i32,
+    pps_len: i32,
+    /// 0 for no sound.
+    sample_rate: i32,
+    channels: i32,
+    sps: [u8; PARAMETERS_LEN],
+    pps: [u8; PARAMETERS_LEN],
+    /// The AAC `AudioSpecificConfig`.
+    audio_config: [u8; 2],
+}
+
+/// Room for a parameter set. The encoder's take a few dozen bytes.
+const PARAMETERS_LEN: usize = 256;
+
+fn mp4_info(
+    format: &VideoFormat,
+    created_at: i64,
+    location: Option<&Text>,
+) -> Result<Mp4Info, VaultError> {
+    let invalid = |_| VaultError::InvalidInput;
+    let part = |bytes: &[u8], len: i32| {
+        let len = usize::try_from(len).map_err(invalid)?;
+        let part = bytes.get(..len).ok_or(VaultError::InvalidInput)?;
+        Ok::<_, VaultError>(part.to_vec())
+    };
+    Ok(Mp4Info {
+        created_at,
+        rotation: format.rotation.try_into().map_err(invalid)?,
+        location: location
+            .map(|l| text(l).map(|l| Zeroizing::new(l.to_owned())))
+            .transpose()?,
+        video: VideoTrack {
+            width: format.width.try_into().map_err(invalid)?,
+            height: format.height.try_into().map_err(invalid)?,
+            sps: part(&format.sps, format.sps_len)?,
+            pps: part(&format.pps, format.pps_len)?,
+        },
+        audio: if format.sample_rate == 0 {
+            None
+        } else {
+            Some(AudioTrack {
+                sample_rate: format.sample_rate.try_into().map_err(invalid)?,
+                channels: format.channels.try_into().map_err(invalid)?,
+                config: format.audio_config.to_vec(),
+            })
+        },
+    })
+}
+
+/// Starts a video in the open vault. `location` is ISO 6709. Returns a status
+/// code.
+#[allow(unsafe_code, clippy::too_many_arguments)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_start_recording(
+    session: i64,
+    name: &Text,
+    created_at: i64,
+    album: Option<&Id>,
+    location: Option<&Text>,
+    thumbnail: Option<&VaultInput>,
+    format: &VideoFormat,
+) -> i32 {
+    to_status(guarded(|| {
+        let mut request = ImportRequest::new(text(name)?, ItemType::Video, created_at);
+        if let Some(album) = album {
+            request.album = Some(parse_album(text(album)?)?);
+        }
+        if let Some(thumbnail) = thumbnail {
+            request.thumbnail = read_thumbnail(SwiftInput::new(thumbnail));
+        }
+        let info = mp4_info(format, created_at, location)?;
+        platform::start_recording(Session::from_raw(session), request, info)
+    }))
+}
+
+/// Adds an encoded frame of `len` bytes. Waits if encrypting can't keep up.
+/// Returns a status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_record_sample(
+    audio: bool,
+    data: &VaultInput,
+    len: u64,
+    time_us: i64,
+    keyframe: bool,
+) -> i32 {
+    to_status(guarded(|| {
+        let data = read_all(data, len, MAX_FRAME)?;
+        let track = if audio {
+            TrackKind::Audio
+        } else {
+            TrackKind::Video
+        };
+        platform::record_sample(track, &data, time_us, keyframe)
+    }))
+}
+
+/// Completes the video and writes the new item's id. Returns a status code.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_finish_recording(id: &mut Id) -> i32 {
+    to_status(guarded(|| {
+        let new = platform::finish_recording()?;
+        for (dst, src) in id.iter_mut().zip(new.bytes()) {
+            *dst = src;
+        }
+        Ok(())
+    }))
+}
+
+/// Drops the video that is being recorded, if any.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_cancel_recording() {
+    let _ = guarded(|| {
+        platform::cancel_recording();
+        Ok(())
+    });
 }
 
 /// Adds a photo (JPEG or PNG) of `len` bytes to the scan. Returns the new
@@ -497,6 +639,52 @@ mod tests {
         assert!(read_page(&input(read), 101).is_err());
         assert!(read_page(&input(fails), 1).is_err());
         assert!(read_page(&input(read), MAX_PAGE + 1).is_err());
+    }
+
+    #[test]
+    fn a_video_is_described_only_with_sizes_that_fit() {
+        let format = || VideoFormat {
+            width: 1920,
+            height: 1080,
+            rotation: 90,
+            sps_len: 4,
+            pps_len: 2,
+            sample_rate: 48_000,
+            channels: 1,
+            sps: [1; PARAMETERS_LEN],
+            pps: [2; PARAMETERS_LEN],
+            audio_config: [0x11, 0x88],
+        };
+        let info = mp4_info(&format(), 5, None).expect("info");
+        assert_eq!((info.video.width, info.rotation), (1920, 90));
+        assert_eq!((info.video.sps, info.video.pps), (vec![1; 4], vec![2; 2]));
+        assert_eq!(info.audio.expect("sound").config, [0x11, 0x88]);
+        let silent = VideoFormat {
+            sample_rate: 0,
+            ..format()
+        };
+        assert!(mp4_info(&silent, 5, None).expect("info").audio.is_none());
+
+        for bad in [
+            VideoFormat {
+                sps_len: 257,
+                ..format()
+            },
+            VideoFormat {
+                pps_len: -1,
+                ..format()
+            },
+            VideoFormat {
+                width: 70_000,
+                ..format()
+            },
+            VideoFormat {
+                rotation: -90,
+                ..format()
+            },
+        ] {
+            assert!(mp4_info(&bad, 5, None).is_err());
+        }
     }
 
     #[test]

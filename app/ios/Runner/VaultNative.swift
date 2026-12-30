@@ -15,6 +15,24 @@ enum VaultNative {
     case file = 2
   }
 
+  /// What a video's index says about its picture and sound.
+  struct VideoFormat {
+    var width: Int
+    var height: Int
+    /// Clockwise degrees to turn the picture for viewing.
+    var rotation: Int
+    var sps: [UInt8]
+    var pps: [UInt8]
+    var sound: Sound?
+
+    struct Sound {
+      var sampleRate: Int
+      var channels: Int
+      /// The AAC `AudioSpecificConfig`.
+      var config: (UInt8, UInt8)
+    }
+  }
+
   /// The core's status codes. Says nothing about what was worked on.
   enum Failure: Int32, Error {
     case wrongKey = 1
@@ -51,10 +69,10 @@ enum VaultNative {
   static func session() -> Int64 { vaultnest_session() }
 
   /// Encrypts everything from `reader` into the open vault. Returns the new
-  /// item's id.
+  /// item's id. `withoutLocation` is for JPEGs only.
   static func importItem(
     session: Int64, name: String, kind: Kind, createdAt: Int64, album: String?,
-    thumbnail: Data?, from reader: @escaping Reader
+    thumbnail: Data?, withoutLocation: Bool = false, from reader: @escaping Reader
   ) throws -> String {
     guard session >= 0 else { throw Failure(status: Int32(clamping: -session)) }
     let nameBytes = padded(name)
@@ -63,7 +81,8 @@ enum VaultNative {
     let status = withInput(reader) { input in
       let call = { (thumbnail: UnsafePointer<VaultInput>?) in
         vaultnest_import(
-          session, input, nameBytes, kind.rawValue, createdAt, albumBytes, thumbnail, &id)
+          session, input, nameBytes, kind.rawValue, createdAt, albumBytes, thumbnail,
+          withoutLocation, &id)
       }
       guard let thumbnail else { return call(nil) }
       return withInput(Self.reader(of: thumbnail), call)
@@ -71,6 +90,69 @@ enum VaultNative {
     guard status == 0 else { throw Failure(status: status) }
     return String(decoding: id, as: UTF8.self)
   }
+
+  /// Starts a video in the open vault. `location` is ISO 6709. One that was
+  /// still running is dropped.
+  static func startRecording(
+    session: Int64, name: String, createdAt: Int64, album: String?, location: String?,
+    thumbnail: Data?, format: VideoFormat
+  ) throws {
+    guard session >= 0 else { throw Failure(status: Int32(clamping: -session)) }
+    let nameBytes = padded(name)
+    let albumBytes = try album.map(idBytes)
+    let locationBytes = location.map(padded)
+    var raw = VaultVideoFormat()
+    raw.width = Int32(clamping: format.width)
+    raw.height = Int32(clamping: format.height)
+    raw.rotation = Int32(clamping: format.rotation)
+    raw.sps_len = Int32(clamping: format.sps.count)
+    raw.pps_len = Int32(clamping: format.pps.count)
+    // Rust refuses one that is longer than its array.
+    withUnsafeMutableBytes(of: &raw.sps) { $0.copyBytes(from: format.sps.prefix($0.count)) }
+    withUnsafeMutableBytes(of: &raw.pps) { $0.copyBytes(from: format.pps.prefix($0.count)) }
+    if let sound = format.sound {
+      raw.sample_rate = Int32(clamping: sound.sampleRate)
+      raw.channels = Int32(clamping: sound.channels)
+      raw.audio_config = sound.config
+    }
+    let call = { (thumbnail: UnsafePointer<VaultInput>?) in
+      vaultnest_start_recording(
+        session, nameBytes, createdAt, albumBytes, locationBytes, thumbnail, &raw)
+    }
+    let status = thumbnail.map { withInput(reader(of: $0), call) } ?? call(nil)
+    guard status == 0 else { throw Failure(status: status) }
+  }
+
+  /// Adds an encoded frame: H.264 with start codes, or AAC. Waits if
+  /// encrypting can't keep up.
+  static func recordSample(
+    audio: Bool, _ data: UnsafeRawBufferPointer, timeUs: Int64, keyframe: Bool
+  ) throws {
+    var position = 0
+    let reader: (UnsafeMutableRawBufferPointer) -> Int = { buffer in
+      let part = data[position..<min(position + buffer.count, data.count)]
+      buffer.copyBytes(from: part)
+      position += part.count
+      return part.count
+    }
+    let status = withoutActuallyEscaping(reader) { reader in
+      withInput(reader) {
+        vaultnest_record_sample(audio, $0, UInt64(data.count), timeUs, keyframe)
+      }
+    }
+    guard status == 0 else { throw Failure(status: status) }
+  }
+
+  /// Completes the video. Returns the new item's id.
+  static func finishRecording() throws -> String {
+    var id = [UInt8](repeating: 0, count: idLength)
+    let status = vaultnest_finish_recording(&id)
+    guard status == 0 else { throw Failure(status: status) }
+    return String(decoding: id, as: UTF8.self)
+  }
+
+  /// Drops it. Nothing of it is kept.
+  static func cancelRecording() { vaultnest_cancel_recording() }
 
   /// Adds a photo (JPEG or PNG) to the scan that is being made, which is only
   /// in memory. Returns the new page's id.

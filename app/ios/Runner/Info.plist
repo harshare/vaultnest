@@ -26,6 +26,12 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Takes photos and videos and scans documents, straight into your vault.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Records the sound of the videos that you take in the app.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Stores where a photo was taken inside the encrypted photo, if you turn that on in the camera. Nothing leaves this iPhone.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Opens your vault with Face ID, if you turn that on.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

@@ -9,7 +9,6 @@ import 'package:vault/src/features/documents/document_providers.dart';
 import 'package:vault/src/features/documents/document_type.dart';
 import 'package:vault/src/features/media/vault_image.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
-import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/rust/api/documents.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -159,16 +158,15 @@ class _NewDocumentScreenState extends ConsumerState<NewDocumentScreen> {
                 itemBuilder: (context, i) => _page(i),
               ),
             ),
-            if (hasCamera)
-              Center(
-                child: TextButton.icon(
-                  onPressed: _saving || count >= _repository.maxScanPages
-                      ? null
-                      : _addPage,
-                  icon: const Icon(Icons.add_a_photo_outlined),
-                  label: const Text('Add page'),
-                ),
+            Center(
+              child: TextButton.icon(
+                onPressed: _saving || count >= _repository.maxScanPages
+                    ? null
+                    : _addPage,
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: const Text('Add page'),
               ),
+            ),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(

@@ -97,7 +97,19 @@ video:  CameraX Recorder ──encoded frames──> VaultMuxer ──JNI──>
   - *Off:* the app doesn't ask Android for the location. `core/src/media/location.rs` also removes the Exif GPS block from the JPEG on its way in, and blanks XMP, IPTC and any Exif it can't parse.
   - *On:* the camera hardware writes the location into the JPEG (`JPEG_GPS_LOCATION`). A video gets the place where it started. Android's location is used only while the camera is open.
 - **Going to the background** ends a recording and saves it before the vault locks, for at most 3 seconds (`VaultController.lockInBackground`). It exists nowhere else, so locking at once would lose it on every phone call. Same for a photo being saved.
-- iOS has no camera yet.
+
+**On iOS** (`VaultCamera.swift`, `VideoRecorder.swift`) the screens, the MP4 writer, the queue and the import are the same:
+
+```
+photo:  AVCapturePhotoOutput ──JPEG in memory──> Rust ──> location removed ──> the same import
+video:  camera and microphone ──> VTCompressionSession and AVAudioConverter ──encoded frames──> Rust ──> MP4 writer ──queue──> the same import
+```
+
+- AVFoundation's recorders only write to a file, so the app uses the phone's encoders itself. 1080p H.264 at about 10 Mbit/s and AAC with one channel. The encoder may not reorder frames, because the MP4 writer needs them in the order they are shown.
+- If encrypting can't keep up, the video skips pictures instead of filling the memory.
+- The thumbnail of a video is its first picture, made before the import. Photos are JPEGs, not HEIC, as on Android.
+- With the location on, `AVCapturePhoto` writes it into the JPEG. Only the latitude and longitude.
+- The simulator has no camera. `app/integration_test/recorder_test.dart` gives the recorder made-up pictures and sound, through a function that only debug builds have. The camera itself can only be tried on a phone.
 
 #### Where captured plaintext is in memory
 
@@ -114,6 +126,8 @@ video:  CameraX Recorder ──encoded frames──> VaultMuxer ──JNI──>
 | Queue to the import (Rust) | Up to 4 writes, about 1 MiB; 1 to 2 seconds of 1080p video | Until encrypted; zeroed |
 | Encryption (Rust) | Two 64 KiB chunks | Until encrypted; zeroed |
 | Location, if turned on (Kotlin) | The last position | While the camera is open. Freed, not wiped |
+
+On iOS, the camera service, the encoders and the thumbnail are the same as in the table, and so is everything in Rust. `VideoRecorder`'s frame buffer is wiped at the end. What differs: the JPEG of a photo or page is a `Data` that iOS makes, which is freed after its import but can't be wiped for sure. Up to 20 pictures wait to be encoded and encrypted, and sound from before the first encoded picture waits for it.
 
 ### Documents (`/scan`, `documents.rs`, `features/documents/`)
 
@@ -132,7 +146,7 @@ page picture ──decrypted──> text models in Rust ──> text and where i
 - **Work can't cross a lock** (`app/rust/src/documents.rs`). Each piece of work belongs to a session that ends with the next lock. Otherwise a photo taken in one vault could be added to another one opened a moment later, such as the decoy.
 - **The number** is in full only on the document's own screen and in its sealed record, which also has the pages' text. Lists and search only know its last 4 characters; see [Search](#search).
 - **Limit:** the free version adds up to 2 documents to each vault (see [Pro](#pro-featuresentitlements-prostorekt)). It is checked before adding and before saving. Documents over the limit, for example after a restore, can still be opened, changed and exported.
-- On iOS, photos are decoded with ImageIO and PDF pages drawn with `PDFKit`, both in memory. There is no scanning with the camera yet.
+- On iOS, photos are decoded with ImageIO and PDF pages drawn with `PDFKit`, both in memory. Pages from the camera go the same way as chosen photos.
 
 #### Recognising documents (`scan/src/recognise/`)
 

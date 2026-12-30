@@ -64,6 +64,9 @@ jobs:
       - name: PIN bound to the phone
         if: success() || failure()
         run: LIMIT=600 ../.github/annotate.sh flutter test integration_test/security_test.dart -d "$SIMULATOR"
+      - name: Video recorder
+        if: success() || failure()
+        run: LIMIT=600 ../.github/annotate.sh flutter test integration_test/recorder_test.dart -d "$SIMULATOR"
       - name: App flow
         if: success() || failure()
         run: LIMIT=1500 ../.github/annotate.sh flutter test integration_test/app_flow_test.dart -d "$SIMULATOR"

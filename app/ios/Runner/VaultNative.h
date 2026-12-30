@@ -40,7 +40,35 @@ int64_t vaultnest_session(void);
 int32_t vaultnest_import(int64_t session, const VaultInput *input,
                          const uint8_t *name, int32_t kind, int64_t created_at,
                          const uint8_t *_Nullable album,
-                         const VaultInput *_Nullable thumbnail, uint8_t *id);
+                         const VaultInput *_Nullable thumbnail,
+                         bool without_location, uint8_t *id);
+// `sps_len` and `pps_len` are how many bytes of the arrays are used, and
+// `sample_rate` is 0 for no sound. As `VideoFormat` in ios.rs.
+#define VAULTNEST_PARAMETERS_LEN 256
+typedef struct {
+  int32_t width;
+  int32_t height;
+  int32_t rotation;
+  int32_t sps_len;
+  int32_t pps_len;
+  int32_t sample_rate;
+  int32_t channels;
+  uint8_t sps[VAULTNEST_PARAMETERS_LEN];
+  uint8_t pps[VAULTNEST_PARAMETERS_LEN];
+  uint8_t audio_config[2];
+} VaultVideoFormat;
+// `location` has VAULTNEST_TEXT_LEN bytes, as `name`. `len` is how many bytes
+// `data` gives.
+int32_t vaultnest_start_recording(int64_t session, const uint8_t *name,
+                                  int64_t created_at,
+                                  const uint8_t *_Nullable album,
+                                  const uint8_t *_Nullable location,
+                                  const VaultInput *_Nullable thumbnail,
+                                  const VaultVideoFormat *format);
+int32_t vaultnest_record_sample(bool audio, const VaultInput *data,
+                                uint64_t len, int64_t time_us, bool keyframe);
+int32_t vaultnest_finish_recording(uint8_t *id);
+void vaultnest_cancel_recording(void);
 // `len` is how many bytes `photo` and `jpeg` give. The first returns the
 // page's id, or a negated status code.
 int32_t vaultnest_add_scan_page(int64_t session, const VaultInput *photo,

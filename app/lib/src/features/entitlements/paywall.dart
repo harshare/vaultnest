@@ -438,7 +438,7 @@ class _Comparison extends StatelessWidget {
           ('Opening and exporting your files', true, true),
           ('Photos, videos and files', _free.mediaLimit!, 'No limit'),
           ('Documents', _free.documentLimit!, 'No limit'),
-          if (hasCamera) ('Camera inside the vault', false, true),
+          ('Camera inside the vault', false, true),
           ('Decoy vault', false, true),
           if (hasDisguise) ('Calculator disguise', false, true),
           ('Search the text in documents', false, true),

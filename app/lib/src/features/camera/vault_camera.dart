@@ -103,7 +103,7 @@ abstract interface class VaultCamera {
   Future<void> stopRecording();
 }
 
-/// [VaultCamera] on `VaultCamera.kt`.
+/// [VaultCamera] on `VaultCamera.kt`, or `VaultCamera.swift` on iOS.
 class PlatformVaultCamera implements VaultCamera {
   PlatformVaultCamera() {
     _channel.setMethodCallHandler((call) async {
@@ -214,7 +214,7 @@ class PlatformVaultCamera implements VaultCamera {
     try {
       return await _channel.invokeMethod<T>(method, arguments);
     } on MissingPluginException {
-      // iOS for now.
+      // Not in tests, nor on a computer.
       throw const CameraException(CameraFailure.unavailable);
     } on PlatformException catch (e) {
       throw CameraException(

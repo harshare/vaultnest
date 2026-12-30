@@ -31,6 +31,8 @@
 		5A17E0082EE0000000000002 /* SafeCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0082EE0000000000001 /* SafeCopy.swift */; };
 		5A17E0092EE0000000000002 /* ProStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0092EE0000000000001 /* ProStore.swift */; };
 		5A17E00B2EE0000000000002 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E00B2EE0000000000001 /* Reminders.swift */; };
+		5A17E00E2EE0000000000002 /* VideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E00E2EE0000000000001 /* VideoRecorder.swift */; };
+		5A17E00F2EE0000000000002 /* VaultCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E00F2EE0000000000001 /* VaultCamera.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -96,6 +98,8 @@
 		5A17E0082EE0000000000001 /* SafeCopy.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SafeCopy.swift; sourceTree = "<group>"; };
 		5A17E0092EE0000000000001 /* ProStore.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProStore.swift; sourceTree = "<group>"; };
 		5A17E00B2EE0000000000001 /* Reminders.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
+		5A17E00E2EE0000000000001 /* VideoRecorder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VideoRecorder.swift; sourceTree = "<group>"; };
+		5A17E00F2EE0000000000001 /* VaultCamera.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VaultCamera.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -207,6 +211,8 @@
 				5A17E0082EE0000000000001 /* SafeCopy.swift */,
 				5A17E0092EE0000000000001 /* ProStore.swift */,
 				5A17E00B2EE0000000000001 /* Reminders.swift */,
+				5A17E00E2EE0000000000001 /* VideoRecorder.swift */,
+				5A17E00F2EE0000000000001 /* VaultCamera.swift */,
 				5A17E00D2EE0000000000001 /* PrivacyInfo.xcprivacy */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -446,6 +452,8 @@
 				5A17E0082EE0000000000002 /* SafeCopy.swift in Sources */,
 				5A17E0092EE0000000000002 /* ProStore.swift in Sources */,
 				5A17E00B2EE0000000000002 /* Reminders.swift in Sources */,
+				5A17E00E2EE0000000000002 /* VideoRecorder.swift in Sources */,
+				5A17E00F2EE0000000000002 /* VaultCamera.swift in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -733,6 +741,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = uk.co.emergys.vaultnest;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";

@@ -66,7 +66,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **In-vault camera:** what it captures never reaches the gallery, so there is no original to delete. Where a photo was taken is left out unless the user turns that on; then it is inside the encrypted photo, and in any copy they export.
 - **Scanner:** photos of a document stay in memory until it is saved, and reach neither the gallery nor a file. Text is read on the phone and only stored encrypted. A PDF or photo that was imported still has its original on the phone.
 - **Safe copies:** made and shared from memory, never written to a file by this app. The app that gets one can store it anywhere. A shared copy stays in memory until 10 minutes after it was last read, even though the vault is locked. It holds only what the user chose to hand out.
-- **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new recovery phrase until the user has typed its words back, are held in Dart memory, which cannot be zeroized. The camera's live picture and the last moments of a recording are also in Android's own camera and encoder memory. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
+- **Memory while unlocked:** decrypted thumbnails and photos on screen, and a new recovery phrase until the user has typed its words back, are held in Dart memory, which cannot be zeroized. The camera's live picture and the last moments of a recording are also in the camera and encoder memory of Android or iOS. They are released on lock but may linger in freed memory. This is within "keys in RAM if the vault was open" above.
 
 ### 5. A coercer forcing an unlock
 

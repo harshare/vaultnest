@@ -8,7 +8,8 @@ Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, v
 
 - `app/rust/src/ios.rs` and `VaultNative.swift`: Swift reaches the vault without Dart.
 - `MediaTransfer.swift`, `LibraryStream.swift`: import from the photo library and Files, delete originals, export.
-- Documents from photos and PDFs (`MediaTransfer.swift`, `Previews.swift`). Finding pages, reading and recognising is `/scan`, as on Android. A page from the camera is still missing.
+- Documents from photos and PDFs (`MediaTransfer.swift`, `Previews.swift`). Finding pages, reading and recognising is `/scan`, as on Android.
+- `VaultCamera.swift`, `VideoRecorder.swift`: the camera, and scanning with it. Photos, encoded video and pages go to Rust from memory. **The camera has not run yet**, because the simulator has none; the recorder was tested there with made-up pictures and sound.
 - `SafeCopy.swift`: shares a safe copy through the share sheet, from memory.
 - `ProStore.swift`: buying Pro with StoreKit 2. `ProPurchasesTests.swift` runs it against Apple's test store, with the products in `RunnerTests/Products.storekit`.
 - `VaultPlayer.swift`: video playback, decrypted range by range in memory.
@@ -16,7 +17,7 @@ Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, v
 - The vaults' directory is left out of iCloud and computer backups.
 - `HardwareKey.swift`: a PIN needs keys from this phone's Secure Enclave.
 
-**Before any release:** run the Swift tests on a Mac (`CLAUDE.md`), because the purchase tests don't work on GitHub's computers. Try Face ID and the PIN's keys on a real iPhone. Say in the privacy policy, which the app shows, what Apple does instead of Google, and that iOS keeps the days of reminders unencrypted.
+**Before any release:** run the Swift tests on a Mac (`CLAUDE.md`), because the purchase tests don't work on GitHub's computers. On a real iPhone, try Face ID, the PIN's keys and the camera: both cameras, all ways of holding the phone, flash, sound, location on and off, a call during a recording, and a scan. Say in the privacy policy, which the app shows, what Apple does instead of Google, and that iOS keeps the days of reminders unencrypted.
 
 ## What carries over
 
@@ -24,7 +25,7 @@ Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, v
 |---|---|
 | `/core` (crypto, storage, backup logic) | Plain Rust, no platform code. CI should also build it for `aarch64-apple-ios` |
 | `/scan` (finding pages, reading text, recognising documents, blacking out, PDF) | The same |
-| `/app/lib` (screens and state) | Runs. What iOS can't do yet is hidden, also from the list of what Pro has: see `hasCamera` and the others in `on_iphone.dart`, and remove each once it is written |
+| `/app/lib` (screens and state) | Runs. What iOS can't do yet is hidden, also from the list of what Pro has: see `hasBackup` and the others in `on_iphone.dart`, and remove each once it is written |
 | `/app/rust` | Builds with cargokit. `android.rs` has the entry points for Kotlin; iOS needs its own (see below) |
 
 ## Swift to Rust
@@ -40,8 +41,8 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 | `BiometricVault.kt` (written): Keystore key, biometric prompt | **Keychain and Secure Enclave.** A random platform key as a Keychain item with `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` and `SecAccessControl` flag `.biometryCurrentSet`, read through `LAContext` | `.biometryCurrentSet` is what makes a new face or finger invalidate it (R4). Never `.userPresence`: it accepts the phone's passcode. Keychain items survive deleting the app, so clear old ones at first start. Needs `NSFaceIDUsageDescription` |
 | PIN bound to the phone (`HardwareKey.kt`, written) | Two **Secure Enclave** keys and ECDH, since it holds P-256 keys only and has no HMAC | See `architecture.md`, "The device key". Vaults are never moved between phones except by backup, so both systems can differ |
 | `DriveRemote.kt`, `BackupWorker.kt` | **CloudKit**, private database: `CKAsset` records behind the `Remote` trait in `core/src/backup/` | Needs an iCloud container. Large files: `CKModifyRecordsOperation` with a long-lived configuration. Background: `BGProcessingTask`, which iOS starts when it likes, so "last backup" matters more. Exclude the vault directory from iCloud and computer backups (`isExcludedFromBackup`). Backups don't move between Android and iOS until both can use the same storage: decide whether to offer Google Drive on iOS as well |
-| `VaultCamera.kt`, `VaultMuxer.kt` | `AVCaptureSession`: photos from `AVCapturePhotoOutput` in memory; video through `AVCaptureVideoDataOutput` and `VTCompressionSession` into our own MP4 writer in `/core` | `AVCaptureMovieFileOutput` and `AVAssetWriter` with a URL write files, so they are out (R1) |
-| Document scanner (camera and `/scan`) | **VisionKit**, `VNDocumentCameraViewController`, returns pages as pictures in memory. Or keep our own scanner | Apple's is better at finding pages and costs no app size. Check that it writes nothing to disk and that `FLAG_SECURE`'s replacement covers it. Its pages can go to `/scan` for everything after |
+| `VaultCamera.kt`, `VaultMuxer.kt` (written) | `AVCaptureSession`: photos from `AVCapturePhotoOutput` in memory; video through `AVCaptureVideoDataOutput` and `VTCompressionSession` into our own MP4 writer in `/core` | `AVCaptureMovieFileOutput` and `AVAssetWriter` with a URL write files, so they are out (R1) |
+| Document scanner (camera and `/scan`, written) | Our own, as on Android, so that both give the same results | VisionKit's `VNDocumentCameraViewController` may be better at finding pages. Before using it, check that it writes nothing to disk and is covered in the app switcher |
 | Text recognition (`/scan`, 22 MB of models) | **Vision**, `VNRecognizeTextRequest`, on the phone. `RecognizeDocumentsRequest` also gives tables and needs iOS 26 | Recognising documents only takes `TextLine`s, so either works. Results differ, so run the test documents through both. Keeping our own gives the same results on both systems. Vision would save the 22 MB and read more scripts |
 | `Previews.kt`, PDF import (written) | `CGImageSource`, and `PDFKit` to draw pages with what was filled in on them | From memory, never a temp file. A PDF with a password is refused, as on Android |
 | `MediaTransfer.kt` (written) | `PHPickerViewController` to import, `PHAssetChangeRequest` to delete originals, `PHAssetCreationRequest` to export | The picker's `loadFileRepresentation` **copies the file unencrypted into a temp directory**, so it isn't used. With access to the library, everything is streamed with `PHAssetResourceManager`. Without it, photos are loaded into memory and videos can't be imported. Only the still of a Live Photo is imported, so its original isn't offered for deletion. Photos takes a video only as a file: an exported one is unencrypted in the app's temp directory until it is moved into the library |
@@ -69,7 +70,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 
 1. Swift to Rust, Keychain biometrics, app switcher cover. Import, export and player. After this it is a usable vault.
 2. CloudKit backup, with the backup and restore test on two real iPhones.
-3. Camera and scanner.
+3. Camera and scanner. Written; to be tried on a phone.
 4. Widget.
 5. App Store privacy answers, texts and screenshots. TestFlight.
 
