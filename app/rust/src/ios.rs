@@ -14,8 +14,10 @@
 use std::ffi::c_void;
 use std::io::{self, Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::Path;
 use std::sync::Arc;
 
+use vault_core::backup::{Needs, Remote, RemoteError, RemoteFile};
 use vault_core::media::mp4::{AudioTrack, Mp4Info, TrackKind, VideoTrack};
 use vault_core::store::{ImportRequest, ItemType};
 use vault_core::{DeviceKey, DeviceKeyError, PlatformKey};
@@ -23,7 +25,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::api::vault::{parse_album, VaultError};
 use crate::documents::Session;
-use crate::platform;
+use crate::platform::{self, backup_status, remote_result, BACKUP_FAILED};
 use crate::safe_copy;
 
 /// Bytes copied between Swift and Rust at a time.
@@ -559,6 +561,150 @@ pub extern "C" fn vaultnest_item_size(id: &Id) -> i64 {
     size.unwrap_or_else(|status| -i64::from(status))
 }
 
+/// Backup storage, which Swift implements. Paths of encrypted files and random
+/// names only. The functions return one of the `BACKUP_` results.
+#[repr(C)]
+pub struct VaultRemote {
+    context: *mut c_void,
+    /// Asks the storage what it has. `next` then gives it out.
+    list: extern "C" fn(*mut c_void) -> i32,
+    /// Writes a file's id, name and size. Returns 1, or 0 after the last one.
+    next: extern "C" fn(*mut c_void, &mut Text, &mut Text, &mut u64) -> i32,
+    /// Stores a file: name, path.
+    upload: extern "C" fn(*mut c_void, &Text, &Text) -> i32,
+    /// Writes one to a path: id, path, and how long it may be.
+    download: extern "C" fn(*mut c_void, &Text, &Text, u64) -> i32,
+    delete: extern "C" fn(*mut c_void, &Text) -> i32,
+    progress: extern "C" fn(*mut c_void, u64, u64),
+    cancelled: extern "C" fn(*mut c_void) -> bool,
+}
+
+struct SwiftRemote<'a>(&'a VaultRemote);
+
+fn padded(value: &str) -> Result<Box<Text>, RemoteError> {
+    let mut text = Box::new([0; TEXT_LEN]);
+    text.get_mut(..value.len())
+        .ok_or(RemoteError::Failed)?
+        .copy_from_slice(value.as_bytes());
+    Ok(text)
+}
+
+fn path_text(path: &Path) -> Result<Box<Text>, RemoteError> {
+    padded(path.to_str().ok_or(RemoteError::Failed)?)
+}
+
+impl Remote for SwiftRemote<'_> {
+    fn list(&mut self) -> Result<Vec<RemoteFile>, RemoteError> {
+        remote_result((self.0.list)(self.0.context))?;
+        let mut files = Vec::new();
+        loop {
+            let (mut id, mut name) = (Box::new([0; TEXT_LEN]), Box::new([0; TEXT_LEN]));
+            let mut size = 0;
+            match (self.0.next)(self.0.context, &mut id, &mut name, &mut size) {
+                0 => return Ok(files),
+                1 => {}
+                _ => return Err(RemoteError::Failed),
+            }
+            let owned = |bytes: &Text| {
+                let text = text(bytes).map_err(|_| RemoteError::Failed)?;
+                Ok::<_, RemoteError>(text.to_owned())
+            };
+            files.push(RemoteFile {
+                id: owned(&id)?,
+                name: owned(&name)?,
+                size,
+            });
+        }
+    }
+
+    fn upload(&mut self, name: &str, path: &Path) -> Result<(), RemoteError> {
+        let (name, path) = (padded(name)?, path_text(path)?);
+        remote_result((self.0.upload)(self.0.context, &name, &path))
+    }
+
+    fn download(&mut self, id: &str, path: &Path, max: u64) -> Result<(), RemoteError> {
+        let (id, path) = (padded(id)?, path_text(path)?);
+        remote_result((self.0.download)(self.0.context, &id, &path, max))
+    }
+
+    fn delete(&mut self, id: &str) -> Result<(), RemoteError> {
+        remote_result((self.0.delete)(self.0.context, &*padded(id)?))
+    }
+
+    fn progress(&mut self, done: u64, total: u64) {
+        (self.0.progress)(self.0.context, done, total);
+    }
+
+    fn cancelled(&self) -> bool {
+        (self.0.cancelled)(self.0.context)
+    }
+}
+
+/// Runs a step of a backup or restore, which may not unwind into Swift.
+/// Returns a count, or a negated result.
+fn backup_step(f: impl FnOnce() -> Result<usize, i32>) -> i32 {
+    let result = catch_unwind(AssertUnwindSafe(f)).unwrap_or(Err(BACKUP_FAILED));
+    result.map_or_else(|e| -e, |n| i32::try_from(n).unwrap_or(i32::MAX))
+}
+
+fn root(bytes: &Text) -> Result<&Path, i32> {
+    text(bytes).map(Path::new).map_err(|_| BACKUP_FAILED)
+}
+
+/// Returns 0 if no vault under `root` has backup on, 1 if only Wi-Fi will do,
+/// 2 for any network; plus 4 if something is waiting to be uploaded.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_backup_needs(root_dir: &Text) -> i32 {
+    let needs = backup_step(|| {
+        let root = root(root_dir)?;
+        let needs = match platform::backup_needs(root).map_err(backup_status)? {
+            Needs::Nothing => return Ok(0),
+            Needs::Wifi => 1,
+            Needs::Network => 2,
+        };
+        let pending = platform::backup_pending(root).unwrap_or(true);
+        Ok(needs + if pending { 4 } else { 0 })
+    });
+    needs.max(0)
+}
+
+/// Uploads what is new, for every vault under `root` with backup on. The
+/// vaults may be locked. Returns 0, or a negated result.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_run_backup(
+    root_dir: &Text,
+    metered: bool,
+    remote: &VaultRemote,
+) -> i32 {
+    backup_step(|| {
+        platform::run_backup(root(root_dir)?, metered, &mut SwiftRemote(remote))
+            .map(|_| 0)
+            .map_err(backup_status)
+    })
+}
+
+/// First step of a restore: downloads what is needed to try a secret. Returns
+/// 0, or a negated result.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_fetch_backups(root_dir: &Text, remote: &VaultRemote) -> i32 {
+    backup_step(|| {
+        platform::fetch_backups(root(root_dir)?, &mut SwiftRemote(remote))
+            .map(|()| 0)
+            .map_err(backup_status)
+    })
+}
+
+/// Third step, after Dart opened the backup. Returns how many items are
+/// damaged, or a negated result.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn vaultnest_download_backup(remote: &VaultRemote) -> i32 {
+    backup_step(|| platform::download_backup(&mut SwiftRemote(remote)).map_err(backup_status))
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -783,5 +929,115 @@ mod tests {
             key(ok, unknown).mac(&input).err(),
             Some(DeviceKeyError::Unavailable)
         );
+    }
+
+    // A storage in memory, for one test: (id, name, content).
+    thread_local! {
+        static STORED: RefCell<Vec<(String, String, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
+        static LISTED: RefCell<usize> = const { RefCell::new(0) };
+    }
+
+    fn fake_remote() -> VaultRemote {
+        fn read(bytes: &Text) -> &str {
+            text(bytes).expect("text")
+        }
+        extern "C" fn list(_: *mut c_void) -> i32 {
+            LISTED.set(0);
+            platform::BACKUP_OK
+        }
+        extern "C" fn next(_: *mut c_void, id: &mut Text, name: &mut Text, size: &mut u64) -> i32 {
+            STORED.with_borrow(|stored| {
+                let Some(file) = stored.get(LISTED.take()) else {
+                    return 0;
+                };
+                LISTED.set(stored.iter().position(|f| f == file).expect("there") + 1);
+                *id = *padded(&file.0).expect("short");
+                *name = *padded(&file.1).expect("short");
+                *size = file.2.len() as u64;
+                1
+            })
+        }
+        extern "C" fn upload(_: *mut c_void, name: &Text, path: &Text) -> i32 {
+            let content = std::fs::read(read(path)).expect("read");
+            let name = read(name).to_owned();
+            STORED.with_borrow_mut(|s| s.push((format!("id-{name}"), name, content)));
+            platform::BACKUP_OK
+        }
+        extern "C" fn download(_: *mut c_void, id: &Text, path: &Text, max: u64) -> i32 {
+            STORED.with_borrow(|stored| {
+                let file = stored.iter().find(|f| f.0 == read(id)).expect("known");
+                assert!(file.2.len() as u64 <= max);
+                std::fs::write(read(path), &file.2).expect("write");
+            });
+            platform::BACKUP_OK
+        }
+        extern "C" fn delete(_: *mut c_void, id: &Text) -> i32 {
+            STORED.with_borrow_mut(|s| s.retain(|f| f.0 != read(id)));
+            platform::BACKUP_OK
+        }
+        extern "C" fn progress(_: *mut c_void, done: u64, total: u64) {
+            assert!(done <= total);
+        }
+        extern "C" fn cancelled(_: *mut c_void) -> bool {
+            false
+        }
+        VaultRemote {
+            context: ptr::null_mut(),
+            list,
+            next,
+            upload,
+            download,
+            delete,
+            progress,
+            cancelled,
+        }
+    }
+
+    #[test]
+    fn files_go_to_swift_and_come_back() {
+        STORED.take();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (here, back) = (dir.path().join("here"), dir.path().join("back"));
+        std::fs::write(&here, b"sealed").expect("write");
+        let fake = fake_remote();
+        let mut remote = SwiftRemote(&fake);
+        for name in ["a", "b"] {
+            remote.upload(name, &here).expect("upload");
+        }
+        let files = remote.list().expect("list");
+        assert_eq!(files.len(), 2);
+        assert_eq!((files[1].name.as_str(), files[1].size), ("b", 6));
+        remote.download("id-b", &back, 6).expect("download");
+        assert!(std::fs::read(&back).expect("read") == b"sealed");
+        remote.delete("id-a").expect("delete");
+        assert_eq!(remote.list().expect("list").len(), 1);
+        // Never cut off: a shorter path would be another file.
+        let long = "x".repeat(TEXT_LEN + 1);
+        assert_eq!(remote.upload(&long, &here), Err(RemoteError::Failed));
+    }
+
+    #[test]
+    fn why_a_backup_failed_reaches_rust() {
+        extern "C" fn sign_in(_: *mut c_void) -> i32 {
+            platform::BACKUP_SIGN_IN
+        }
+        let mut fake = fake_remote();
+        fake.list = sign_in;
+        assert_eq!(SwiftRemote(&fake).list(), Err(RemoteError::SignIn));
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = path_text(dir.path()).expect("short");
+        assert_eq!(vaultnest_backup_needs(&root), 0);
+        assert_eq!(vaultnest_run_backup(&root, false, &fake), 0);
+        assert_eq!(
+            vaultnest_fetch_backups(&root, &fake),
+            -platform::BACKUP_SIGN_IN
+        );
+        STORED.take();
+        assert_eq!(
+            vaultnest_fetch_backups(&root, &fake_remote()),
+            -platform::BACKUP_NOT_FOUND
+        );
+        assert_eq!(backup_step(|| panic!("no")), -BACKUP_FAILED);
     }
 }

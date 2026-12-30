@@ -199,11 +199,10 @@ class _DecoyScreenState extends ConsumerState<DecoyScreen> {
             'instead. It looks and works the same.',
           ),
           const SizedBox(height: 16),
-          Text(
-            'Put some harmless photos in it, or it will look like a decoy.'
-            '${hasBackup ? ' Leave backup off in it: someone who gets into '
-                'your Google account could see that two vaults are backed '
-                'up.' : ''}',
+          const Text(
+            'Put some harmless photos in it, or it will look like a decoy. '
+            'Leave backup off in it: someone who gets into your Google '
+            'account could see that two vaults are backed up.',
           ),
           const SizedBox(height: 16),
           const Text(

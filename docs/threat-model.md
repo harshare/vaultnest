@@ -88,7 +88,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
 - **Reminders and the widget** would give away the vault they are about, if the vault that someone is shown doesn't have those documents. So a vault that has a decoy can't have them, and making a decoy turns them off. The decoy can have its own. While the app is disguised there are neither, because Android puts the app's real name on both.
 - **How:** the decoy has its own keys and looks the same in the UI. A quick lock gesture closes the vault. The app and its docs never call decoys undetectable, and the screens that set up a decoy and the disguise state these limits.
 
-### 6. A compromised backup account (Google or iCloud)
+### 6. A compromised backup account (Google)
 
 - **Defend:** content and metadata in backups. The attacker gets ciphertext only.
 - **Don't defend:**
@@ -99,7 +99,7 @@ Full filesystem extraction, possibly of a phone unlocked at OS level.
   - A PIN or pattern, if the user lets it open the backup. Whoever copies the backup can guess it in days, with no waiting time. This is off by default and the app warns first.
   - Copies made earlier. After turning backup off, changing a secret or getting new recovery words, the provider or an attacker may still hold an old backup that opens with the old secret.
 - **How:** backups contain only the encrypted store. By default only the 24 recovery words (256 random bits) open them, and the words are never in the backup. An authenticated manifest, bound to a generation number, detects swapped, damaged and missing files. Every file is decrypted once to check it before a restore is accepted.
-- **Google Play services** hands out the permission for Google Drive. It is Google's own app, and learns that this app uses Drive. The app itself doesn't learn who the user is.
+- **Google Play services** hands out the permission for Google Drive. It is Google's own app, and learns that this app uses Drive. The app itself doesn't learn who the user is. On an iPhone the user signs in on Google's own page, and the app keeps the permission in the Keychain. It is only good for the app's hidden folder, whose files are encrypted.
 
 ### 7. A malicious server for share links
 

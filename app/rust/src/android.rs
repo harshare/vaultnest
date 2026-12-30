@@ -33,13 +33,13 @@ use jni::{jni_sig, jni_str, Env, EnvUnowned, JavaVM};
 use vault_core::backup::{Needs, Remote, RemoteError, RemoteFile};
 use vault_core::media::mp4::{AudioTrack, Mp4Info, TrackKind, VideoTrack};
 use vault_core::store::{ImportRequest, ItemType};
-use vault_core::{CoreError, DeviceKey, DeviceKeyError, PlatformKey};
+use vault_core::{DeviceKey, DeviceKeyError, PlatformKey};
 use zeroize::Zeroizing;
 
 use crate::api::vault::{parse_album, VaultError};
 use crate::documents::Session;
 use crate::panics;
-use crate::platform;
+use crate::platform::{self, backup_status, remote_result, BACKUP_FAILED, BACKUP_OK};
 use crate::safe_copy;
 
 const KEY_LEN: usize = 32;
@@ -806,37 +806,6 @@ pub extern "system" fn Java_com_example_vault_VaultNative_itemSize<'caller>(
         })
     })
     .resolve::<ThrowPlainly>()
-}
-
-// Results of the backup functions. They must match `VaultNative.kt`.
-const BACKUP_OK: jint = 0;
-const BACKUP_UNAVAILABLE: jint = 1;
-const BACKUP_STOPPED: jint = 2;
-const BACKUP_SIGN_IN: jint = 3;
-const BACKUP_FULL: jint = 4;
-const BACKUP_FAILED: jint = 5;
-const BACKUP_NOT_FOUND: jint = 6;
-
-fn backup_status(error: CoreError) -> jint {
-    match error {
-        CoreError::Remote(RemoteError::Unavailable) | CoreError::BackupBusy => BACKUP_UNAVAILABLE,
-        CoreError::Remote(RemoteError::Cancelled) | CoreError::Locked => BACKUP_STOPPED,
-        CoreError::Remote(RemoteError::SignIn) => BACKUP_SIGN_IN,
-        CoreError::Remote(RemoteError::Full) => BACKUP_FULL,
-        CoreError::BackupNotFound => BACKUP_NOT_FOUND,
-        _ => BACKUP_FAILED,
-    }
-}
-
-fn remote_result(status: jint) -> Result<(), RemoteError> {
-    Err(match status {
-        BACKUP_OK => return Ok(()),
-        BACKUP_UNAVAILABLE => RemoteError::Unavailable,
-        BACKUP_STOPPED => RemoteError::Cancelled,
-        BACKUP_SIGN_IN => RemoteError::SignIn,
-        BACKUP_FULL => RemoteError::Full,
-        _ => RemoteError::Failed,
-    })
 }
 
 /// `com.example.vault.BackupRemote` as a [`Remote`]. Only paths of encrypted

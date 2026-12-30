@@ -31,9 +31,7 @@ class BackupTile extends ConsumerWidget {
       leading: const Icon(Icons.cloud_outlined),
       title: const Text('Encrypted backup'),
       subtitle: Text(
-        hasBackup
-            ? '$subtitle\nKeeps an encrypted copy in your Google Drive'
-            : backupUnavailable,
+        '$subtitle\nKeeps an encrypted copy in your Google Drive',
       ),
       onTap: () => context.push('/backup'),
     );
@@ -287,8 +285,12 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   children: [
                     LinearProgressIndicator(value: upload),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Backing up. You can leave the app; it carries on.',
+                    Text(
+                      onIPhone
+                          ? 'Backing up. Keep the app open until it is done. '
+                              'If you leave, the rest may wait until you open '
+                              'it again.'
+                          : 'Backing up. You can leave the app; it carries on.',
                     ),
                   ],
                 )

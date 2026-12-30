@@ -1,0 +1,3 @@
+// The app's id at Google, for backup. Not a secret. While it is empty, the app
+// says that backup isn't available. docs/ios-port.md says how to get one.
+GOOGLE_CLIENT_ID =

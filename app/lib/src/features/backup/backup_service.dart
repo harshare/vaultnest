@@ -77,8 +77,7 @@ abstract class BackupService {
   }
 }
 
-/// [BackupService] on `Backup.kt`. iOS has none yet: it will use a CloudKit
-/// private database.
+/// [BackupService] on `Backup.kt`, or `Backup.swift` on iOS.
 class PlatformBackupService extends BackupService {
   PlatformBackupService() {
     _channel.setMethodCallHandler((call) async {
@@ -185,7 +184,8 @@ const kBackupExplanation =
     'phone. Everything is encrypted here first, so Google cannot read it. To '
     'restore it you need your 24 recovery words.';
 
-/// Shown instead of [kBackupExplanation] where there is no backup.
+/// Shown instead of [kBackupExplanation] where there is no backup. On iPhone
+/// that is a build without the app's id at Google.
 String get backupUnavailable => onIPhone
     ? "Backup isn't available on iPhone yet."
     : "Backup needs Google Play services, which this phone doesn't have.";

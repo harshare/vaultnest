@@ -67,6 +67,9 @@ jobs:
       - name: Video recorder
         if: success() || failure()
         run: LIMIT=600 ../.github/annotate.sh flutter test integration_test/recorder_test.dart -d "$SIMULATOR"
+      - name: Backup and restore
+        if: success() || failure()
+        run: LIMIT=600 ../.github/annotate.sh flutter test integration_test/backup_test.dart -d "$SIMULATOR"
       - name: App flow
         if: success() || failure()
         run: LIMIT=1500 ../.github/annotate.sh flutter test integration_test/app_flow_test.dart -d "$SIMULATOR"

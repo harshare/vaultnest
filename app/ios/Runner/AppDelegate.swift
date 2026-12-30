@@ -3,7 +3,7 @@ import UIKit
 
 /// Hosts the Flutter UI, media import, export and playback (`MediaTransfer`,
 /// `VaultPlayer`), the camera (`VaultCamera`), sharing (`SafeCopy`), buying Pro
-/// (`ProStore`), `Reminders`, and the security channel used by
+/// (`ProStore`), `Reminders`, `Backup`, and the security channel used by
 /// `biometric_unlock.dart` and `keep_awake.dart`. Android has more channels;
 /// the app hides what isn't here.
 @main
@@ -14,6 +14,7 @@ import UIKit
   private var safeCopy: SafeCopy?
   private var pro: ProStore?
   private var reminders: Reminders?
+  private var backup: Backup?
   private let biometrics = BiometricVault()
   private var security: FlutterMethodChannel?
 
@@ -24,6 +25,7 @@ import UIKit
     MediaTransfer.removeLeftovers()
     prepareVaults()
     VaultNative.useHardwareKey()
+    BackupRunner.shared.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -36,6 +38,7 @@ import UIKit
     safeCopy = SafeCopy(messenger: registrar.messenger())
     pro = ProStore(messenger: registrar.messenger())
     reminders = Reminders(messenger: registrar.messenger())
+    backup = Backup(messenger: registrar.messenger())
     let security = FlutterMethodChannel(
       name: "vaultnest/security", binaryMessenger: registrar.messenger())
     security.setMethodCallHandler { [biometrics] call, result in
@@ -74,7 +77,10 @@ import UIKit
         for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
       ).appendingPathComponent("vaultnest", isDirectory: true)
     else { return }
-    if !files.fileExists(atPath: directory.path) { BiometricVault.forget() }
+    if !files.fileExists(atPath: directory.path) {
+      BiometricVault.forget()
+      DriveAccess.forget()
+    }
     try? files.createDirectory(at: directory, withIntermediateDirectories: true)
     var values = URLResourceValues()
     values.isExcludedFromBackup = true

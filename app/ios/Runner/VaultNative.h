@@ -90,6 +90,29 @@ int32_t vaultnest_read_at(const uint8_t *id, uint64_t position, uint8_t *buffer,
                           int32_t size);
 int64_t vaultnest_item_size(const uint8_t *id);
 
+// Backup storage, as `VaultRemote` in ios.rs. Texts and `root` have
+// VAULTNEST_TEXT_LEN bytes, as `name`. Results are 0 or a `BackupFailure`.
+typedef struct {
+  void *_Nullable context;
+  int32_t (*list)(void *_Nullable context);
+  // 1 if there was another file, 0 after the last one.
+  int32_t (*next)(void *_Nullable context, uint8_t *id, uint8_t *name,
+                  uint64_t *size);
+  int32_t (*upload)(void *_Nullable context, const uint8_t *name,
+                    const uint8_t *path);
+  int32_t (*download)(void *_Nullable context, const uint8_t *id,
+                      const uint8_t *path, uint64_t max);
+  int32_t (*remove)(void *_Nullable context, const uint8_t *id);
+  void (*progress)(void *_Nullable context, uint64_t done, uint64_t total);
+  bool (*cancelled)(void *_Nullable context);
+} VaultRemote;
+int32_t vaultnest_backup_needs(const uint8_t *root);
+// These return a negated `BackupFailure` if they fail.
+int32_t vaultnest_run_backup(const uint8_t *root, bool metered,
+                             const VaultRemote *remote);
+int32_t vaultnest_fetch_backups(const uint8_t *root, const VaultRemote *remote);
+int32_t vaultnest_download_backup(const VaultRemote *remote);
+
 #pragma clang assume_nonnull end
 
 #endif

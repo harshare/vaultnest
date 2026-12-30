@@ -85,15 +85,16 @@ void main() {
 
       await tester.tap(find.byTooltip('Menu'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Google'), findsNothing);
+      expect(find.textContaining('Google Play'), findsNothing);
       await tapText(tester, 'Pro');
       expect(find.text('Safe copies of documents'), findsOneWidget);
       expect(find.text('Expiry reminders'), findsOneWidget);
+      expect(find.text('Encrypted backup and restore'), findsOneWidget);
       expect(find.text('Camera inside the vault'), findsOneWidget);
-      for (final missing in ['backup', 'Calculator', 'widget']) {
+      for (final missing in ['Calculator', 'widget']) {
         expect(find.textContaining(missing), findsNothing, reason: missing);
       }
-      expect(find.textContaining('Google'), findsNothing);
+      expect(find.textContaining('Google Play'), findsNothing);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );

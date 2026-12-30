@@ -639,7 +639,7 @@ BackupWorker (WorkManager) ──> DriveRemote ──JNI──> vault_core::back
 new phone: fetch_heads ──> open_backup(24 words, or PIN if allowed) ──> download + verify every blob ──> finish_restore
 ```
 
-All decisions are in `core/src/backup/`, which has no network code. It drives a `Remote` trait: Google Drive on Android, a fake in the tests. iOS will implement the same trait with CloudKit's private database (Phase 3); until then backup reports itself as unavailable there.
+All decisions are in `core/src/backup/`, which has no network code. It drives a `Remote` trait: Google Drive on both systems, a fake in the tests. So a backup made on an Android phone can be restored on an iPhone, and the other way round.
 
 **`core/tests/backup_restore.rs` must pass before every release.** It backs up to a fake storage, wipes the phone, restores, and compares every file byte for byte. CI runs it with the other core tests.
 
@@ -718,6 +718,17 @@ After a restore with the words, the user must choose a new PIN. Going to the bac
 - Android stops a worker after 10 minutes, so ours stops after 9 and schedules the rest. There is no notification.
 - Offline and temporary failures are retried with growing delays. What only the user can solve is shown on the home and backup screens.
 - **Android's own backup is off** (`allowBackup="false"`), so there is no second copy that the user doesn't know about.
+
+### On iOS (`Backup.swift`, `DriveRemote.swift`, `DriveAccess.swift`)
+
+The same folder in Google Drive, the same files and the same steps as on Android. `ios.rs` hands Rust a `Remote` whose functions are Swift's.
+
+- **Google Drive, not iCloud:** backups can move between Android and iPhone, and CloudKit would need a second implementation of everything.
+- **Signing in without Google's library:** Google's page opens in `ASWebAuthenticationSession`, with PKCE and a random `state`. The window is private, so no Google sign-in stays in Safari, and none from there is used. The scope is `drive.appdata` here too.
+- **The permission is a token in the Keychain,** since there is no Google Play services to keep it. `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`: uploads run while the phone is locked, and it is in no backup of the phone. It opens only the encrypted files and says nothing about vaults, but someone who can read this app's Keychain can delete the backup. It is dropped when no vault has backup on, at the latest the next time after the app was started again, and after the app was deleted.
+- **When it uploads:** as soon as the vault locks with changes, or on "Back up now", while the app is open and for about half a minute after the user left it. What is left waits until the app is open again, or for a background task (`BGProcessingTask`), which iOS starts when it likes, mostly while the phone charges. iOS starts none if the user closed the app in the app switcher. So "Last backup" matters more here than on Android, and the app asks the user to keep it open while it uploads.
+- **Setup, once:** an iOS OAuth client for the bundle id in the same Google Cloud project as Android's. The hidden folder belongs to the project, so with another project neither phone would find the other's backup. Its id goes in the build setting `GOOGLE_CLIENT_ID` and isn't a secret. Without it, backup reports itself as unavailable.
+- **Tests:** `DriveRemoteTests.swift` does what `DriveRemoteTest` does on Android, and also covers the permission. `integration_test/backup_test.dart` backs up with the real code, wipes, restores and compares every byte. Both use `FakeDrive.swift`, which is only in debug builds. Google itself, its sign-in page and the background task have not been tried yet.
 
 ### Dart side (`features/backup/`)
 

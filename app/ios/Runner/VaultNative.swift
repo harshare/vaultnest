@@ -243,6 +243,43 @@ enum VaultNative {
     guard status == 0 else { throw Failure(status: status) }
   }
 
+  // MARK: - Backup
+
+  enum BackupNetwork { case none, wifi, any }
+
+  /// What the vaults need for their next backup, and whether there is something
+  /// to upload.
+  static func backupNeeds(root: String) -> (network: BackupNetwork, pending: Bool) {
+    guard let root = try? exact(root) else { return (.none, false) }
+    let needs = vaultnest_backup_needs(root)
+    let network: BackupNetwork =
+      switch needs & 3 {
+      case 1: .wifi
+      case 2: .any
+      default: .none
+      }
+    return (network, needs & 4 != 0)
+  }
+
+  /// Uploads what is new, for every vault with backup on, also while they are
+  /// locked. These three throw `BackupFailure`.
+  static func runBackup(root: String, metered: Bool, to remote: BackupRemote) throws {
+    let root = try exact(root)
+    try withRemote(remote) { vaultnest_run_backup(root, metered, $0) }
+  }
+
+  /// First step of a restore: downloads what is needed to try a secret.
+  static func fetchBackups(root: String, from remote: BackupRemote) throws {
+    let root = try exact(root)
+    try withRemote(remote) { vaultnest_fetch_backups(root, $0) }
+  }
+
+  /// Third step, after Dart opened the backup. Returns how many items are
+  /// damaged.
+  static func downloadBackup(from remote: BackupRemote) throws -> Int {
+    try withRemote(remote) { vaultnest_download_backup($0) }
+  }
+
   /// Decrypts up to `size` bytes, or `bufferSize` if that is less. Empty at the end.
   static func read(_ id: String, at position: UInt64, size: Int) throws -> Data {
     let bytes = try idBytes(id)
@@ -307,6 +344,94 @@ enum VaultNative {
       }
       return withUnsafePointer(to: &input, body)
     }
+  }
+
+  /// A storage, and what is left to hand out of its list.
+  private final class Listing {
+    let remote: BackupRemote
+    var files: ArraySlice<StoredFile> = []
+    init(_ remote: BackupRemote) { self.remote = remote }
+
+    static func from(_ context: UnsafeMutableRawPointer?) -> Listing? {
+      context.map { Unmanaged<Listing>.fromOpaque($0).takeUnretainedValue() }
+    }
+
+    static func result(_ action: () throws -> Void) -> Int32 {
+      do {
+        try action()
+        return 0
+      } catch { return (error as? BackupFailure ?? .failed).rawValue }
+    }
+  }
+
+  @discardableResult
+  private static func withRemote(
+    _ remote: BackupRemote, _ body: (UnsafePointer<VaultRemote>) -> Int32
+  ) throws -> Int {
+    let listing = Listing(remote)
+    let count = withExtendedLifetime(listing) {
+      var raw = VaultRemote(
+        context: Unmanaged.passUnretained(listing).toOpaque(),
+        list: { context in
+          guard let listing = Listing.from(context) else { return BackupFailure.failed.rawValue }
+          return Listing.result { listing.files = try listing.remote.list()[...] }
+        },
+        next: { context, id, name, size in
+          while let file = Listing.from(context)?.files.popFirst() {
+            // One whose name is too long isn't ours.
+            guard let idBytes = try? VaultNative.exact(file.id),
+              let nameBytes = try? VaultNative.exact(file.name)
+            else { continue }
+            id.update(from: idBytes, count: idBytes.count)
+            name.update(from: nameBytes, count: nameBytes.count)
+            size.pointee = file.size
+            return 1
+          }
+          return 0
+        },
+        upload: { context, name, path in
+          guard let remote = Listing.from(context)?.remote else {
+            return BackupFailure.failed.rawValue
+          }
+          return Listing.result {
+            try remote.upload(name: VaultNative.text(name), path: VaultNative.text(path))
+          }
+        },
+        download: { context, id, path, max in
+          guard let remote = Listing.from(context)?.remote else {
+            return BackupFailure.failed.rawValue
+          }
+          return Listing.result {
+            try remote.download(id: VaultNative.text(id), path: VaultNative.text(path), max: max)
+          }
+        },
+        remove: { context, id in
+          guard let remote = Listing.from(context)?.remote else {
+            return BackupFailure.failed.rawValue
+          }
+          return Listing.result { try remote.delete(id: VaultNative.text(id)) }
+        },
+        progress: { Listing.from($0)?.remote.progress(done: $1, total: $2) },
+        cancelled: { Listing.from($0)?.remote.isCancelled ?? true })
+      return body(&raw)
+    }
+    guard count >= 0 else { throw BackupFailure(rawValue: -count) ?? .failed }
+    return Int(count)
+  }
+
+  /// Text from Rust, which has VAULTNEST_TEXT_LEN bytes.
+  private static func text(_ bytes: UnsafePointer<UInt8>) -> String {
+    let all = UnsafeBufferPointer(start: bytes, count: Int(VAULTNEST_TEXT_LEN))
+    return String(decoding: all.prefix { $0 != 0 }, as: UTF8.self)
+  }
+
+  /// `text` in a buffer for Rust, whole or not at all.
+  private static func exact(_ text: String) throws -> [UInt8] {
+    let bytes = Array(text.utf8)
+    guard bytes.count <= Int(VAULTNEST_TEXT_LEN), !bytes.contains(0) else {
+      throw BackupFailure.failed
+    }
+    return bytes + [UInt8](repeating: 0, count: Int(VAULTNEST_TEXT_LEN) - bytes.count)
   }
 
   private static func idBytes(_ id: String) throws -> [UInt8] {

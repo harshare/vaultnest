@@ -50,16 +50,29 @@ void main() {
     expect(uses(files.where((f) => !isBackup(f)), network), isEmpty);
   });
 
-  test('nothing uses the network on iOS', () {
+  test('only the backup code uses the network on iOS', () {
+    const backup = {
+      'Backup.swift',
+      'DriveAccess.swift',
+      'DriveRemote.swift',
+      // Answers in place of the network, in debug builds only.
+      'FakeDrive.swift',
+    };
     final files = sources('ios/Runner', '.swift');
     expect(files.length, greaterThan(5));
     final network = RegExp(
       r'\bURL(Session|Connection|Request|Protocol)\b|\bNW[A-Z]\w+'
       r'|\bCF(Socket|HTTP|Stream)\w*|\bimport (Network|WebKit|CFNetwork)\b'
-      r'|\bsocket\(|WKWebView|SFSafariViewController|contentsOf: URL\(string',
+      r'|\bsocket\(|WKWebView|ASWebAuthentication|SFSafariViewController|contentsOf: URL\(string',
     );
     expect(network.hasMatch('URLSession.shared'), isTrue);
-    expect(uses(files, network), isEmpty);
+    bool isBackup(File file) => backup.contains(file.uri.pathSegments.last);
+    expect(files.where(isBackup), hasLength(backup.length));
+    expect(uses(files.where(isBackup), network), isNotEmpty);
+    expect(uses(files.where((f) => !isBackup(f)), network), isEmpty);
+    final standIn = File('ios/Runner/FakeDrive.swift').readAsStringSync();
+    expect(standIn, startsWith('#if DEBUG'));
+    expect(standIn.trimRight(), endsWith('#endif'));
   });
 
   test('no dependency phones home', () {

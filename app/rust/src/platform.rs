@@ -15,7 +15,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
-use vault_core::backup::{self, Needs, Remote, RunReport};
+use vault_core::backup::{self, Needs, Remote, RemoteError, RunReport};
 use vault_core::media::location::WithoutLocation;
 use vault_core::media::mp4::{Mp4Info, TrackKind};
 use vault_core::store::{DocumentFields, ImportRequest};
@@ -187,6 +187,38 @@ pub(crate) fn read_at(id: &str, offset: u64, buf: &mut [u8]) -> Result<usize, Va
 
 // Backups run in the background, without Dart and with the vault locked, so
 // these take the root directory and use no store.
+
+// What Kotlin and Swift return and get for backups. They must match
+// `BackupRemote.kt` and `BackupRemote.swift`.
+pub(crate) const BACKUP_OK: i32 = 0;
+pub(crate) const BACKUP_UNAVAILABLE: i32 = 1;
+pub(crate) const BACKUP_STOPPED: i32 = 2;
+pub(crate) const BACKUP_SIGN_IN: i32 = 3;
+pub(crate) const BACKUP_FULL: i32 = 4;
+pub(crate) const BACKUP_FAILED: i32 = 5;
+pub(crate) const BACKUP_NOT_FOUND: i32 = 6;
+
+pub(crate) fn backup_status(error: CoreError) -> i32 {
+    match error {
+        CoreError::Remote(RemoteError::Unavailable) | CoreError::BackupBusy => BACKUP_UNAVAILABLE,
+        CoreError::Remote(RemoteError::Cancelled) | CoreError::Locked => BACKUP_STOPPED,
+        CoreError::Remote(RemoteError::SignIn) => BACKUP_SIGN_IN,
+        CoreError::Remote(RemoteError::Full) => BACKUP_FULL,
+        CoreError::BackupNotFound => BACKUP_NOT_FOUND,
+        _ => BACKUP_FAILED,
+    }
+}
+
+pub(crate) fn remote_result(status: i32) -> Result<(), RemoteError> {
+    Err(match status {
+        BACKUP_OK => return Ok(()),
+        BACKUP_UNAVAILABLE => RemoteError::Unavailable,
+        BACKUP_STOPPED => RemoteError::Cancelled,
+        BACKUP_SIGN_IN => RemoteError::SignIn,
+        BACKUP_FULL => RemoteError::Full,
+        _ => RemoteError::Failed,
+    })
+}
 
 /// What the vaults under `root` need for their next backup.
 pub(crate) fn backup_needs(root: &Path) -> Result<Needs, CoreError> {

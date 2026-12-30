@@ -442,7 +442,7 @@ class _Comparison extends StatelessWidget {
           ],
         ),
         for (final (label, free, pro) in <(String, Object, Object)>[
-          if (hasBackup) ('Encrypted backup and restore', true, true),
+          ('Encrypted backup and restore', true, true),
           ('Opening and exporting your files', true, true),
           ('Photos, videos and files', _free.mediaLimit!, 'No limit'),
           ('Documents', _free.documentLimit!, 'No limit'),
