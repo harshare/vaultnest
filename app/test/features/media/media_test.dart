@@ -11,6 +11,7 @@ import 'package:vault/src/features/media/items_screen.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/vault_player.dart';
 import 'package:vault/src/features/media/viewer_screen.dart';
+import 'package:vault/src/features/media/zoomable_image.dart';
 import 'package:vault/src/features/security/biometric_unlock.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -195,7 +196,16 @@ void main() {
       await tapText(tester, 'Import');
       expect(find.text('lease.pdf'), findsOneWidget);
 
-      await tapText(tester, 'lease.pdf');
+      // It holds a picture, whatever its name says, and pictures are decoded in
+      // real time.
+      await tester.tap(find.text('lease.pdf'));
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(ZoomableImage), findsOneWidget);
       await tester.tap(find.byTooltip('Export'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, 'Export'));
