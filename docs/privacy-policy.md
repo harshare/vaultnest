@@ -35,7 +35,7 @@ If you delete the app, all of this is deleted. Copies you exported and backups a
 
 If you allow your PIN to open the backup, someone who gets into your Google account could find the PIN by trying. The app warns you, and this is off unless you choose it.
 
-**Buying Pro.** Google Play handles the purchase and the payment. Google learns which Google account bought what. The app asks Google Play whether you have Pro, at most about once a day while you do. It doesn't pass on anything about your vault. We can see orders in Google Play's console: the order number, what was bought, the price, taxes and status. We can find an order by the email address of the Google account that made it. We never see your card details. We use orders only for refunds, questions about a purchase and our accounts.
+**Buying Pro.** Google Play handles the purchase and the payment. Google learns which Google account bought what. The app asks Google Play whether you have Pro when you first open your vault after installing the app, so that an earlier purchase comes back by itself, and once more the next time if the answer was no. It also asks when you open the Pro page. After that it asks at most about once a day while you have Pro. It doesn't pass on anything about your vault. We can see orders in Google Play's console: the order number, what was bought, the price, taxes and status. We can find an order by the email address of the Google account that made it. We never see your card details. We use orders only for refunds, questions about a purchase and our accounts.
 
 **What you share or export.** If you export a file or share a copy of a document, it leaves the vault unencrypted and goes where you send it. The app warns you first.
 

@@ -78,7 +78,6 @@ void main() {
     await start(tester);
     await unlock(tester);
     expect(find.byType(PaywallScreen), findsNothing);
-    expect(store.asked, 0);
 
     await tapInMenu(
       tester,
@@ -103,6 +102,18 @@ void main() {
     expect(find.text('You have Pro'), findsOneWidget);
     expect(find.text('Manage in Google Play'), findsNothing);
     expect(container.read(proProvider).owned, Owned.lifetime);
+  });
+
+  testWidgets('after a reinstall, the home screen shows no Pro label', (
+    tester,
+  ) async {
+    store.has = Owned.lifetime;
+    await start(tester);
+    await unlock(tester);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
+    await tapText(tester, 'Camera');
+    expect(find.byType(CameraScreen), findsOneWidget);
   });
 
   testWidgets('subscriptions are ready for when they are sold', (

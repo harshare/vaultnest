@@ -22,7 +22,7 @@ Google's definition: "collect" means transmitting data from the app off the user
 |---|---|---|
 | Backup to the user's own Google Drive | Only after the user turns it on | Encrypted end to end: only the user has the key. Google's rules exempt data that nobody but sender and recipient can read, "including the developer". Google Drive does see random file ids, sizes and times, and which account it is. None of that goes to us |
 | Permission for Google Drive | When backup is turned on, or for a restore | Google Play services asks the user. The app gets a token that is only good for its own hidden folder, not a name or address |
-| Buying Pro | When the user opens the paywall, then at most about once a day while they have Pro | Google Play handles it. The app never sees payment details, and passes on nothing it learns |
+| Buying Pro | When a vault is first opened after an install, so that an earlier purchase comes back, and when the user opens the paywall. Then at most about once a day while they have Pro | Google Play handles it. The app never sees payment details, and passes on nothing it learns |
 | A copy of a document, or an export | When the user does it, after a warning | The user hands it to an app they chose. Google exempts transfers that a user starts and expects |
 | Crash reports | When the user shares them | The same. They are off by default, hold nothing from the vault, and the app never sends them itself |
 
