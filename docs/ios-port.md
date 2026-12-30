@@ -61,7 +61,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 - Minimum iOS version is 15.0 today.
 - `Info.plist`: texts for Face ID, camera, microphone, location, and adding to and reading the photo library.
 - Capabilities: iCloud (CloudKit), Keychain sharing, App Groups, background processing, in-app purchase.
-- A privacy manifest (`PrivacyInfo.xcprivacy`) for the app, with reasons for file timestamp and `UserDefaults` access, and those of the plugins.
+- The privacy manifest (`PrivacyInfo.xcprivacy`, written) says that nothing is collected or tracked, and why the app reads file times and `UserDefaults`. Flutter brings its own. Our Rust framework has none of its own: App Store Connect's answer to the first upload tells whether it needs one.
 - Encryption: `ITSAppUsesNonExemptEncryption` is yes, since the app brings its own. Apple asks for [a French declaration](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/) if it is sold in France.
 - CI on macOS: build without signing, and the integration tests in a simulator.
 
