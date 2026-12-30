@@ -6,7 +6,7 @@ Status: draft v0.1.
 
 ```
 /core        Rust crate `vault_core`: all crypto and encrypted storage. No UI, no platform code.
-/scan        Rust crate `vault_scan`: finds pages in photos, reads their text, recognises documents, blacks out parts of pages, writes PDFs. In memory only: no files, no network, no crypto.
+/scan        Rust crate `vault_scan`: finds pages in photos, reads their text, recognises documents, blacks out parts of pages, writes PDFs, reads Office files. In memory only: no files, no network, no crypto.
 /app         Flutter app (Android first, iOS later)
   /rust      Rust crate `vault_bridge`: flutter_rust_bridge glue over vault_core and vault_scan. No crypto logic.
   /lib       Dart code (riverpod for state, go_router for navigation)
@@ -63,6 +63,27 @@ UI ──> riverpod providers ──> VaultRepository ──> generated bindings
   - Every chunk is authenticated before the player sees it. When the vault locks, the next range fails and playback stops.
   - The core keeps the open item's file key and one decrypted chunk in memory, zeroized on lock, on delete or when another item is opened. The player's own buffers live in Android's media process and are not ours to wipe.
   - iOS has no player yet. It will need an `AVAssetResourceLoaderDelegate` on the same `read_at`.
+
+### Opening files
+
+`FileScreen` shows what was imported as a file. `file_type.dart` decides how, by the file's first 4 KiB where they are clear and by its name otherwise.
+
+| Files | Shown by | Runs in |
+|---|---|---|
+| PDF | Android's `PdfRenderer`, page by page (`VaultPdf.kt`, `PdfService.kt`). Android 8 and newer | A process of its own |
+| Pictures (JPEG, PNG, GIF, WebP, BMP, HEIC, AVIF where Android can) | `VaultImage`, like photos | The app |
+| Video and sound | `VaultPlayer.kt` | Android's media process |
+| Text, and anything unknown that has only text in it | Flutter, the first 2 MiB. UTF-8, UTF-16 or Windows-1252 | The app |
+| Word, PowerPoint, Excel (`.docx`, `.pptx`, `.xlsx` and relatives) | `scan/src/office/`: text and tables, no layout and no pictures | The app, in Rust |
+| Anything else, such as `.doc`, `.xls`, ZIP or files with a password | Not shown. The screen says why and offers to export | |
+
+- **PDFs can come from anyone**, and what draws them is a large piece of C++. `PdfService` is an `isolatedProcess`: no permissions, no network, no access to the app's files or memory. It gets a file descriptor without a file behind it (`StorageManager.openProxyFileDescriptor`): each range it reads is decrypted by `VaultStore::read_at` in the app's process. It returns JPEGs through a pipe.
+  - The process is ended when the PDF is closed or the vault locks. `PdfView` listens for the lock itself, because no frame is drawn in the background that would remove it. After a lock, reads fail as well.
+  - A page that crashes the process shows "can't be shown". The app carries on.
+  - Importing a PDF as a *document* still draws it in the app's process (`MediaTransfer.kt`).
+- **Office files** are XML in a ZIP file. The reader is Rust without `unsafe`. It runs no macros, follows no links to other files, expands no entities of its own, and limits what a file unpacks to (64 MiB a part, 160 MiB in all) and how much is shown. Dates and numbers are written the way the cell's format asks for, as far as `number.rs` follows it; the month is always a word.
+- Text can't be selected or copied: the clipboard would take it out of the vault.
+- On iOS, PDFs need `CGPDFDocument` with a direct-access `CGDataProvider` behind the same channel, `vaultberry/pdf`. Until then the screen says that they can't be shown.
 
 ### Moving media in and out (`MediaTransfer.kt`)
 
@@ -329,6 +350,7 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 - **Import** (`import_items.dart`): pick up to 100 items, a progress sheet that can be stopped, then the offer to delete the originals. One bad item doesn't stop the rest. iOS has no import, export or player yet.
 - **Camera** (`camera/`): opened from the home screen, Photos & videos or an album, which then gets what is captured. Photo or video, flash, front or back, and the location switch. Back ends a recording before it leaves.
 - **Viewer** (`viewer_screen.dart`): swipe between items, pinch or double-tap to zoom, and videos play when tapped. Photos are decoded at up to 4096 px a side, so a very large one can't exhaust memory.
+- **Files** (`files/`, `/files/<id>`): opens an imported file in the app, see [Opening files](#opening-files). Free, like all viewing.
 - **Deleting items** (`delete_items.dart`): from the viewer, or several at once by selecting them. Always confirmed first, because there is no trash or undo. It calls `VaultRepository.delete` for each item (see [Delete](#delete)) and then clears Flutter's image cache, so decoded copies don't stay there until lock.
 
 ### Calculator disguise (`features/disguise/`, Android)

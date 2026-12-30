@@ -6,11 +6,12 @@
 import '../frb_generated.dart';
 import 'documents.dart';
 import 'expiry.dart';
+import 'files.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `open_backup_with`, `parse_album`, `parse_item`, `rate`, `read`, `to_i64`, `to_item`, `to_request`, `write`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `SinkWriter`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `write`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `write`
 
 /// Version of `vault_core`, for the diagnostics screen.
 String coreVersion() => RustLib.instance.api.crateApiVaultCoreVersion();
@@ -193,8 +194,17 @@ abstract class VaultApi implements RustOpaqueInterface {
   /// document's id, or `None` if every page is done. Locking stops it.
   Future<String?> readNextText();
 
+  /// Reads a Word, PowerPoint or Excel file in the vault. Fails with
+  /// [`VaultError::InvalidInput`] if it isn't one, or is damaged or too
+  /// large.
+  Future<OfficeText> readOffice({required String id});
+
   /// The picture (JPEG) of a document's page, counted from 0.
   Future<Uint8List> readPage({required String id, required int page});
+
+  /// The start of an item's plaintext, for telling what a file is and for
+  /// showing text. At most 4 MiB.
+  Future<Uint8List> readStart({required String id, required int length});
 
   /// Streams an item's plaintext to Dart in chunks of up to 64 KiB.
   ///

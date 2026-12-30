@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:vault/src/rust/api/documents.dart';
 import 'package:vault/src/rust/api/expiry.dart';
+import 'package:vault/src/rust/api/files.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_repository.dart';
 
@@ -400,6 +401,21 @@ class FakeVaultRepository implements VaultRepository {
   Future<Uint8List> readBytes(String id) async {
     final chunks = await readStream(id).toList();
     return Uint8List.fromList([for (final c in chunks) ...c]);
+  }
+
+  @override
+  Future<Uint8List> readStart(String id, int length) async {
+    final bytes = await readBytes(id);
+    return bytes.sublist(0, length.clamp(0, bytes.length));
+  }
+
+  /// What [readOffice] returns; it fails without.
+  OfficeText? office;
+
+  @override
+  Future<OfficeText> readOffice(String id) async {
+    _requireUnlocked();
+    return office ?? (throw const VaultException(VaultError.invalidInput));
   }
 
   /// How often a thumbnail was decrypted.

@@ -113,6 +113,9 @@ Not a build from your computer: Google signs it again, and backup and purchases 
 - [ ] Real vault with 1,000 items and an empty decoy: both open in about the same time.
 - [ ] A reminder for a document that expires today arrives.
 
+**Files**
+- [ ] Import a PDF of several pages, a Word and an Excel file, a sound and a ZIP file into Files. Each opens, or says why it can't. Leave the app with the PDF open: it is locked on return.
+
 **Crash reports**
 - [ ] Turn them on. With the phone on a computer, run `adb shell am crash uk.co.emergys.vaultberry`, then open the app. The report is there, with nothing in it but the date, versions and places in the code.
 - [ ] `adb logcat` shows nothing of ours while using the app. For that crash it shows "shell-induced crash", which is Android's doing (`docs/security-review.md`, 18).
