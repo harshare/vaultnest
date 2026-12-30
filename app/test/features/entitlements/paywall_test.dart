@@ -84,25 +84,60 @@ void main() {
       tester,
       'No limits, and more ways to protect your vault',
     );
-    expect(paywall('Get more from your vault'), findsOneWidget);
+    expect(paywall('Keep everything in your vault'), findsOneWidget);
     for (final text in [
-      'Encrypted backup and restore',
-      r'$39.99, paid once.',
-      'Buy Pro',
+      'Backup, restore and export are always free.',
+      'Pay once. No subscription.',
+      '0 of 75 photos, videos and files used',
+      '0 of 2 documents used',
+      'One payment, yours to keep',
+      r'Unlock Pro for $39.99',
       'Restore purchases',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     final nothingElse = RegExp(
-      'subscri|month|year|trial|7 days|cancel|every',
+      'month|year|trial|7 days|cancel',
       caseSensitive: false,
     );
     expect(find.textContaining(nothingElse), findsNothing);
-    await tapText(tester, 'Buy Pro');
+    await tapText(tester, r'Unlock Pro for $39.99');
     // It was opened by hand, so it stays and says so.
     expect(find.text('You have Pro'), findsOneWidget);
     expect(find.text('Manage in Google Play'), findsNothing);
     expect(container.read(proProvider).owned, Owned.lifetime);
+  });
+
+  testWidgets(
+      'it leaves out the disguise where there is none, and fits a '
+      'small screen with large text', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await pumpVaultApp(
+      tester,
+      repo,
+      FakeBiometrics()..repository = repo,
+      store: store,
+    );
+    await unlock(tester);
+    await tapInMenu(tester, 'Get Pro');
+    await tester.scrollUntilVisible(
+      find.text('Restore purchases'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Decoy vault', skipOffstage: false), findsOneWidget);
+    expect(
+      find.textContaining(
+        RegExp('calculator|disguise', caseSensitive: false),
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('subscriptions are ready for when they are sold', (
@@ -144,7 +179,7 @@ void main() {
     await tapText(tester, 'Camera');
     expect(paywall('The camera is part of Pro'), findsOneWidget);
     expect(find.byType(CameraScreen), findsNothing);
-    await tester.tap(find.text('Buy Pro'));
+    await tester.tap(find.text(r'Unlock Pro for $39.99'));
     await tester.pumpAndSettle();
     expect(find.byType(PaywallScreen), findsNothing);
     expect(find.byType(CameraScreen), findsOneWidget);
@@ -175,7 +210,7 @@ void main() {
     );
     store.reachable = true;
     await tapText(tester, 'Try again');
-    expect(find.text('Buy Pro'), findsOneWidget);
+    expect(find.text(r'Unlock Pro for $39.99'), findsOneWidget);
     await tapText(tester, 'Restore purchases');
     expect(find.textContaining('There is no Pro purchase'), findsOneWidget);
     expect(store.synced, 2);
@@ -189,15 +224,15 @@ void main() {
     await unlock(tester);
     await tapText(tester, 'Camera');
     store.result = BuyResult.cancelled;
-    await tapText(tester, 'Buy Pro');
+    await tapText(tester, r'Unlock Pro for $39.99');
     expect(find.byType(SnackBar), findsNothing);
     store.result = BuyResult.failed;
-    await tapText(tester, 'Buy Pro');
+    await tapText(tester, r'Unlock Pro for $39.99');
     expect(find.textContaining("That didn't work"), findsOneWidget);
     store.result = BuyResult.pending;
-    await tapText(tester, 'Buy Pro');
+    await tapText(tester, r'Unlock Pro for $39.99');
     expect(find.textContaining('waiting for your payment'), findsOneWidget);
-    expect(find.text('Buy Pro'), findsNothing);
+    expect(find.text(r'Unlock Pro for $39.99'), findsNothing);
     store.change(Owned.subscription);
     await tester.pumpAndSettle();
     expect(find.byType(CameraScreen), findsOneWidget);
@@ -208,7 +243,7 @@ void main() {
     await unlock(tester);
     await tapText(tester, 'Camera');
     store.whileBuying = repo.lock;
-    await tester.tap(find.text('Buy Pro'));
+    await tester.tap(find.text(r'Unlock Pro for $39.99'));
     await tester.tap(find.byTooltip('Lock vault'));
     await tester.pumpAndSettle();
     expect(find.text('Vault locked'), findsOneWidget);
@@ -254,6 +289,7 @@ void main() {
     expect(find.text('Expires tomorrow'), findsOneWidget);
     await tester.tap(find.byTooltip('Reminders'));
     await tester.pumpAndSettle();
+    expect(find.byType(ProBadge), findsNWidgets(2));
     await tapText(tester, 'Remind me before documents expire');
     expect(paywall('Reminders are part of Pro'), findsOneWidget);
     await back(tester);
@@ -267,6 +303,7 @@ void main() {
 
     await tester.tap(find.text('scan').last);
     await tester.pumpAndSettle();
+    expect(find.byType(ProBadge), findsOneWidget);
     await tapText(tester, 'Share a safe copy');
     expect(paywall('Safe copies are part of Pro'), findsOneWidget);
     expect(find.byType(SafeCopyScreen), findsNothing);
@@ -294,7 +331,7 @@ void main() {
     expect(find.text('Nothing found'), findsOneWidget);
     await tapText(tester, 'Search the text on the pages too');
     expect(paywall('Searching the text is part of Pro'), findsOneWidget);
-    await tapText(tester, 'Buy Pro');
+    await tapText(tester, r'Unlock Pro for $39.99');
     // The search that was open goes on with the text.
     expect(find.text('Nothing found'), findsNothing);
     expect(find.text('My passport'), findsOneWidget);
@@ -363,6 +400,7 @@ void main() {
     await start(tester);
     await unlock(tester);
     expect(find.text('Pro'), findsNothing, reason: 'no badges');
+    expect(find.textContaining('Get Pro'), findsNothing);
     await tapInMenu(tester, 'Pro');
     expect(find.text('You have Pro'), findsOneWidget);
     await tapText(tester, 'Manage in Google Play');

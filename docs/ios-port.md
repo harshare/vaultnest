@@ -26,7 +26,7 @@ Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, v
 |---|---|
 | `/core` (crypto, storage, backup logic) | Plain Rust, no platform code. CI should also build it for `aarch64-apple-ios` |
 | `/scan` (finding pages, reading text, recognising documents, blacking out, PDF) | The same |
-| `/app/lib` (screens and state) | Runs. What iOS can't do yet is hidden, also from the list of what Pro has: see `hasDisguise` and the others in `on_iphone.dart`, and remove each once it is written |
+| `/app/lib` (screens and state) | Runs. What iOS can't do yet is hidden, also from the list of what Pro has: see `hasExpiryWidget` in `on_iphone.dart`, and remove it once the widget is written. The calculator disguise is hidden wherever the platform doesn't have it |
 | `/app/rust` | Builds with cargokit. `android.rs` has the entry points for Kotlin; iOS needs its own (see below) |
 
 ## Swift to Rust

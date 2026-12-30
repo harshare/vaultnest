@@ -431,6 +431,8 @@ void main() {
         ImportOptions(name: '$i.png', kind: ItemKind.photo, createdAt: 0),
       );
     }
+    // The home screen has counted them already.
+    container.invalidate(vaultItemsProvider);
     await tapText(tester, 'Photos & videos');
   }
 
@@ -450,7 +452,7 @@ void main() {
     // Documents have a limit of their own.
     repo.addDocument('scan');
     await tapText(tester, 'Import');
-    await tapText(tester, 'Buy Pro');
+    await tapText(tester, r'Unlock Pro for $39.99');
     expect(find.text('1 item imported'), findsOneWidget);
   });
 
@@ -464,6 +466,9 @@ void main() {
     expect(find.textContaining('fewer than 75'), findsOneWidget);
     await back(tester);
 
+    // The oldest is at the end.
+    await tester.scrollUntilVisible(tile(0), 100);
+    await tester.pumpAndSettle();
     await tester.tap(tile(0));
     await tester.pumpAndSettle();
     expect(find.byType(ViewerScreen), findsOneWidget);
@@ -498,7 +503,7 @@ void main() {
     transfer.phone = [PhoneItem('a.jpg'), PhoneItem('b.jpg')];
     await tapText(tester, 'Import');
     await tapText(tester, 'See Pro');
-    await tapText(tester, 'Buy Pro');
+    await tapText(tester, r'Unlock Pro for $39.99');
     expect(find.text('2 items imported'), findsOneWidget);
     expect(await stored(), 76);
   });

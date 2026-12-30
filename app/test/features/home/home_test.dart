@@ -23,12 +23,12 @@ void main() {
 
   setUp(() => repo = FakeVaultRepository(passphrase: '839201'));
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {bool? disguised = false}) async {
     await pumpVaultApp(
       tester,
       repo,
       FakeBiometrics()..repository = repo,
-      disguised: false,
+      disguised: disguised,
     );
     await enter(tester, 'passphrase', '839201');
     await tapText(tester, 'Unlock');
@@ -61,7 +61,7 @@ void main() {
     (tester) async {
       tester.view.physicalSize = const Size(1200, 5400);
       addTearDown(tester.view.reset);
-      await open(tester);
+      await open(tester, disguised: null);
       expect(titles(tester), [
         'Photos & videos',
         'Albums & files',
@@ -87,9 +87,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Google Play'), findsNothing);
       await tapText(tester, 'Pro');
-      expect(find.text('Safe copies of documents'), findsOneWidget);
+      expect(find.text('Safe copies'), findsOneWidget);
       expect(find.text('Expiry reminders'), findsOneWidget);
-      expect(find.text('Encrypted backup and restore'), findsOneWidget);
+      expect(find.textContaining('Backup, restore'), findsOneWidget);
+      expect(find.textContaining('are off in a vault'), findsOneWidget);
       expect(find.text('Camera inside the vault'), findsOneWidget);
       for (final missing in ['Calculator', 'widget']) {
         expect(find.textContaining(missing), findsNothing, reason: missing);
