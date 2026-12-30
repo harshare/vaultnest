@@ -93,7 +93,7 @@ build_id: 'passport'
 
     testWidgets('is kept once, and a few per run', (tester) async {
       final recorded = <Object?>[];
-      const channel = MethodChannel('vaultnest/crashes');
+      const channel = MethodChannel('vaultberry/crashes');
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,
         (call) async => recorded.add(call.arguments),

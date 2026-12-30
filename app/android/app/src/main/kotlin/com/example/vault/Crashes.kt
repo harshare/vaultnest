@@ -183,7 +183,7 @@ internal class Crash private constructor(private val name: String, cause: Crash?
 
 /** The channel to `crash_reports.dart`. */
 internal class CrashReports(private val activity: Activity, messenger: BinaryMessenger) {
-    private val channel = MethodChannel(messenger, "vaultnest/crashes")
+    private val channel = MethodChannel(messenger, "vaultberry/crashes")
     private val log = Crashes.log(activity)
 
     init {

@@ -125,7 +125,7 @@ class PlatformMediaTransfer implements MediaTransfer {
     });
   }
 
-  static const _channel = MethodChannel('vaultnest/media');
+  static const _channel = MethodChannel('vaultberry/media');
 
   void Function(double)? _onProgress;
 

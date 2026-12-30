@@ -118,7 +118,7 @@ class PlatformVaultCamera implements VaultCamera {
     });
   }
 
-  static const _channel = MethodChannel('vaultnest/camera');
+  static const _channel = MethodChannel('vaultberry/camera');
 
   void Function(CameraView)? _onView;
   VoidCallback? _onFailed;

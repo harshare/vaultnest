@@ -113,6 +113,6 @@ open class MainActivity : FlutterFragmentActivity() {
     }
 
     private companion object {
-        const val SECURITY_CHANNEL = "vaultnest/security"
+        const val SECURITY_CHANNEL = "vaultberry/security"
     }
 }

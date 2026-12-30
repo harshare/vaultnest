@@ -5,7 +5,7 @@ import 'package:vault/src/vault/vault_state.dart';
 
 /// Switches the app's icon and name on the home screen (`Disguise.kt`).
 class Disguise {
-  static const _channel = MethodChannel('vaultnest/security');
+  static const _channel = MethodChannel('vaultberry/security');
 
   /// Whether the app shows as a calculator, or null if this phone can't.
   Future<bool?> isOn() async {
