@@ -1,17 +1,20 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/backup/backup_screen.dart';
 import 'package:vault/src/features/camera/open_camera.dart';
+import 'package:vault/src/features/entitlements/free_usage.dart';
 import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/home/failed_attempts_notice.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
 
 /// What the vault holds. Everything else is in the menu (`MenuScreen`).
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final nearlyFull = watchNearlyFull(ref);
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -26,6 +29,8 @@ class HomeScreen extends StatelessWidget {
         children: [
           const FailedAttemptsNotice(),
           const BackupProblemNotice(),
+          // Out of the way until the user needs to know.
+          if (nearlyFull) const HomeProCard(),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
             title: const Text('Photos & videos'),
@@ -57,7 +62,7 @@ class HomeScreen extends StatelessWidget {
             ),
             onTap: () => context.push('/documents'),
           ),
-          const HomeProCard(),
+          if (!nearlyFull) const HomeProCard(),
         ],
       ),
     );

@@ -109,7 +109,7 @@ class HomeProCard extends ConsumerWidget {
     if (ref.watch(entitlementsProvider).isPro) return const SizedBox.shrink();
     final media = watchFreeUsage(ref, documents: false);
     final documents = watchFreeUsage(ref, documents: true);
-    final nearlyFull = [media, documents].nonNulls.any(isNearlyFull);
+    final nearlyFull = watchNearlyFull(ref);
     final colors = Theme.of(context).colorScheme;
     // A restored vault can hold more than the limit.
     String count(FreeUsage usage) => usage.used > usage.limit

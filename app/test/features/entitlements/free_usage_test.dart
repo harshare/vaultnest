@@ -96,6 +96,13 @@ void main() {
         find.byIcon(Icons.info_outline),
         isNearlyFull ? findsOneWidget : findsNothing,
       );
+      // First once little is left, last until then.
+      final y = tester.getCenter(find.text(title)).dy;
+      expect(
+        y < tester.getCenter(find.text('Photos & videos')).dy,
+        isNearlyFull,
+      );
+      expect(y > tester.getCenter(find.text('Documents')).dy, !isNearlyFull);
       await tapText(tester, title);
       expect(find.byType(PaywallScreen), findsOneWidget);
     });

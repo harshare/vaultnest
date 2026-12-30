@@ -35,6 +35,12 @@ String usageText(FreeUsage usage, {required bool documents}) {
 bool isNearlyFull(FreeUsage usage) =>
     usage.limit - usage.used <= usage.limit ~/ 7;
 
+/// Whether the open vault has little left of either limit.
+bool watchNearlyFull(WidgetRef ref) => [
+      for (final documents in [false, true])
+        watchFreeUsage(ref, documents: documents),
+    ].nonNulls.any(isNearlyFull);
+
 /// Above a list, for those without Pro: how much of the limit is used. It
 /// says more once the vault is nearly full.
 class FreeUsageBar extends ConsumerWidget {
