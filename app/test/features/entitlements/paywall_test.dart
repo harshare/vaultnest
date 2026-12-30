@@ -154,6 +154,25 @@ void main() {
     expect(find.text('Pro'), findsNothing);
   });
 
+  testWidgets('a slow answer reaches the open menu by itself', (
+    tester,
+  ) async {
+    store
+      ..has = Owned.lifetime
+      ..delay = const Duration(seconds: 5);
+    await start(tester);
+    await unlock(tester);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('On. No limits, and every feature'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('On. No limits, and every feature'), findsOneWidget);
+    await back(tester);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
+  });
+
   testWidgets('a slow answer on the Pro page reaches the home screen', (
     tester,
   ) async {
