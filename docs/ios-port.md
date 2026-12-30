@@ -16,7 +16,7 @@ Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, v
 - The vaults' directory is left out of iCloud and computer backups.
 - `HardwareKey.swift`: a PIN needs keys from this phone's Secure Enclave.
 
-**Before any release:** try Face ID and the PIN's keys on a real iPhone. Say in the privacy policy, which the app shows, what Apple does instead of Google, and that iOS keeps the days of reminders unencrypted.
+**Before any release:** run the Swift tests on a Mac (`CLAUDE.md`), because the purchase tests don't work on GitHub's computers. Try Face ID and the PIN's keys on a real iPhone. Say in the privacy policy, which the app shows, what Apple does instead of Google, and that iOS keeps the days of reminders unencrypted.
 
 ## What carries over
 

@@ -9,14 +9,12 @@ jobs:
   try:
     name: Xcode ${{ matrix.xcode }}, iOS ${{ matrix.ios }}
     runs-on: xcode-27
-    timeout-minutes: 50
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - { xcode: "27.3", ios: "27-2" }
-          - { xcode: "27.2", ios: "27-2" }
-          - { xcode: "27.0", ios: "27-0" }
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
     defaults:
@@ -44,12 +42,13 @@ jobs:
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b
           cd ios
-          for try in 1 2; do
+          for try in 1; do
             xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination "id=$id" \
-              -parallel-testing-enabled NO -only-testing:RunnerTests/ProPurchasesTests > "log$try" 2>&1 &
+              -parallel-testing-enabled NO -only-testing:RunnerTests/ProPurchasesTests \
+              -test-timeouts-enabled YES -maximum-test-execution-time-allowance 60 > "log$try" 2>&1 &
             pid=$!
-            for i in $(seq 1 100); do sleep 5; kill -0 $pid 2>/dev/null || break; done
-            kill $pid 2>/dev/null && echo "stopped after 500 s" >> "log$try"
+            for i in $(seq 1 240); do sleep 5; kill -0 $pid 2>/dev/null || break; done
+            kill $pid 2>/dev/null && echo "stopped after 1200 s" >> "log$try"
             result=$(grep -E "error:|Test Case.*(started|passed|failed)|\*\* |stopped" "log$try" | cut -c1-230 | tail -25 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n')
             echo "::notice title=try $try::$result"
             sleep 5
