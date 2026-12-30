@@ -116,6 +116,69 @@ void main() {
     expect(find.byType(CameraScreen), findsOneWidget);
   });
 
+  testWidgets('what the Pro page finds reaches the home screen, for good', (
+    tester,
+  ) async {
+    store
+      ..has = Owned.lifetime
+      ..reachable = false;
+    await start(tester);
+    await unlock(tester);
+    expect(find.text('Pro'), findsOneWidget);
+    store.reachable = true;
+    await tapInMenu(
+      tester,
+      'No limits, and more ways to protect your vault',
+    );
+    expect(find.text('You have Pro'), findsOneWidget);
+    await back(tester);
+    await back(tester);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
+    // It was saved, not just shown.
+    expect(store.saved!.owned, Owned.lifetime);
+  });
+
+  testWidgets('a slow answer reaches the open home screen by itself', (
+    tester,
+  ) async {
+    store
+      ..has = Owned.lifetime
+      ..delay = const Duration(seconds: 5);
+    await start(tester);
+    await unlock(tester);
+    expect(find.text('Pro'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
+  });
+
+  testWidgets('a slow answer on the Pro page reaches the home screen', (
+    tester,
+  ) async {
+    store
+      ..has = Owned.lifetime
+      ..reachable = false;
+    await start(tester);
+    await unlock(tester);
+    store
+      ..reachable = true
+      ..delay = const Duration(seconds: 5);
+    await tapInMenu(
+      tester,
+      'No limits, and more ways to protect your vault',
+    );
+    expect(find.text('You have Pro'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('You have Pro'), findsOneWidget);
+    await back(tester);
+    await back(tester);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
+  });
+
   testWidgets('subscriptions are ready for when they are sold', (
     tester,
   ) async {

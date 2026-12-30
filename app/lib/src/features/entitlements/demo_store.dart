@@ -25,6 +25,9 @@ class DemoStore extends ProStore {
   /// Whether the store can be reached.
   bool reachable = true;
 
+  /// How long the store takes to say what the user has.
+  Duration? delay;
+
   /// How the next purchase ends.
   BuyResult result = BuyResult.bought;
 
@@ -59,6 +62,7 @@ class DemoStore extends ProStore {
   @override
   Future<StoreAnswer> owned() async {
     asked++;
+    if (delay case final delay?) await Future<void>.delayed(delay);
     if (!reachable) throw const StoreUnavailable();
     return (owned: has, pending: pending, settled: !pending && confirms);
   }
