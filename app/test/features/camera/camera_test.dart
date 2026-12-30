@@ -295,7 +295,7 @@ void main() {
       prepare: () => camera.refused.add(CameraPermission.camera),
     );
     expect(
-      find.textContaining('Vaultnest needs your permission'),
+      find.textContaining('Vaultberry needs your permission'),
       findsOneWidget,
     );
     expect(camera.opened, isNull);
@@ -319,7 +319,7 @@ void main() {
   });
 
   group('PlatformVaultCamera', () {
-    const channel = MethodChannel('vaultnest/camera');
+    const channel = MethodChannel('vaultberry/camera');
     late PlatformVaultCamera platform;
     late Object? Function(MethodCall) answer;
 

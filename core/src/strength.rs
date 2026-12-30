@@ -113,7 +113,7 @@ pub fn check_passphrase(passphrase: &str) -> Strength {
     if passphrase.chars().count() < MIN_PASSPHRASE_LEN {
         return Strength::TooShort;
     }
-    match zxcvbn::zxcvbn(passphrase, &["vault", "vaultnest"]).score() {
+    match zxcvbn::zxcvbn(passphrase, &["vault", "vaultberry", "vaultnest"]).score() {
         zxcvbn::Score::Four => Strength::Strong,
         zxcvbn::Score::Three => Strength::Good,
         _ => Strength::Weak,
@@ -298,6 +298,7 @@ mod tests {
             "password123",
             "qwertyuiop",
             "aaaaaaaaaaaa",
+            "vaultberry",
             "vaultnest",
         ] {
             assert_eq!(check_passphrase(weak), Strength::Weak);

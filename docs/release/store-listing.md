@@ -4,9 +4,9 @@ English (United Kingdom), the only country at first. Each text is within Google'
 
 ## App name (30 characters at most)
 
-> Vaultnest: Photo & ID Vault
+> Vaultberry: Photo & ID Vault
 
-27 characters. "Vaultnest" is still a working name. Search for trade marks before publishing: it can be changed later, but reviews and links build on it.
+28 characters. Before publishing, check "Vaultberry" in the UK trade mark register, classes 9 and 42. The name can be changed later, but reviews and links build on it, and the application id, `uk.co.emergys.vaultberry`, can never change.
 
 ## Short description (80 at most)
 
@@ -18,7 +18,7 @@ English (United Kingdom), the only country at first. Each text is within Google'
 
 ## Full description (4,000 at most)
 
-> Vaultnest is a photo vault and a secure document scanner in one app. It keeps private photos, videos, passports and other papers encrypted on your phone. There is no account to create, there are no ads, and we can't see what you store.
+> Vaultberry is a photo vault and a secure document scanner in one app. It keeps private photos, videos, passports and other papers encrypted on your phone. There is no account to create, there are no ads, and we can't see what you store.
 >
 > HIDE PHOTOS AND VIDEOS
 > • Import from your gallery, then choose to delete the originals

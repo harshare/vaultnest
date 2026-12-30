@@ -29,7 +29,7 @@ void main() {
       await repository.createVault(secret());
       await repository.unlock(secret());
 
-      const channel = MethodChannel('vaultnest/camera');
+      const channel = MethodChannel('vaultberry/camera');
       final sandbox = support.parent.parent;
       Future<String?> record() => channel.invokeMethod('recordTestPattern');
 

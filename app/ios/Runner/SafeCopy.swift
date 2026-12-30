@@ -15,7 +15,7 @@ final class SafeCopy {
   private let worker = DispatchQueue(label: "vaultnest.share", qos: .userInitiated)
 
   init(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: "vaultnest/share", binaryMessenger: messenger)
+    channel = FlutterMethodChannel(name: "vaultberry/share", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
       let arguments = call.arguments as? [String: Any]
       guard let self, call.method == "share",

@@ -93,7 +93,7 @@ void main() {
       );
     },
     // Needs the permission to add to the library:
-    // xcrun simctl privacy booted grant photos-add uk.co.emergys.vaultnest
+    // xcrun simctl privacy booted grant photos-add uk.co.emergys.vaultberry
     skip: !Platform.isIOS,
   );
 }

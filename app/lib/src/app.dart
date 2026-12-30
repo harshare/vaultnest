@@ -41,7 +41,8 @@ class VaultApp extends ConsumerWidget {
     return MaterialApp.router(
       scaffoldMessengerKey: _messenger,
       // Android shows it in the list of recent apps.
-      title: ref.watch(disguisedProvider) ?? false ? 'Calculator' : 'Vaultnest',
+      title:
+          ref.watch(disguisedProvider) ?? false ? 'Calculator' : 'Vaultberry',
       theme: ThemeData(
         colorSchemeSeed: Colors.indigo,
         pageTransitionsTheme: _transitions,

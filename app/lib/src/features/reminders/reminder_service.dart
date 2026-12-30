@@ -10,7 +10,7 @@ typedef Expiring = ({int day, String? name});
 /// `Reminders.swift`). They work while the vault is locked, so they get what
 /// they need while it is open.
 class ReminderService {
-  static const _channel = MethodChannel('vaultnest/reminders');
+  static const _channel = MethodChannel('vaultberry/reminders');
 
   /// Whether the app may show notifications, or null if this phone can't have
   /// reminders.

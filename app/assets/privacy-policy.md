@@ -4,7 +4,7 @@
 
 Last changed: [date]
 
-Vaultnest ("the app") keeps photos, videos and documents encrypted on your phone. It is made by Akshainie Limited, a company registered in England and Wales (company number 11327657) with its registered office at 1 Potter Mews, Wakefield, WF1 3FD, England ("we"). You can reach us at info@akshainielimited.co.uk.
+Vaultberry ("the app") keeps photos, videos and documents encrypted on your phone. It is made by Akshainie Limited, a company registered in England and Wales (company number 11327657) with its registered office at 1 Potter Mews, Wakefield, WF1 3FD, England ("we"). You can reach us at info@akshainielimited.co.uk.
 
 ## In short
 

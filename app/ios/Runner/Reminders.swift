@@ -16,7 +16,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
   private let center = UNUserNotificationCenter.current()
 
   init(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: "vaultnest/reminders", binaryMessenger: messenger)
+    channel = FlutterMethodChannel(name: "vaultberry/reminders", binaryMessenger: messenger)
     super.init()
     center.delegate = self
     channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }

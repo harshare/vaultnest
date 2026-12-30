@@ -19,7 +19,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="Vaultnest"
+        android:label="Vaultberry"
         android:name=".VaultApplication"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

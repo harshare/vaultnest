@@ -37,7 +37,7 @@ import java.util.concurrent.Executors
  * that the user chooses reads it from there through [SafeCopyProvider].
  */
 internal class SafeCopy(private val activity: Activity, messenger: BinaryMessenger) {
-    private val channel = MethodChannel(messenger, "vaultnest/share")
+    private val channel = MethodChannel(messenger, "vaultberry/share")
     private val worker = Executors.newSingleThreadExecutor()
 
     init {

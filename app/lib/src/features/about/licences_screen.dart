@@ -24,7 +24,7 @@ class LicencesScreen extends StatelessWidget {
   Widget build(BuildContext context) => Localizations.override(
         context: context,
         delegates: const [_BritishSpelling()],
-        child: const LicensePage(applicationName: 'Vaultnest'),
+        child: const LicensePage(applicationName: 'Vaultberry'),
       );
 }
 

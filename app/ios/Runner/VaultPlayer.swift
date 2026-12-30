@@ -15,7 +15,7 @@ final class VaultPlayer {
 
   init(messenger: FlutterBinaryMessenger, textures: FlutterTextureRegistry) {
     self.textures = textures
-    channel = FlutterMethodChannel(name: "vaultnest/video", binaryMessenger: messenger)
+    channel = FlutterMethodChannel(name: "vaultberry/video", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
   }
 

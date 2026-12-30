@@ -92,7 +92,7 @@ class PlatformBackupService extends BackupService {
     });
   }
 
-  static const _channel = MethodChannel('vaultnest/backup');
+  static const _channel = MethodChannel('vaultberry/backup');
 
   final _uploads = StreamController<double?>.broadcast();
   void Function(double)? _onRestoreProgress;

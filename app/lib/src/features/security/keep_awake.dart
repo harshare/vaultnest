@@ -16,7 +16,7 @@ class KeepAwake extends StatefulWidget {
 }
 
 class _KeepAwakeState extends State<KeepAwake> {
-  static const _channel = MethodChannel('vaultnest/security');
+  static const _channel = MethodChannel('vaultberry/security');
 
   /// How many are on screen. When one screen replaces another, the new one
   /// starts before the old one is disposed, so the old one must not turn

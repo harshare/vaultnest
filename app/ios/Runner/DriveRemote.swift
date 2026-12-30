@@ -131,7 +131,7 @@ final class DriveRemote: BackupRemote {
 
   /// One request with the file and its name.
   private func uploadSmall(_ name: String, _ file: FileHandle, _ size: UInt64) throws {
-    let boundary = "vaultnest-part"
+    let boundary = "vaultberry-part"
     var body = Data(
       "--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8)
     body += Self.metadata(name)

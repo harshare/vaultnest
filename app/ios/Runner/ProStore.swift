@@ -16,7 +16,7 @@ final class ProStore {
   private let purchases = ProPurchases()
 
   init(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: "vaultnest/pro", binaryMessenger: messenger)
+    channel = FlutterMethodChannel(name: "vaultberry/pro", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
       Task { @MainActor in await self?.handle(call, result) }
     }
@@ -63,11 +63,11 @@ final class ProPurchases {
   /// subscriptions are only needed once `proPlansProvider` in Dart sells them.
   /// The keys are the names of `ProPlan` in Dart, in their order on the paywall.
   nonisolated static let products: KeyValuePairs = [
-    "monthly": "uk.co.emergys.vaultnest.pro_monthly",
-    "yearly": "uk.co.emergys.vaultnest.pro_yearly",
+    "monthly": "uk.co.emergys.vaultberry.pro_monthly",
+    "yearly": "uk.co.emergys.vaultberry.pro_yearly",
     "lifetime": lifetime,
   ]
-  nonisolated static let lifetime = "uk.co.emergys.vaultnest.pro_lifetime"
+  nonisolated static let lifetime = "uk.co.emergys.vaultberry.pro_lifetime"
 
   /// The names of `BuyResult` in Dart.
   enum BuyResult: String { case bought, pending, cancelled, failed }

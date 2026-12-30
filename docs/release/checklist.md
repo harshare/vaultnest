@@ -6,8 +6,8 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 
 ### Decisions and accounts (the owner's)
 
-- [x] **Application id:** `uk.co.emergys.vaultnest`, in `app/android/app/build.gradle.kts`. It can never change after the first upload.
-- [ ] **Name** checked for trade marks.
+- [x] **Application id:** `uk.co.emergys.vaultberry`, in `app/android/app/build.gradle.kts`. It can never change after the first upload.
+- [ ] **Name**, "Vaultberry", checked for trade marks. Do this before creating the app in Play Console: its application id has the name in it.
 - [x] Play Console account for **Akshainie Limited**, of the type **Organization**, verified by Google. The company's name and address there have to stay the same as in the Dun & Bradstreet record, at [Companies House](https://find-and-update.company-information.service.gov.uk/company/11327657), and in the privacy policy and the terms.
 - [ ] Play Console doesn't ask for a closed test before production. Google states its rule about [at least 12 testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) only for new personal accounts.
 - [ ] Payments profile for the company, linked in Play Console. Selling Pro needs it.
@@ -33,7 +33,7 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 
 Google makes and keeps the key that signs what users install ([Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)). You keep an *upload key*, which proves that a bundle comes from you. If it is lost, Google can replace it.
 
-1. Run `cd app && tool/make_upload_key.sh`. It makes the key, `~/vaultnest-upload.jks`, with a random password that it writes to `app/android/key.properties`. Git ignores both. It prints the key's SHA-1 for Google Cloud, and never the password.
+1. Run `cd app && tool/make_upload_key.sh`. It makes the key, `~/vaultberry-upload.jks`, with a random password that it writes to `app/android/key.properties`. Git ignores both. It prints the key's SHA-1 for Google Cloud, and never the password.
 2. Keep a copy of both files in a password manager. **Never commit them**, and don't paste them into a chat.
 
 ### Google Cloud, for backup
@@ -50,7 +50,7 @@ Backup only works if the project knows the application id *and* the certificate 
 [An internal test](https://support.google.com/googleplay/android-developer/answer/9845334?hl=en) works before the listing, the declarations and the public policy are done. Purchases and backup can only be tested this way.
 
 1. Make the upload key (above) and the bundle: `cd app && tool/release.sh`.
-2. In Play Console, create the app with the package name `uk.co.emergys.vaultnest`, as a free app. The package name can never change.
+2. In Play Console, create the app with the package name `uk.co.emergys.vaultberry`, as a free app. The package name can never change.
 3. "Test and release > Testing > Internal testing": add the testers, upload `app-release.aab` and roll it out.
 4. Add Google's signing certificates to Google Cloud (above). They exist only after the first upload.
 5. Create and activate the product, and add the licence testers (below).
@@ -114,7 +114,7 @@ Not a build from your computer: Google signs it again, and backup and purchases 
 - [ ] A reminder for a document that expires today arrives.
 
 **Crash reports**
-- [ ] Turn them on. With the phone on a computer, run `adb shell am crash uk.co.emergys.vaultnest`, then open the app. The report is there, with nothing in it but the date, versions and places in the code.
+- [ ] Turn them on. With the phone on a computer, run `adb shell am crash uk.co.emergys.vaultberry`, then open the app. The report is there, with nothing in it but the date, versions and places in the code.
 - [ ] `adb logcat` shows nothing of ours while using the app. For that crash it shows "shell-induced crash", which is Android's doing (`docs/security-review.md`, 18).
 
 ### 4. Publish

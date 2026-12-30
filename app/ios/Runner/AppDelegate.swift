@@ -40,7 +40,7 @@ import UIKit
     reminders = Reminders(messenger: registrar.messenger())
     backup = Backup(messenger: registrar.messenger())
     let security = FlutterMethodChannel(
-      name: "vaultnest/security", binaryMessenger: registrar.messenger())
+      name: "vaultberry/security", binaryMessenger: registrar.messenger())
     security.setMethodCallHandler { [biometrics] call, result in
       let arguments = call.arguments as? [String: Any]
       let title = arguments?["title"] as? String ?? ""

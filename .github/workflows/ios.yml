@@ -77,5 +77,5 @@ jobs:
         if: success() || failure()
         run: |
           xcrun simctl install "$SIMULATOR" build/ios/iphonesimulator/Runner.app
-          xcrun simctl privacy "$SIMULATOR" grant photos-add uk.co.emergys.vaultnest
+          xcrun simctl privacy "$SIMULATOR" grant photos-add uk.co.emergys.vaultberry
           LIMIT=600 ../.github/annotate.sh flutter test integration_test/media_transfer_test.dart -d "$SIMULATOR"

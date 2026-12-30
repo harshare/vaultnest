@@ -59,7 +59,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 
 ## Project setup
 
-- Bundle id: `uk.co.emergys.vaultnest`, the same as on Android. It can't be changed once the app is in the App Store.
+- Bundle id: `uk.co.emergys.vaultberry`, the same as on Android. It can't be changed once the app is in the App Store.
 - Minimum iOS version is 15.0 today.
 - `Info.plist`: texts for Face ID, camera, microphone, location, and adding to and reading the photo library.
 - Capabilities: App Groups and Keychain sharing for the widget, background processing, in-app purchase.
@@ -82,6 +82,4 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 
 ## Decide first
 
-- Calculator disguise: leave it out on iOS, or offer neutral icons?
-- Should someone be able to move from Android to iPhone? That needs a shared backup storage.
 - Our own scanner and text recognition, or Apple's?

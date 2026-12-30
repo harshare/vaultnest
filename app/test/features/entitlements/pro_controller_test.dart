@@ -202,7 +202,7 @@ void main() {
 
   group('the channel to Android', () {
     TestWidgetsFlutterBinding.ensureInitialized();
-    const channel = MethodChannel('vaultnest/pro');
+    const channel = MethodChannel('vaultberry/pro');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 

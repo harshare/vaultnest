@@ -19,7 +19,7 @@ final class VaultCamera: NSObject {
   private var open: OpenCamera?
 
   init(messenger: FlutterBinaryMessenger, textures: FlutterTextureRegistry) {
-    channel = FlutterMethodChannel(name: "vaultnest/camera", binaryMessenger: messenger)
+    channel = FlutterMethodChannel(name: "vaultberry/camera", binaryMessenger: messenger)
     self.textures = textures
     super.init()
     channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }

@@ -52,7 +52,7 @@ final class MediaTransfer: NSObject {
   }
 
   init(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: "vaultnest/media", binaryMessenger: messenger)
+    channel = FlutterMethodChannel(name: "vaultberry/media", binaryMessenger: messenger)
     super.init()
     channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
   }

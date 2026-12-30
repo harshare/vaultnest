@@ -33,7 +33,7 @@ void main() {
       );
       addTearDown(() => root.delete(recursive: true));
 
-      const channel = MethodChannel('vaultnest/backup');
+      const channel = MethodChannel('vaultberry/backup');
       final service = PlatformBackupService();
       await channel.invokeMethod<void>('useStandIn');
       Future<List<Object?>> stored() async =>

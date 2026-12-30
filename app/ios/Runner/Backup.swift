@@ -16,7 +16,7 @@ final class Backup {
   private var restoring: DriveRemote?
 
   init(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: "vaultnest/backup", binaryMessenger: messenger)
+    channel = FlutterMethodChannel(name: "vaultberry/backup", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
     BackupRunner.shared.onProgress = throttled("backupProgress")
     BackupRunner.shared.onFinish = { [weak channel] in

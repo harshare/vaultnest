@@ -31,7 +31,7 @@ Config lives in `app/flutter_rust_bridge.yaml`. The Rust and Dart `flutter_rust_
 - `vault_core` forbids `unsafe`. `vault_bridge` denies it. Two places may opt in: the generated `frb_generated` module (FFI glue), and the JNI exports in `android.rs`, which need `#[unsafe(no_mangle)]` and contain no `unsafe` blocks.
 - **Nothing is logged.** `init_app` sets a silent panic hook instead of the bridge's defaults, which log everything. A panic reaches Dart as an exception with its text, and `VaultRepository` replaces it by `VaultError.internal`. The JNI exports throw a fixed text (`ThrowPlainly`). Release builds print no Flutter errors (`silence_logs.dart`). `app/test/no_leaks_test.dart` checks this.
 - `main()` calls `RustLib.init()` before `runApp`. `app/integration_test/vault_test.dart` checks the repository against the real Rust vault, and `app_flow_test.dart` drives the whole app with it, on a device or emulator. `app/test/bridge_host_test.dart` runs the app-flow checks on the host against `rust/target/release/libvault_bridge.*` (skipped if it isn't built; CI builds it).
-- The Android application id is `uk.co.emergys.vaultnest`. The code's package stays `com.example.vault`: Rust, the R8 rules and the manifest name it, and users never see it.
+- The Android application id is `uk.co.emergys.vaultberry`. The code's package stays `com.example.vault`: Rust, the R8 rules and the manifest name it, and users never see it.
 
 ## Dart side (`app/lib/src/vault/`)
 
@@ -77,7 +77,7 @@ encrypted blob ──> VaultStore::read_stream ──> JNI ──OutputStream─
 - **Locking doesn't wait for a transfer** (R5). Imports, exports and reads hold the store's read lock and check a flag at every chunk (`app/rust/src/shared.rs`); a lock request sets it, so they fail and clean up first. `prepare_import` writes the blobs and `commit_import` adds the record. An item prepared before a lock can't be committed after it. Kotlin asks for the current `Session` when the user acts and passes it along, so an import whose preview is still being made at the lock fails too, and can't end in another vault opened next. Locking also works after a panic left the lock poisoned.
 - **Deleting originals** always needs three yeses: the vault's copy must read back in full (`VaultStore::verify`), the user must agree in the app, and again on Android's own screen (`MediaStore.createDeleteRequest`, Android 11+). Offered only for items in the phone's own gallery.
   - The photo picker doesn't return gallery URIs. For its local provider, the last part of the picker URI is the gallery id. This isn't documented by Android, so it is used only for the exact URI shape we know, and Android shows the user the photos before deleting.
-- **Export** writes to `Pictures/Vaultnest`, `Movies/Vaultnest` or `Download/Vaultnest` after a warning that copies aren't encrypted. The file is hidden from other apps (`IS_PENDING`) until complete, and deleted if anything fails. If Android fails while publishing it, the file is emptied first, because it may already have been renamed out of reach of the delete. Before Android 10 the user picks a folder instead.
+- **Export** writes to `Pictures/Vaultberry`, `Movies/Vaultberry` or `Download/Vaultberry` after a warning that copies aren't encrypted. The file is hidden from other apps (`IS_PENDING`) until complete, and deleted if anything fails. If Android fails while publishing it, the file is emptied first, because it may already have been renamed out of reach of the delete. Before Android 10 the user picks a folder instead.
 
 ### In-vault camera (`VaultCamera.kt`, Android)
 
@@ -235,7 +235,7 @@ unlock, at most once a day while the user has Pro ──> "what does this user o
 - **Interrupted purchases:** before Google's screen opens, the app notes that it has to ask again. The next unlock finds the purchase and acknowledges it, or Google would refund it after 3 days. Payments that arrive later, such as cash, work the same way.
 - **No server, so no proof.** The app believes the Play Store app on the phone. Someone who controls their phone can fake that and get Pro without paying. They get no access to anyone's vault.
 - **To try the paywall** without products: `flutter run --dart-define=DEMO_STORE=true`, debug builds only (`demo_store.dart`, which the tests use too).
-- **On iOS** (`ProStore.swift`) StoreKit 2 does the same, with the ids `uk.co.emergys.vaultnest.pro_lifetime`, `.pro_yearly` and `.pro_monthly`.
+- **On iOS** (`ProStore.swift`) StoreKit 2 does the same, with the ids `uk.co.emergys.vaultberry.pro_lifetime`, `.pro_yearly` and `.pro_monthly`.
   - iOS keeps what was bought, signed by Apple, so asking works offline. "Restore purchases" also syncs with Apple, which may ask the user to sign in.
   - StoreKit can't be asked about a purchase that waits for a parent's approval, and doesn't tell of a refusal. So the app remembers when it was asked for, and stops waiting after a day.
   - StoreKit isn't used before Dart asks for something. An app that uses it at launch also never sees Apple's test store.
@@ -325,7 +325,7 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 - **Not in a vault that has a decoy** (see [The decoy](#the-decoy)).
 - **One per install:** enabling from another vault replaces the stored key. The first vault's slot stays in its header, but its key is gone, so the slot can't be used.
 - **Android 11+ only:** per-use `AUTH_BIOMETRIC_STRONG` keys need API 30. Older devices use the passphrase.
-- **Dart sees only status strings** over the `vaultnest/security` channel. `hasPlatformKey` reports only the open vault, so a decoy reveals nothing about another vault's settings.
+- **Dart sees only status strings** over the `vaultberry/security` channel. `hasPlatformKey` reports only the open vault, so a decoy reveals nothing about another vault's settings.
 - `androidx.biometric` is pinned to 1.1.0. 1.4.0 needs `compileSdk` 36.1, which the vendored cargokit Gradle plugin can't parse yet.
 
 ### Screens and photo import (`app/lib/src/features/`)
@@ -355,14 +355,14 @@ noBackupFilesDir/platform_key.v1 ──decrypt─────> platform key (32 
 
 - **Icon and name:** `Disguise.kt` enables one of two launcher activities: `MainActivity` or `CalculatorActivity`, an empty subclass with a calculator icon and the name "Calculator". The plan asked for `activity-alias` entries. Those would work for users, but `flutter run` and the integration tests only find a launcher entry on a real `<activity>`.
 - Android ends the activity whose entry is disabled. So the app locks the vault, switches and closes itself, which also takes the old card off the list of recent apps.
-- **What still says "vault":** the name and icon of the app as a whole (`android:label` and `android:icon` on `<application>`), which can't change at runtime. Android uses them in its app settings, and the name in permission prompts. In recent apps, the card shows the calculator icon, but Android's own launcher titles the menu behind that icon with the app's name and has TalkBack read "Vaultnest Calculator" ([`TaskUtils.getTitle`](https://android.googlesource.com/platform/packages/apps/Launcher3/+/master/quickstep/src/com/android/quickstep/TaskUtils.java)). A neutral name would fix that, but the undisguised app would then ask for the camera under a name its user doesn't know.
+- **What still says "vault":** the name and icon of the app as a whole (`android:label` and `android:icon` on `<application>`), which can't change at runtime. Android uses them in its app settings, and the name in permission prompts. In recent apps, the card shows the calculator icon, but Android's own launcher titles the menu behind that icon with the app's name and has TalkBack read "Vaultberry Calculator" ([`TaskUtils.getTitle`](https://android.googlesource.com/platform/packages/apps/Launcher3/+/master/quickstep/src/com/android/quickstep/TaskUtils.java)). A neutral name would fix that, but the undisguised app would then ask for the camera under a name its user doesn't know.
 - Android remembers the choice, even if the app's data is cleared. `main()` reads it before the first frame.
 - **The calculator** (`calculator.dart`) works like any other: operator precedence, percent, decimals, sign, backspace. While the app is disguised, the router shows it wherever it would show `/unlock`.
 - **Opening the vault:** at least 6 digits, nothing else, then `=`. The number is shown at once and the PIN is tried in the background. A wrong one is not reported, but counts for the [delays](#wrong-attempt-delays), so typing five long numbers and `=` in a row starts a wait.
 - **Holding `=`** shows the real unlock screen, for patterns, passphrases, biometrics, the recovery phrase and the countdown. Leaving the app or opening a vault puts the calculator back. This is not a secret: it is in the public source.
 - The disguise belongs to the phone, so every vault shows the same setting.
 - The PIN is visible while it is typed, and is an ordinary Dart string, as in `SecretTextField`.
-- With the disguise on, `flutter run` can't start the app. Turn it off first, or run `adb shell pm enable uk.co.emergys.vaultnest/com.example.vault.MainActivity`.
+- With the disguise on, `flutter run` can't start the app. Turn it off first, or run `adb shell pm enable uk.co.emergys.vaultberry/com.example.vault.MainActivity`.
 
 ### Large vaults
 
@@ -732,7 +732,7 @@ The same folder in Google Drive, the same files and the same steps as on Android
 
 ### Dart side (`features/backup/`)
 
-- `BackupService` is the platform channel `vaultnest/backup`: signing in, scheduling, progress and downloads. No secret goes through it. Settings, status and the restore's secret go through `VaultRepository`.
+- `BackupService` is the platform channel `vaultberry/backup`: signing in, scheduling, progress and downloads. No secret goes through it. Settings, status and the restore's secret go through `VaultRepository`.
 - `BackupScreen` is at `/backup`, `RestoreScreen` at `/unlock/restore` from the welcome screens. Both suspend the background lock only while Google's own screen is open.
 
 ## Sealed format v1 (`vault_core::aead`)

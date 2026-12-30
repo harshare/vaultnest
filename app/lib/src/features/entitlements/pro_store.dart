@@ -66,7 +66,7 @@ class StoreUnavailable implements Exception {
 /// (`ProStore.swift`). The app gives it nothing but
 /// the product to buy.
 class ProStore {
-  static const _channel = MethodChannel('vaultnest/pro');
+  static const _channel = MethodChannel('vaultberry/pro');
 
   /// Calls [onChanged] when a purchase changes outside of [buy], such as a
   /// payment that arrives later.
