@@ -107,13 +107,13 @@ void main() {
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
     expect(titles(tester), [
+      'Pro',
       'Encrypted backup',
       'Biometric unlock',
       'Change PIN, pattern or passphrase',
       'Get new recovery words',
       'Decoy vault',
       'Calculator disguise',
-      'Pro',
       'Crash reports',
       'Privacy policy',
       'Licences',
