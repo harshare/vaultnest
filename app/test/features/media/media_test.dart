@@ -196,11 +196,13 @@ void main() {
       expect(find.text('lease.pdf'), findsOneWidget);
 
       await tapText(tester, 'lease.pdf');
-      await tapText(tester, 'Export');
+      await tester.tap(find.byTooltip('Export'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, 'Export'));
       await tester.pumpAndSettle();
       expect(transfer.exported, ['lease.pdf']);
 
+      await back(tester);
       await back(tester);
       await back(tester);
       await tapText(tester, 'Photos & videos');

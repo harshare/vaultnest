@@ -118,7 +118,7 @@ In this order:
 5. **Backup and restore** (`core/src/backup/`): the manifest, generations, what a malicious storage provider can do, and what a restore accepts.
 6. **The decoy** (`core/src/store/decoy.rs`, "The decoy" in `architecture.md`): anything that differs between a decoy and an ordinary vault, on screen, in time or in the files.
 7. **The JNI boundary** (`app/rust/src/android.rs`, `platform.rs`) and `BiometricVault.kt`: the biometric key's path, Keystore flags and invalidation.
-8. **Decoders for untrusted input:** `image` and the page finder and text models (`scan`) run in the app's process, with the open vault. So do Android's own image, video and PDF decoders. A flaw in one could reach the keys. Would an isolated process be worth it?
+8. **Decoders for untrusted input:** `image` and the page finder and text models (`scan`) run in the app's process, with the open vault. So do the reader of Office files (`scan/src/office/`, in safe Rust), Android's image decoder, and Android's PDF renderer when a PDF is imported as a document. A flaw in one could reach the keys. PDFs that are opened from Files are drawn in an isolated process (`PdfService.kt`): check that it can reach nothing else. Would the same be worth it for the others?
 9. **Memory:** what is left after a lock. Dart strings, Flutter's image cache, the bridge's buffers and Android's camera buffers can't be wiped by us.
 10. **CameraX's internal hook** (`VaultMuxer.kt`): that no version in use writes a file.
 11. **Redaction** (`scan/src/redact.rs`): that nothing under the black areas survives in the finished file.
