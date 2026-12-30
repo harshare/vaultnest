@@ -5,6 +5,7 @@
 
 import 'api/documents.dart';
 import 'api/expiry.dart';
+import 'api/files.dart';
 import 'api/vault.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -126,7 +127,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ItemKind dco_decode_item_kind(dynamic raw);
 
   @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
   List<DateQuestion> dco_decode_list_date_question(dynamic raw);
+
+  @protected
+  List<OfficeLine> dco_decode_list_office_line(dynamic raw);
+
+  @protected
+  List<OfficeSection> dco_decode_list_office_section(dynamic raw);
 
   @protected
   List<PageArea> dco_decode_list_page_area(dynamic raw);
@@ -160,6 +170,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VaultItem> dco_decode_list_vault_item(dynamic raw);
+
+  @protected
+  OfficeKind dco_decode_office_kind(dynamic raw);
+
+  @protected
+  OfficeLine dco_decode_office_line(dynamic raw);
+
+  @protected
+  OfficeLineKind dco_decode_office_line_kind(dynamic raw);
+
+  @protected
+  OfficeSection dco_decode_office_section(dynamic raw);
+
+  @protected
+  OfficeText dco_decode_office_text(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -344,7 +369,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ItemKind sse_decode_item_kind(SseDeserializer deserializer);
 
   @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
   List<DateQuestion> sse_decode_list_date_question(
+      SseDeserializer deserializer);
+
+  @protected
+  List<OfficeLine> sse_decode_list_office_line(SseDeserializer deserializer);
+
+  @protected
+  List<OfficeSection> sse_decode_list_office_section(
       SseDeserializer deserializer);
 
   @protected
@@ -380,6 +415,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VaultItem> sse_decode_list_vault_item(SseDeserializer deserializer);
+
+  @protected
+  OfficeKind sse_decode_office_kind(SseDeserializer deserializer);
+
+  @protected
+  OfficeLine sse_decode_office_line(SseDeserializer deserializer);
+
+  @protected
+  OfficeLineKind sse_decode_office_line_kind(SseDeserializer deserializer);
+
+  @protected
+  OfficeSection sse_decode_office_section(SseDeserializer deserializer);
+
+  @protected
+  OfficeText sse_decode_office_text(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -575,8 +625,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_item_kind(ItemKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_date_question(
       List<DateQuestion> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_office_line(
+      List<OfficeLine> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_office_section(
+      List<OfficeSection> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_page_area(List<PageArea> self, SseSerializer serializer);
@@ -619,6 +680,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_vault_item(
       List<VaultItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_office_kind(OfficeKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_office_line(OfficeLine self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_office_line_kind(
+      OfficeLineKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_office_section(OfficeSection self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_office_text(OfficeText self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);

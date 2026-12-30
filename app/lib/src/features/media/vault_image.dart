@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:vault/src/features/files/pdf_reader.dart';
 import 'package:vault/src/rust/api/documents.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_repository.dart';
@@ -45,6 +46,11 @@ class VaultImage extends ImageProvider<VaultImage> {
           ('safe page', copy, page),
           () => repository.safePage(copy, page),
         );
+
+  /// A page of an imported PDF, counted from 0. Its longest side has [side]
+  /// pixels.
+  VaultImage.pdfPage(OpenPdf pdf, int page, {required int side})
+      : this._(('pdf page', pdf, page), () => pdf.page(page, side: side));
 
   /// The whole photo, scaled down if it is very large.
   static ImageProvider<Object> photo(VaultRepository repository, String id) =>
