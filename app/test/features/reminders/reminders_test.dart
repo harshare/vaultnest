@@ -313,6 +313,21 @@ void main() {
     expect(find.textContaining('disguised as a calculator'), findsOneWidget);
   });
 
+  testWidgets(
+    'on iPhone there is no widget, and it says what iOS keeps',
+    (tester) async {
+      await startWith(tester, {'Passport': 12});
+      await openReminders(tester);
+      expect(find.textContaining('widget'), findsNothing);
+      await tapText(tester, remind);
+      expect(reminders.plan, isNotNull);
+      expect(find.textContaining('and not encrypted'), findsOneWidget);
+      expect(find.textContaining('widget'), findsNothing);
+      expect(find.textContaining('Android'), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   testWidgets('phones without them show no settings', (tester) async {
     reminders.allowed = null;
     await startWith(tester, {'Passport': 12});

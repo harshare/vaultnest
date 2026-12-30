@@ -10,6 +10,7 @@ import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/reminders/reminder_service.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
+import 'package:vault/src/on_iphone.dart';
 import 'package:vault/src/rust/api/expiry.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
@@ -46,7 +47,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     setState(() => _busy = true);
     try {
       if (remind ?? false) {
-        // Android's question puts the app in the background.
+        // The phone's question puts the app in the background.
         final allowed = await container
             .read(vaultControllerProvider.notifier)
             .whileAway(container.read(reminderServiceProvider).request);
@@ -103,12 +104,12 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     final enabled = !_busy && !hasDecoy;
     final theme = Theme.of(context).textTheme;
     final days = {...settings.daysBefore};
-    final withNames = settings.widget == ExpiryWidget.names;
     return [
       if (hasDecoy)
-        const _Note(
-          'Reminders and the widget are off for this vault as long as it has '
-          "a decoy. They would be about documents that aren't in the decoy, "
+        _Note(
+          'Reminders ${hasExpiryWidget ? 'and the widget ' : ''}are off for '
+          'this vault as long as it has a decoy. '
+          "They would be about documents that aren't in the decoy, "
           'and give this vault away. You can turn them on in the decoy. '
           'Documents still shows here what expires soon.',
         ),
@@ -120,7 +121,8 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         ),
       if (ref.watch(remindersAllowedProvider).value == false && !hasDecoy)
         _Note(
-          "Android doesn't let this app show notifications"
+          "${onIPhone ? 'iOS' : 'Android'} doesn't let this app show "
+          'notifications'
           '${settings.remind ? ', so you get no reminders' : ' yet'}.',
           action: TextButton(
             onPressed: () =>
@@ -133,10 +135,10 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         onChanged:
             enabled ? (on) => unawaited(_save(settings, remind: on)) : null,
         title: const Text('Remind me before documents expire'),
-        subtitle: const Text(
+        subtitle: Text(
           'A notification says that a document expires, but never which one '
-          'or what kind. It comes in the morning, or later if Android is '
-          'saving battery.',
+          'or what kind. It comes in the morning'
+          '${onIPhone ? '' : ', or later if Android is saving battery'}.',
         ),
       ),
       if (settings.remind)
@@ -175,6 +177,31 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
             ],
           ),
         ),
+      if (hasExpiryWidget) ..._widgetChoices(settings, enabled: enabled),
+      if (!hasDecoy)
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(_whatIsKept(settings), style: theme.bodySmall),
+        ),
+    ];
+  }
+
+  static String _whatIsKept(ExpirySettings settings) => onIPhone
+      ? 'For this, iOS keeps the days on which to remind you outside the '
+          'vault, and not encrypted. It gets nothing else: no names, and not '
+          'how many documents. With reminders off, they are deleted.'
+      : 'For this, the expiry dates '
+          '${settings.widget == ExpiryWidget.names ? 'and names ' : ''}are '
+          'also kept outside the vault, encrypted with a key that stays on '
+          "this phone. That is weaker than the vault's own protection. With "
+          'reminders off and the widget on "Nothing", they are deleted.';
+
+  List<Widget> _widgetChoices(
+    ExpirySettings settings, {
+    required bool enabled,
+  }) {
+    final theme = Theme.of(context).textTheme;
+    return [
       const Divider(),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -218,17 +245,6 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
           },
         ),
       ),
-      if (!hasDecoy)
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            'For this, the expiry dates ${withNames ? 'and names ' : ''}are '
-            'also kept outside the vault, encrypted with a key that stays on '
-            "this phone. That is weaker than the vault's own protection. With "
-            'reminders off and the widget on "Nothing", they are deleted.',
-            style: theme.bodySmall,
-          ),
-        ),
     ];
   }
 }

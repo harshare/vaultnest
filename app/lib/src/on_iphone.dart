@@ -14,5 +14,5 @@ String get storeNameFirst => onIPhone ? 'The App Store' : 'Google Play';
 /// or advertise it. Each one goes once it is written.
 bool get hasCamera => !onIPhone;
 bool get hasBackup => !onIPhone;
-bool get hasReminders => !onIPhone;
+bool get hasExpiryWidget => !onIPhone;
 bool get hasDisguise => !onIPhone;

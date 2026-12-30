@@ -10,6 +10,7 @@
 		5A17E00A2EE0000000000002 /* Products.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 5A17E00A2EE0000000000001 /* Products.storekit */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* ProPurchasesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* ProPurchasesTests.swift */; };
+		5A17E00C2EE0000000000002 /* ReminderPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E00C2EE0000000000001 /* ReminderPlanTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		5A17E0002EE0000000000002 /* VaultNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0002EE0000000000001 /* VaultNative.swift */; };
 		5A17E0012EE0000000000002 /* LibraryStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0012EE0000000000001 /* LibraryStream.swift */; };
@@ -28,6 +29,7 @@
 		5A17E0072EE0000000000002 /* HardwareKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0072EE0000000000001 /* HardwareKey.swift */; };
 		5A17E0082EE0000000000002 /* SafeCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0082EE0000000000001 /* SafeCopy.swift */; };
 		5A17E0092EE0000000000002 /* ProStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0092EE0000000000001 /* ProStore.swift */; };
+		5A17E00B2EE0000000000002 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E00B2EE0000000000001 /* Reminders.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,6 +62,7 @@
 		1B6658BB038E5F2D36964D79 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		2524D12136E85ECA20722FD6 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* ProPurchasesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProPurchasesTests.swift; sourceTree = "<group>"; };
+		5A17E00C2EE0000000000001 /* ReminderPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderPlanTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		410D769AC6A655310683AF0A /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
@@ -90,6 +93,7 @@
 		5A17E0072EE0000000000001 /* HardwareKey.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HardwareKey.swift; sourceTree = "<group>"; };
 		5A17E0082EE0000000000001 /* SafeCopy.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SafeCopy.swift; sourceTree = "<group>"; };
 		5A17E0092EE0000000000001 /* ProStore.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProStore.swift; sourceTree = "<group>"; };
+		5A17E00B2EE0000000000001 /* Reminders.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -131,6 +135,7 @@
 			isa = PBXGroup;
 			children = (
 				331C807B294A618700263BE5 /* ProPurchasesTests.swift */,
+				5A17E00C2EE0000000000001 /* ReminderPlanTests.swift */,
 				5A17E00A2EE0000000000001 /* Products.storekit */,
 			);
 			path = RunnerTests;
@@ -199,6 +204,7 @@
 				5A17E0072EE0000000000001 /* HardwareKey.swift */,
 				5A17E0082EE0000000000001 /* SafeCopy.swift */,
 				5A17E0092EE0000000000001 /* ProStore.swift */,
+				5A17E00B2EE0000000000001 /* Reminders.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -416,6 +422,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				331C808B294A63AB00263BE5 /* ProPurchasesTests.swift in Sources */,
+				5A17E00C2EE0000000000002 /* ReminderPlanTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -434,6 +441,7 @@
 				5A17E0072EE0000000000002 /* HardwareKey.swift in Sources */,
 				5A17E0082EE0000000000002 /* SafeCopy.swift in Sources */,
 				5A17E0092EE0000000000002 /* ProStore.swift in Sources */,
+				5A17E00B2EE0000000000002 /* Reminders.swift in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

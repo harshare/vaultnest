@@ -393,9 +393,9 @@ String? _explanation(ProFeature? feature) => switch (feature) {
       ProFeature.textSearch =>
         'It finds a document by any word on its pages. Searching by name is '
             'free.',
-      ProFeature.reminders =>
-        'A notification before a document expires, and a widget for your home '
-            'screen. "Expiring soon" at the top of your documents is free.',
+      ProFeature.reminders => 'A notification before a document expires'
+          '${hasExpiryWidget ? ', and a widget for your home screen' : ''}. '
+          '"Expiring soon" at the top of your documents is free.',
       ProFeature.safeCopy =>
         'Black out parts of the pages, and print on the copy what it is '
             'for. Exporting the document as it is stays free.',
@@ -442,7 +442,13 @@ class _Comparison extends StatelessWidget {
           ('Decoy vault', false, true),
           if (hasDisguise) ('Calculator disguise', false, true),
           ('Search the text in documents', false, true),
-          if (hasReminders) ('Expiry reminders and widget', false, true),
+          (
+            hasExpiryWidget
+                ? 'Expiry reminders and widget'
+                : 'Expiry reminders',
+            false,
+            true,
+          ),
           ('Safe copies of documents', false, true),
         ])
           TableRow(

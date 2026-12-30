@@ -88,7 +88,8 @@ void main() {
       expect(find.textContaining('Google'), findsNothing);
       await tapText(tester, 'Pro');
       expect(find.text('Safe copies of documents'), findsOneWidget);
-      for (final missing in ['amera', 'backup', 'Calculator', 'reminders']) {
+      expect(find.text('Expiry reminders'), findsOneWidget);
+      for (final missing in ['amera', 'backup', 'Calculator', 'widget']) {
         expect(find.textContaining(missing), findsNothing, reason: missing);
       }
       expect(find.textContaining('Google'), findsNothing);

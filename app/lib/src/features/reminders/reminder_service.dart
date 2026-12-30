@@ -6,8 +6,9 @@ import 'package:vault/src/rust/api/expiry.dart';
 /// given if the user wants names on the widget.
 typedef Expiring = ({int day, String? name});
 
-/// Reminders and the home screen widget (`Expiry.kt`). They work while the
-/// vault is locked, so they get what they need while it is open.
+/// Reminders and the home screen widget (`Expiry.kt`; on iOS only reminders,
+/// `Reminders.swift`). They work while the vault is locked, so they get what
+/// they need while it is open.
 class ReminderService {
   static const _channel = MethodChannel('vaultnest/reminders');
 
@@ -17,14 +18,14 @@ class ReminderService {
     try {
       return await _channel.invokeMethod<bool>('isAllowed');
     } on MissingPluginException {
-      return null; // iOS for now, tests
+      return null; // tests
     } on PlatformException {
       return null;
     }
   }
 
-  /// Asks the user to allow notifications, unless they did before. Android
-  /// may not ask again after a refusal; then only [openSettings] helps.
+  /// Asks the user to allow notifications, unless they did before. The
+  /// phone may not ask again after a refusal; then only [openSettings] helps.
   Future<bool> request() async {
     try {
       return await _channel.invokeMethod<bool>('request') ?? false;
@@ -35,7 +36,7 @@ class ReminderService {
     }
   }
 
-  /// Opens the app's notifications in Android's settings.
+  /// Opens the app's notifications in the phone's settings.
   Future<void> openSettings() => _call('openSettings');
 
   /// Replaces what is planned with the open vault's.

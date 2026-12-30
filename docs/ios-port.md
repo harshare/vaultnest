@@ -16,7 +16,7 @@ Tried by hand in the simulator (iOS 27.3): creating a vault, importing photos, v
 - The vaults' directory is left out of iCloud and computer backups.
 - `HardwareKey.swift`: a PIN needs keys from this phone's Secure Enclave.
 
-**Before any release:** try Face ID and the PIN's keys on a real iPhone. Say in the privacy policy, which the app shows, what Apple does instead of Google.
+**Before any release:** try Face ID and the PIN's keys on a real iPhone. Say in the privacy policy, which the app shows, what Apple does instead of Google, and that iOS keeps the days of reminders unencrypted.
 
 ## What carries over
 
@@ -48,7 +48,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 | `VaultPlayer.kt` (written) | `AVPlayer` with an `AVAssetResourceLoaderDelegate` over `VaultStore::read_at` | |
 | `Disguise.kt`: calculator icon and name | **Alternate app icons**, `setAlternateIconName` | Only the icon can change. **The name under it can't**, and iOS shows a message when it changes. A calculator icon over the name "Vaultnest" fools nobody. Apple also rejects apps with hidden features (App Review Guideline 2.3.1), so ask before building. Likely outcome: neutral icons, no calculator |
 | `ProStore.kt` (written) | **StoreKit 2** behind `ProStore` in Dart | The products have to be set up in App Store Connect with the ids in `ProStore.swift`. `Transaction.currentEntitlements` is signed and works offline. A purchase on one system doesn't count on the other, because there are no accounts: say so before someone buys. "Restore purchases" is required. Family sharing is a choice per product |
-| `Expiry*.kt`: reminders | `UNUserNotificationCenter`, planned ahead | No daily worker to rely on. iOS keeps the planned dates itself, unencrypted for whoever can read the phone's files. That is weaker than on Android (R2): use days without context and generic text, and write it into the threat model. At most 64 can be waiting |
+| `Expiry*.kt`: reminders (written) | `UNUserNotificationCenter`, planned ahead | No daily worker to rely on. iOS keeps the planned dates itself, unencrypted for whoever can read the phone's files. That is weaker than on Android (R2), so it gets only the days and one text for all of them. At most 64 can be waiting. Check on a real iPhone what happens to a reminder while the phone is off |
 | `ExpiryWidgetProvider.kt` | **WidgetKit** extension in SwiftUI | A separate process: it needs an App Group and a shared Keychain item to read the encrypted plan. The timeline refreshes daily |
 | `SafeCopy.kt` (written) | `UIActivityViewController` with an item provider that hands over data from memory | iOS wrote nothing in the app's own folder. An app that wants a file, such as Files, gets one in its own |
 | `FLAG_SECURE` | A cover on `sceneWillResignActive` hides the app switcher's preview | **iOS can't block screenshots.** The app only learns of one afterwards (`userDidTakeScreenshotNotification`), and `isCaptured` tells of a recording. Change the texts in the app and the store that say screenshots are blocked |
@@ -70,7 +70,7 @@ Swift's `Data` can't be wiped for sure. Use `UnsafeMutableRawBufferPointer` and 
 1. Swift to Rust, Keychain biometrics, app switcher cover. Import, export and player. After this it is a usable vault.
 2. CloudKit backup, with the backup and restore test on two real iPhones.
 3. Camera and scanner.
-4. Reminders, widget.
+4. Widget.
 5. App Store privacy answers, texts and screenshots. TestFlight.
 
 ## Decide first

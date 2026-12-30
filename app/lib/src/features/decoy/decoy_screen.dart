@@ -210,15 +210,14 @@ class _DecoyScreenState extends ConsumerState<DecoyScreen> {
             'Biometric unlock will be off for this vault as long as it has a '
             'decoy. You can turn it on in the decoy.',
           ),
-          if (hasReminders) ...[
-            const SizedBox(height: 16),
-            const Text(
-              'So will reminders and the widget for documents that expire: '
-              "they would be about documents that aren't in the decoy. "
-              'Notifications that Android has shown before can stay in its '
-              'notification history for a day.',
-            ),
-          ],
+          const SizedBox(height: 16),
+          Text(
+            'So will reminders ${hasExpiryWidget ? 'and the widget ' : ''}for '
+            'documents that expire: they would be about documents that '
+            "aren't in the decoy."
+            '${onIPhone ? '' : ' Notifications that Android has shown before '
+                'can stay in its notification history for a day.'}',
+          ),
           const SizedBox(height: 16),
           const _Limits(),
           const SizedBox(height: 24),

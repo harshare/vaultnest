@@ -197,7 +197,10 @@ once a day: ExpiryWorker ──decrypts the plan──> notifications due today,
 - **With a decoy:** there is one plan for the phone, and it belongs to the vault without a decoy of its own. See [The decoy](#the-decoy). A vault that has one never touches the plan, not even to clear it.
 - **With the disguise:** no notifications, and the widget's receiver is disabled, which takes it off the home screen and the list of widgets. After turning the disguise off, the user has to add the widget again. Reminders that came up meanwhile are not made up for.
 - **"Expiring soon"** at the top of the documents is there in every vault. It goes from 90 days ahead to 30 days after.
-- iOS has neither yet. It has to schedule notifications ahead of time, and a WidgetKit widget.
+- **On iOS** (`Reminders.swift`) there are reminders, but no widget yet.
+  - iOS can't be relied on to run the app every day, so all reminders are planned ahead, again at every unlock. It keeps them unencrypted in a file of its own (`PendingNotifications.plist`; we looked at it in the simulator). So it gets only the days to remind on, at 9:00 by the phone's clock, each once however many documents it is for. The text is always the same.
+  - `ReminderPlan` has the logic, and `ReminderPlanTests` tests it. iOS keeps at most 64: the soonest are planned, the rest at a later unlock.
+  - A reminder for today that is new after 9:00 isn't made up for. The user has just opened the vault, where "Expiring soon" shows the document.
 
 ### Pro (`features/entitlements/`, `ProStore.kt`)
 

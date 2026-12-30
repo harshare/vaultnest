@@ -38,7 +38,7 @@ final FutureProvider<bool?> remindersAllowedProvider =
   return await ref.watch(reminderServiceProvider).isAllowed();
 });
 
-/// Hands the open vault's dates to Android, whenever a vault is opened and
+/// Hands the open vault's dates to the phone, whenever a vault is opened and
 /// when its documents or settings change. That also covers a restore.
 ///
 /// A vault with a decoy never touches what is planned: it can't have
