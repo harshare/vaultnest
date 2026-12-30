@@ -224,7 +224,7 @@ once a day: ExpiryWorker ──decrypts the plan──> notifications due today,
 
 ```
 paywall ──plan──> ProStore.kt ──product id──> Play Store app on the phone ──> Google
-unlock, at most once a day while the user has Pro ──> "what does this user own?" ──> remembered on the phone
+first unlock after an install, then at most once a day while the user has Pro ──> "what does this user own?" ──> remembered on the phone
 ```
 
 - **One product for now:** a one-time purchase, `pro_lifetime` in the Play Console. The price comes from Google Play in the user's currency; none is in the app.
@@ -236,6 +236,7 @@ unlock, at most once a day while the user has Pro ──> "what does this user o
 - **When Pro ends,** what is there stays: every item, a decoy, the disguise, and reminders that are on, also for documents added later. A missed passport would be too high a price.
 - **What is remembered** (preferences `pro`, not encrypted): nothing, subscription or lifetime, when Google Play last said so, and whether to ask again. It says nothing about a vault, and is the same for all of them, so a decoy shows the same.
 - **Offline:** a one-time purchase goes on for good, a subscription for 30 days after the last answer. Google Play doesn't tell the app when a subscription ends.
+- **After a reinstall or on a new phone** Pro comes back by itself: the first time a vault is opened, the app asks Google Play what the user owns. Without an answer it asks again at each unlock. The first "nothing" is checked once more at the next unlock, because the Play Store app may not know of the purchase yet. After that, someone without Pro is not asked about again until they open the paywall.
 - **Interrupted purchases:** before Google's screen opens, the app notes that it has to ask again. The next unlock finds the purchase and acknowledges it, or Google would refund it after 3 days. Payments that arrive later, such as cash, work the same way.
 - **No server, so no proof.** The app believes the Play Store app on the phone. Someone who controls their phone can fake that and get Pro without paying. They get no access to anyone's vault.
 - **To try the paywall** without products: `flutter run --dart-define=DEMO_STORE=true`, debug builds only (`demo_store.dart`, which the tests use too).
@@ -244,8 +245,8 @@ unlock, at most once a day while the user has Pro ──> "what does this user o
 #### What the store learns
 
 - **Not RevenueCat.** The plan named it. We read version 11.10.1 of its Android SDK (`HTTPClient.kt`, `Backend.kt`). It never sees vault content or file names. But it contacts its servers when the app starts, with a random id that stays the same, the phone's model and brand, Android and app version, languages and store country; a purchase adds the purchase token, product and price. RevenueCat keeps a purchase history for each id, and [says](https://www.revenuecat.com/docs/platform-resources/google-platform-resources/google-plays-data-safety) that it also uses it for analytics. Usage reports are off, but can be turned on from its servers. That breaks R10.
-- **The app opens no connection.** The billing library talks to the Play Store app on the phone, and that to Google. It isn't contacted before the user opens the paywall.
-- **Google learns** which Google account bought which product of this app, and when the app asks about it: at most about once a day while the user has Pro. The app passes on the product id and nothing else, no account or vault id. The purchase shows in the user's Google Play order history, with the app's name also while the app is disguised. The paywall says so.
+- **The app opens no connection.** The billing library talks to the Play Store app on the phone, and that to Google. It isn't contacted before a vault is open.
+- **Google learns** which Google account bought which product of this app, and when the app asks about it: when a vault is first opened after an install (twice if the answer is "nothing"), when the paywall opens, and at most about once a day while the user has Pro. The app passes on the product id and nothing else, no account or vault id. The purchase shows in the user's Google Play order history, with the app's name also while the app is disguised. The paywall says so.
 - **The library's own reports are cut off.** It sends Google how it is used, through a library called "datatransport". That one looks in the manifest for where to send things, and drops every report if it finds nothing. `AndroidManifest.xml` removes the entry, and `no_network_test.dart` checks that. We read this in the code of billing 9.2.1 and datatransport 3.1.8: check again when raising the version.
 
 ### Home screen and menu (`features/home/`)

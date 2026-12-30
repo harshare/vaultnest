@@ -36,8 +36,9 @@ class ProStatus {
 /// Whether the user has Pro. It belongs to the phone and its Google account,
 /// not to a vault, so it looks the same in a decoy.
 ///
-/// The store is only asked once the user has something to do with it: on the
-/// paywall, and after that at most once a day while they have Pro.
+/// The store is asked when a vault is first opened after an install, so that
+/// Pro comes back by itself, and on the paywall. After that at most once a day
+/// while they have Pro, and not at all without it.
 final NotifierProvider<ProController, ProStatus> proProvider =
     NotifierProvider<ProController, ProStatus>(ProController.new);
 
@@ -71,8 +72,14 @@ class ProController extends Notifier<ProStatus> {
 
   Future<void> _checkIfDue() async {
     await ready;
+    if (!ref.mounted) return;
     final record = _record;
-    if (!ref.mounted || record == null) return;
+    // A new install, or the store has never answered. Pro may have been bought
+    // before a reinstall or on another phone.
+    if (record == null) {
+      await refresh();
+      return;
+    }
     final age = _now.difference(record.confirmedAt);
     final isDue = record.owned != Owned.nothing &&
         // Negative if the phone's clock was set back.
@@ -86,11 +93,14 @@ class ProController extends Notifier<ProStatus> {
     try {
       final answer = await _store.owned();
       if (!ref.mounted) return true;
+      // Right after an install, the store may not know of a purchase yet. So
+      // the first "nothing" is checked once more, at the next unlock.
+      final isFirstNothing = _record == null && answer.owned == Owned.nothing;
       await _remember(
         ProRecord(
           owned: answer.owned,
           confirmedAt: _now,
-          askAgain: !answer.settled,
+          askAgain: !answer.settled || isFirstNothing,
         ),
         isPending: answer.pending,
       );

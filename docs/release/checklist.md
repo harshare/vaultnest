@@ -102,7 +102,7 @@ Not a build from your computer: Google signs it again, and backup and purchases 
 - [ ] As a licence tester: buy the one-time purchase. Pro turns on, and no subscription is offered.
 - [ ] Refund it in Play Console: everything can still be opened and exported, and new Pro actions ask again.
 - [ ] Play Console shows no more about an order than the privacy policy says under "Buying Pro".
-- [ ] Delete and install the app: "Restore purchases" works.
+- [ ] Delete and install the app, and restore the backup: Pro is on soon after the vault opens, without opening the Pro page. "Restore purchases" works too.
 
 **Camera, unlocking, screen**
 - [ ] Photo and video with the in-vault camera, front and back. Nothing appears in the gallery.

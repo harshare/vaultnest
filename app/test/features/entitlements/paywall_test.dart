@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/camera/camera_screen.dart';
 import 'package:vault/src/features/entitlements/demo_store.dart';
 import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/free_usage.dart';
 import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/entitlements/pro_controller.dart';
 import 'package:vault/src/features/entitlements/pro_store.dart';
@@ -78,11 +79,10 @@ void main() {
     await start(tester);
     await unlock(tester);
     expect(find.byType(PaywallScreen), findsNothing);
-    expect(store.asked, 0);
 
     await tapInMenu(
       tester,
-      'No limits, and more ways to protect your vault',
+      'Get Pro',
     );
     expect(paywall('Keep everything in your vault'), findsOneWidget);
     for (final text in [
@@ -106,6 +106,121 @@ void main() {
     expect(find.text('You have Pro'), findsOneWidget);
     expect(find.text('Manage in Google Play'), findsNothing);
     expect(container.read(proProvider).owned, Owned.lifetime);
+  });
+
+  testWidgets('after a reinstall, the home screen shows no Pro label', (
+    tester,
+  ) async {
+    store.has = Owned.lifetime;
+    await start(tester);
+    await unlock(tester);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
+    await tapText(tester, 'Camera');
+    expect(find.byType(CameraScreen), findsOneWidget);
+  });
+
+  testWidgets('what the Pro page finds reaches the home screen, for good', (
+    tester,
+  ) async {
+    store
+      ..has = Owned.lifetime
+      ..reachable = false;
+    await start(tester);
+    await unlock(tester);
+    expect(find.text('Pro'), findsOneWidget);
+    store.reachable = true;
+    await tapInMenu(
+      tester,
+      'Get Pro',
+    );
+    expect(find.text('You have Pro'), findsOneWidget);
+    await back(tester);
+    await back(tester);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
+    // It was saved, not just shown.
+    expect(store.saved!.owned, Owned.lifetime);
+  });
+
+  testWidgets('a slow answer reaches the open home screen by itself', (
+    tester,
+  ) async {
+    store
+      ..has = Owned.lifetime
+      ..delay = const Duration(seconds: 5);
+    await start(tester);
+    await unlock(tester);
+    expect(find.text('Pro'), findsOneWidget);
+    expect(find.textContaining('Get Pro'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
+    expect(find.textContaining('Get Pro'), findsNothing);
+  });
+
+  testWidgets('a slow answer reaches the open menu by itself', (
+    tester,
+  ) async {
+    store
+      ..has = Owned.lifetime
+      ..delay = const Duration(seconds: 5);
+    await start(tester);
+    await unlock(tester);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('On. No limits, and every feature'), findsNothing);
+    expect(find.text('Get Pro'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('On. No limits, and every feature'), findsOneWidget);
+    expect(find.textContaining('Get Pro'), findsNothing);
+    await back(tester);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
+  });
+
+  testWidgets('a slow answer clears the usage line above an open list', (
+    tester,
+  ) async {
+    store
+      ..has = Owned.lifetime
+      ..delay = const Duration(seconds: 5);
+    await start(tester);
+    await unlock(tester);
+    await tapText(tester, 'Photos & videos');
+    expect(find.text('Get Pro'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byType(FreeUsageBar), findsOneWidget);
+    expect(find.text('Get Pro'), findsNothing);
+    expect(find.textContaining('of 75'), findsNothing);
+  });
+
+  testWidgets('a slow answer on the Pro page reaches the home screen', (
+    tester,
+  ) async {
+    store
+      ..has = Owned.lifetime
+      ..reachable = false;
+    await start(tester);
+    await unlock(tester);
+    store
+      ..reachable = true
+      ..delay = const Duration(seconds: 5);
+    await tapInMenu(
+      tester,
+      'Get Pro',
+    );
+    expect(find.text('You have Pro'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('You have Pro'), findsOneWidget);
+    await back(tester);
+    await back(tester);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Pro'), findsNothing);
   });
 
   testWidgets(

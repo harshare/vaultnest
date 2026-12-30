@@ -46,13 +46,57 @@ void main() {
     now = DateTime(2026, 12, 22, 12);
   });
 
-  test('without Pro there are limits, and the store is never asked', () async {
+  test(
+      'without Pro there are limits, and the store is left alone after two '
+      'answers', () async {
     await start();
+    expect(store.asked, 0, reason: 'not before a vault is open');
     await unlock();
     final free = container.read(entitlementsProvider);
     expect((free.isPro, free.mediaLimit, free.documentLimit), (false, 75, 2));
-    expect(store.asked, 0);
+    expect(store.asked, 1);
+    await unlock();
+    expect(store.asked, 2);
+    now = now.add(const Duration(days: 400));
+    await unlock();
+    await start();
+    await unlock();
+    expect(store.asked, 2);
+  });
+
+  test('after a reinstall, Pro comes back when a vault is opened', () async {
+    store.has = Owned.lifetime;
+    await start();
+    expect(isPro(), isFalse);
+    await unlock();
+    expect(isPro(), isTrue);
+    await unlock();
+    expect(store.asked, 1);
+  });
+
+  test('after a reinstall offline, every unlock asks until the store answers',
+      () async {
+    store
+      ..has = Owned.lifetime
+      ..reachable = false;
+    await start();
+    await unlock();
+    await unlock();
+    expect((isPro(), store.asked), (false, 2));
     expect(store.saved, isNull);
+    await start();
+    store.reachable = true;
+    await unlock();
+    expect(isPro(), isTrue);
+  });
+
+  test('a store that learns of the purchase late is asked again', () async {
+    await start();
+    await unlock();
+    expect(isPro(), isFalse);
+    store.has = Owned.lifetime;
+    await unlock();
+    expect(isPro(), isTrue);
   });
 
   test('buying Pro lifts the limits, also after a restart offline', () async {
