@@ -7,10 +7,11 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 ### Decisions and accounts (the owner's)
 
 - [x] **Application id:** `uk.co.emergys.vaultberry`, in `app/android/app/build.gradle.kts`. It can never change after the first upload.
-- [ ] **Name**, "Vaultberry", checked for trade marks. Do this before creating the app in Play Console: its application id has the name in it.
+- [x] **Name**, "Vaultberry", searched in the UK trade mark register on 30 December 2026. The closest mark is VAULT BOY, UK00918168692, in classes 9 and 41.
+- [ ] A solicitor asked whether VAULT BOY is a reason not to launch under that name. Do this before the production release.
 - [x] Play Console account for **Akshainie Limited**, of the type **Organization**, verified by Google. The company's name and address there have to stay the same as in the Dun & Bradstreet record, at [Companies House](https://find-and-update.company-information.service.gov.uk/company/11327657), and in the privacy policy and the terms.
 - [ ] Play Console doesn't ask for a closed test before production. Google states its rule about [at least 12 testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) only for new personal accounts.
-- [ ] Payments profile for the company, linked in Play Console. Selling Pro needs it.
+- [x] Payments profile for the company, linked in Play Console. Selling Pro needs it.
 - [x] Price for Pro: **£34.99**, paid once. The first release sells **only the one-time purchase**. Subscriptions come later, if at all: contracts made from 1 January 2027 fall under the [UK's subscription rules](https://assets.publishing.service.gov.uk/media/6acf97da2de3184ccf8b814e/subscription-contracts-rules-guidance.pdf), so the terms, the privacy policy and the reminders need work first.
 - [ ] `docs/privacy-policy.md` and `docs/terms.md` are final, with nothing left in [square brackets], and have public pages on www.emergys.co.uk, not PDFs. No lawyer has reviewed them. A short paid review is recommended before the first sale, mainly of "Our responsibility" and refunds in the terms.
 - [x] www.emergys.co.uk shows the company's name, that it is registered in England and Wales, its number and its registered office. [The law asks for that](https://www.legislation.gov.uk/uksi/2015/17) on every company website.
@@ -42,8 +43,8 @@ Backup only works if the project knows the application id *and* the certificate 
 
 - [ ] the debug key, for development
 - [ ] the upload key, for builds installed directly
-- [ ] **Google's app signing key**, for everyone who installs from Google Play. Its SHA-1 is in Play Console on the Play app signing page. On a current app that page can list more than one certificate: add every classical one. **Forgetting this breaks backup for all users, and only for them.**
-- [ ] Consent screen set to "In production". While it says "Testing", only listed test users can turn backup on, and their permission runs out. The only scope is `drive.appdata`, which Google counts as [non-sensitive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Showing a name or logo there needs [brand verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification), with a home page and privacy policy on a domain of yours.
+- [x] **Google's app signing key**, for everyone who installs from Google Play. Its SHA-1 is in Play Console on the Play app signing page. On a current app that page can list more than one certificate: add every classical one, the previous key too. **Forgetting this breaks backup for all users, and only for them.**
+- [ ] Consent screen set to "In production". While it says "Testing", only listed test users can turn backup on, and their permission runs out: add each tester under "Audience > Test users". "Publish app" stays greyed out until the "Branding" page is complete. The only scope is `drive.appdata`, which Google counts as [non-sensitive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Showing a name or logo there needs [brand verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification), with a home page and privacy policy on a domain of yours.
 
 ### First upload, to the internal test
 
@@ -56,11 +57,13 @@ Backup only works if the project knows the application id *and* the certificate 
 5. Create and activate the product, and add the licence testers (below).
 6. Install the app from the test's link, and go through "On a real phone" below.
 
+Done on 30 December 2026 with 0.9.0+3: installing, a backup to Google Drive, buying Pro, and restoring every file after a reinstall all worked. The Pro badge next to Camera stayed after the reinstall, although the Pro page showed the purchase.
+
 ### Play Console
 
 - [ ] Store listing and graphics: `store-listing.md`
 - [ ] Data safety and the other declarations: `data-safety.md`
-- [ ] The one-time product `pro_lifetime`, at £34.99 as the price that buyers in the UK see. No subscription in the first release
+- [x] The one-time product `pro_lifetime`, with the purchase option `lifetime` (Buy), at £34.99 as the price that buyers in the UK see. No subscription in the first release
 - [ ] Licence testers, to buy without paying: "Play apps settings > Monetization settings > License testing"
 - [ ] Countries: **United Kingdom only** at first. Other countries need changes to the terms and the privacy policy
 
