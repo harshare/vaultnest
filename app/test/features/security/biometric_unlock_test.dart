@@ -4,7 +4,7 @@ import 'package:vault/src/features/security/biometric_unlock.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('vaultnest/security');
+  const channel = MethodChannel('vaultberry/security');
   final calls = <MethodCall>[];
   late Object? Function(MethodCall) reply;
 

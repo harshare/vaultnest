@@ -11,7 +11,7 @@ import 'package:vault/src/vault/vault_repository.dart';
 /// The switch and the reports belong to the phone, so every vault shows the
 /// same.
 class CrashReports {
-  static const _channel = MethodChannel('vaultnest/crashes');
+  static const _channel = MethodChannel('vaultberry/crashes');
 
   /// So that an error in every frame doesn't fill the list.
   static const _maxPerRun = 5;

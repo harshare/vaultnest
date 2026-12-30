@@ -46,7 +46,7 @@ internal class MediaTransfer(
 
     private class Details(val name: String, val size: Long?, val createdAt: Long)
 
-    private val channel = MethodChannel(messenger, "vaultnest/media")
+    private val channel = MethodChannel(messenger, "vaultberry/media")
     private val resolver = activity.contentResolver
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -560,7 +560,7 @@ internal class MediaTransfer(
         const val MAX_PDF_PAGES = 100
         const val MAX_PHOTO_BYTES = 64L * 1024 * 1024
         const val PROGRESS_INTERVAL_MS = 100
-        const val EXPORT_FOLDER = "Vaultnest"
+        const val EXPORT_FOLDER = "Vaultberry"
 
         /** `UserHandle.PER_USER_RANGE`, which isn't public. */
         const val UIDS_PER_USER = 100_000

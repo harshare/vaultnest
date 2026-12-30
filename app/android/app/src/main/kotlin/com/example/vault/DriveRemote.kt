@@ -111,7 +111,7 @@ internal class DriveRemote(
 
     /** One request with the file and its name. */
     private fun uploadSmall(name: String, file: File, size: Long) {
-        val boundary = "vaultnest-part"
+        val boundary = "vaultberry-part"
         val head = (
             "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
                 metadata(name) +

@@ -42,7 +42,7 @@ internal class ProStore(
     private val activity: Activity,
     messenger: BinaryMessenger,
 ) {
-    private val channel = MethodChannel(messenger, "vaultnest/pro")
+    private val channel = MethodChannel(messenger, "vaultberry/pro")
     private val main = Handler(Looper.getMainLooper())
 
     /** Whether the user has Pro, and when Play said so. Nothing of a vault. */

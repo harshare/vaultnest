@@ -77,7 +77,7 @@ internal class VaultCamera(
     messenger: BinaryMessenger,
     private val textures: TextureRegistry,
 ) {
-    private val channel = MethodChannel(messenger, "vaultnest/camera")
+    private val channel = MethodChannel(messenger, "vaultberry/camera")
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
 

@@ -11,7 +11,7 @@ void main() {
     tester,
   ) async {
     var screenOn = false;
-    const channel = MethodChannel('vaultnest/security');
+    const channel = MethodChannel('vaultberry/security');
     final messenger = tester.binding.defaultBinaryMessenger
       ..setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'keepScreenOn') screenOn = call.arguments as bool;

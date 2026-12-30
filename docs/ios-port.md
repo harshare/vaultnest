@@ -31,7 +31,7 @@ Kotlin calls Rust directly through JNI, so that keys and content never pass thro
 | `Previews.kt`, PDF import | `CGImageSource`, `AVAssetImageGenerator` with a resource loader, `PDFKit` | From memory, never a temp file |
 | `MediaTransfer.kt` | `PHPickerViewController` to import, `PHAssetChangeRequest` to delete originals, `PHAssetCreationRequest` to export | The picker's `loadFileRepresentation` **copies the file unencrypted into a temp directory**. For photos use `loadDataRepresentation`. Long videos don't fit in memory: ask for access to the library and stream with `PHAssetResourceManager.requestData`, or accept and document a wiped temp file. That would be an exception to R1 |
 | `VaultPlayer.kt` | `AVPlayer` with an `AVAssetResourceLoaderDelegate` over `VaultStore::read_at` | |
-| `Disguise.kt`: calculator icon and name | **Alternate app icons**, `setAlternateIconName` | Only the icon can change. **The name under it can't**, and iOS shows a message when it changes. A calculator icon over the name "Vaultnest" fools nobody. Apple also rejects apps with hidden features (App Review Guideline 2.3.1), so ask before building. Likely outcome: neutral icons, no calculator |
+| `Disguise.kt`: calculator icon and name | **Alternate app icons**, `setAlternateIconName` | Only the icon can change. **The name under it can't**, and iOS shows a message when it changes. A calculator icon over the name "Vaultberry" fools nobody. Apple also rejects apps with hidden features (App Review Guideline 2.3.1), so ask before building. Likely outcome: neutral icons, no calculator |
 | `ProStore.kt` | **StoreKit 2** behind `ProStore` in Dart | Same products, new ids in App Store Connect. `Transaction.currentEntitlements` is signed and works offline. A purchase on one system doesn't count on the other, because there are no accounts: say so before someone buys. "Restore purchases" is required. Family sharing is a choice per product |
 | `Expiry*.kt`: reminders | `UNUserNotificationCenter`, planned ahead | No daily worker to rely on. iOS keeps the planned dates itself, unencrypted for whoever can read the phone's files. That is weaker than on Android (R2): use days without context and generic text, and write it into the threat model. At most 64 can be waiting |
 | `ExpiryWidgetProvider.kt` | **WidgetKit** extension in SwiftUI | A separate process: it needs an App Group and a shared Keychain item to read the encrypted plan. The timeline refreshes daily |
@@ -42,7 +42,7 @@ Kotlin calls Rust directly through JNI, so that keys and content never pass thro
 
 ## Project setup
 
-- Bundle id: `com.example.vault` in `Runner.xcodeproj` is a placeholder. The display name there is "Vaultnest".
+- Bundle id: `com.example.vault` in `Runner.xcodeproj` is a placeholder. The display name there is "Vaultberry".
 - Minimum iOS version is 15.0 today.
 - `Info.plist`: texts for Face ID, camera, microphone, location, and adding to and reading the photo library.
 - Capabilities: iCloud (CloudKit), Keychain sharing, App Groups, background processing, in-app purchase.

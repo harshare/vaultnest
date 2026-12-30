@@ -3,13 +3,13 @@
 #
 #   tool/make_upload_key.sh
 #
-# The key goes to ~/vaultnest-upload.jks and its password, a random one, to
+# The key goes to ~/vaultberry-upload.jks and its password, a random one, to
 # android/key.properties, which Git ignores. The password is never shown.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 
-key="$HOME/vaultnest-upload.jks"
+key="$HOME/vaultberry-upload.jks"
 properties=android/key.properties
 
 for file in "$key" "$properties"; do

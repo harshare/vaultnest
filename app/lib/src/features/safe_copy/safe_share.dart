@@ -21,7 +21,7 @@ abstract interface class SafeShare {
 class PlatformSafeShare implements SafeShare {
   const PlatformSafeShare();
 
-  static const _channel = MethodChannel('vaultnest/share');
+  static const _channel = MethodChannel('vaultberry/share');
 
   @override
   Future<void> share(int copy, {required bool asPdf}) async {

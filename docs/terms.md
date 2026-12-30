@@ -4,7 +4,7 @@
 
 Last changed: [date]
 
-These terms are between you and Akshainie Limited, a company registered in England and Wales (company number 11327657) with its registered office at 1 Potter Mews, Wakefield, WF1 3FD, England ("we"), for the app Vaultnest. You also accept Google Play's own terms when you install or buy it there.
+These terms are between you and Akshainie Limited, a company registered in England and Wales (company number 11327657) with its registered office at 1 Potter Mews, Wakefield, WF1 3FD, England ("we"), for the app Vaultberry. You also accept Google Play's own terms when you install or buy it there.
 
 The app is for people aged 18 or over, for private use, and is offered in the United Kingdom.
 

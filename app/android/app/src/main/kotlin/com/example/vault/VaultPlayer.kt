@@ -34,7 +34,7 @@ internal class VaultPlayer(
         }
     }
 
-    private val channel = MethodChannel(messenger, "vaultnest/video")
+    private val channel = MethodChannel(messenger, "vaultberry/video")
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val playing = mutableMapOf<Long, Playing>()

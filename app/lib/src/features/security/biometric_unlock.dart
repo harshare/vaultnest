@@ -28,7 +28,7 @@ enum BiometricResult {
 /// status strings. Callers refresh the vault state from Rust afterwards.
 class BiometricUnlock {
   BiometricUnlock([MethodChannel? channel])
-      : _channel = channel ?? const MethodChannel('vaultnest/security');
+      : _channel = channel ?? const MethodChannel('vaultberry/security');
 
   final MethodChannel _channel;
 

@@ -23,7 +23,7 @@ internal class Backup(
     private val activity: FragmentActivity,
     messenger: BinaryMessenger,
 ) {
-    private val channel = MethodChannel(messenger, "vaultnest/backup")
+    private val channel = MethodChannel(messenger, "vaultberry/backup")
     private val context = activity.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()

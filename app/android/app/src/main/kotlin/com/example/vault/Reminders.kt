@@ -19,7 +19,7 @@ internal class Reminders(
     private val activity: FragmentActivity,
     messenger: BinaryMessenger,
 ) {
-    private val channel = MethodChannel(messenger, "vaultnest/reminders")
+    private val channel = MethodChannel(messenger, "vaultberry/reminders")
     private val context = activity.applicationContext
     private val main = Handler(Looper.getMainLooper())
 

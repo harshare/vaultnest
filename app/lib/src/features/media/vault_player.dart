@@ -51,7 +51,7 @@ class PlatformVaultPlayer implements VaultPlayer {
     });
   }
 
-  static const _channel = MethodChannel('vaultnest/video');
+  static const _channel = MethodChannel('vaultberry/video');
 
   final Map<int, _PlatformVideo> _open = {};
 
