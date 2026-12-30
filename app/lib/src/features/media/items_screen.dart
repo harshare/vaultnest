@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/camera/open_camera.dart';
+import 'package:vault/src/features/entitlements/free_usage.dart';
 import 'package:vault/src/features/media/album_dialogs.dart';
 import 'package:vault/src/features/media/delete_items.dart';
 import 'package:vault/src/features/media/export_items.dart';
@@ -160,14 +161,24 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
               ),
               label: const Text('Import'),
             ),
-      body: switch (items) {
-        AsyncValue(value: final items?) when items.isEmpty => Center(
-            child: Text(_files ? 'No files yet' : 'No photos or videos yet'),
+      body: Column(
+        children: [
+          const FreeUsageBar(documents: false),
+          Expanded(
+            child: switch (items) {
+              AsyncValue(value: final items?) when items.isEmpty => Center(
+                  child:
+                      Text(_files ? 'No files yet' : 'No photos or videos yet'),
+                ),
+              AsyncValue(value: final items?) =>
+                _files ? _list(items) : _grid(items),
+              AsyncError() =>
+                const Center(child: Text("Couldn't load your items.")),
+              _ => const Center(child: CircularProgressIndicator()),
+            },
           ),
-        AsyncValue(value: final items?) => _files ? _list(items) : _grid(items),
-        AsyncError() => const Center(child: Text("Couldn't load your items.")),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+        ],
+      ),
     );
     // Back leaves selection first, then the screen.
     return PopScope(

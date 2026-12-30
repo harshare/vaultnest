@@ -9,6 +9,7 @@ import 'package:vault/src/features/documents/document_form.dart';
 import 'package:vault/src/features/documents/document_providers.dart';
 import 'package:vault/src/features/documents/document_type.dart';
 import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/free_usage.dart';
 import 'package:vault/src/features/entitlements/paywall.dart';
 import 'package:vault/src/features/media/vault_image.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
@@ -152,21 +153,28 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Add'),
       ),
-      body: switch (documents) {
-        AsyncValue(value: final all?) when all.isEmpty => const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'No documents yet. Scan one, or add photos or a PDF.',
-                textAlign: TextAlign.center,
-              ),
-            ),
+      body: Column(
+        children: [
+          const FreeUsageBar(documents: true),
+          Expanded(
+            child: switch (documents) {
+              AsyncValue(value: final all?) when all.isEmpty => const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'No documents yet. Scan one, or add photos or a PDF.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              AsyncValue(value: final all?) => _list(all),
+              AsyncError() =>
+                const Center(child: Text("Couldn't load your documents.")),
+              _ => const Center(child: CircularProgressIndicator()),
+            },
           ),
-        AsyncValue(value: final all?) => _list(all),
-        AsyncError() =>
-          const Center(child: Text("Couldn't load your documents.")),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+        ],
+      ),
     );
   }
 

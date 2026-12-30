@@ -26,6 +26,8 @@ class MenuScreen extends StatelessWidget {
         // Clear of the phone's navigation bar.
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
+          // First, so that the free limits are easy to find.
+          const ProTile(),
           const _Header('Backup and security'),
           const BackupTile(),
           // Hidden on devices without strong biometrics.
@@ -48,7 +50,6 @@ class MenuScreen extends StatelessWidget {
           const DecoyTile(),
           const DisguiseTile(),
           const _Header('About the app'),
-          const ProTile(),
           const CrashReportsTile(),
           const PrivacyPolicyTile(),
           const LicencesTile(),
