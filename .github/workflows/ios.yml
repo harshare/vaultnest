@@ -2,7 +2,7 @@ name: iOS
 
 on:
   push:
-    branches: [main, claude/project-thread-v0wwe9]
+    branches: [main]
   pull_request:
 
 permissions:
