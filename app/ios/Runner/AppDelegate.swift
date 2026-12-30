@@ -2,7 +2,7 @@ import Flutter
 import UIKit
 
 /// Hosts the Flutter UI, media import, export and playback (`MediaTransfer`,
-/// `VaultPlayer`), the camera (`VaultCamera`), sharing (`SafeCopy`), buying Pro
+/// `VaultPlayer`), PDFs (`VaultPdf`), the camera (`VaultCamera`), sharing (`SafeCopy`), buying Pro
 /// (`ProStore`), `Reminders`, `Backup`, and the security channel used by
 /// `biometric_unlock.dart` and `keep_awake.dart`. Android has more channels;
 /// the app hides what isn't here.
@@ -10,6 +10,7 @@ import UIKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var media: MediaTransfer?
   private var player: VaultPlayer?
+  private var pdf: VaultPdf?
   private var camera: VaultCamera?
   private var safeCopy: SafeCopy?
   private var pro: ProStore?
@@ -34,6 +35,7 @@ import UIKit
     let registrar = engineBridge.applicationRegistrar
     media = MediaTransfer(messenger: registrar.messenger())
     player = VaultPlayer(messenger: registrar.messenger(), textures: registrar.textures())
+    pdf = VaultPdf(messenger: registrar.messenger())
     camera = VaultCamera(messenger: registrar.messenger(), textures: registrar.textures())
     safeCopy = SafeCopy(messenger: registrar.messenger())
     pro = ProStore(messenger: registrar.messenger())

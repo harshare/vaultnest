@@ -11,7 +11,7 @@ enum Previews {
   /// Longest side of a page. The core makes photos no larger than this either.
   private static let pageSide = 3000
   /// A page rendered from a PDF has no noise, so it stays readable when smaller.
-  private static let pdfPageSide: CGFloat = 2200
+  static let pdfPageSide = 2200
 
   static func ofPhoto(_ photo: Data) -> Data? {
     decode(photo, side: side).flatMap { jpeg($0) }
@@ -24,11 +24,35 @@ enum Previews {
   }
 
   /// A page of a PDF, with what was filled in or written on it.
-  static func ofPdfPage(_ page: PDFPage) -> Data? {
-    var size = page.bounds(for: .cropBox).size
-    if page.rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
-    guard size.width > 0, size.height > 0 else { return nil }
-    let scale = pdfPageSide / max(size.width, size.height)
+  static func ofPdfPage(_ page: PDFPage, side: Int = pdfPageSide) -> Data? {
+    drawPdfPage(size: page.bounds(for: .cropBox).size, rotation: page.rotation, side: side) {
+      page.draw(with: .cropBox, to: $0)
+    }
+  }
+
+  /// The same without PDFKit, and so without what was filled in.
+  static func ofPdfPage(_ page: CGPDFPage, side: Int) -> Data? {
+    let box = page.getBoxRect(.cropBox)
+    let rotation = Int(page.rotationAngle)
+    let isTurned = rotation % 180 != 0
+    let shown = CGRect(
+      x: 0, y: 0, width: isTurned ? box.height : box.width,
+      height: isTurned ? box.width : box.height)
+    return drawPdfPage(size: box.size, rotation: rotation, side: side) {
+      $0.concatenate(
+        page.getDrawingTransform(.cropBox, rect: shown, rotate: 0, preserveAspectRatio: true))
+      $0.clip(to: box)
+      $0.drawPDFPage(page)
+    }
+  }
+
+  private static func drawPdfPage(
+    size: CGSize, rotation: Int, side: Int, draw: (CGContext) -> Void
+  ) -> Data? {
+    var size = size
+    if rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
+    guard size.width > 0, size.height > 0, side > 0 else { return nil }
+    let scale = CGFloat(side) / max(size.width, size.height)
     guard
       let context = CGContext(
         data: nil, width: max(1, Int(size.width * scale)), height: max(1, Int(size.height * scale)),
@@ -39,7 +63,7 @@ enum Previews {
     context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
     context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
     context.scaleBy(x: scale, y: scale)
-    page.draw(with: .cropBox, to: context)
+    draw(context)
     return context.makeImage().flatMap { jpeg($0, quality: 0.9) }
   }
 

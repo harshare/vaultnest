@@ -3,7 +3,7 @@ import Flutter
 import UIKit
 import UniformTypeIdentifiers
 
-/// Plays videos from the vault, for `lib/src/features/media/vault_player.dart`.
+/// Plays videos and sound from the vault, for `lib/src/features/media/vault_player.dart`.
 ///
 /// iOS's player asks `VaultSource` for ranges of the video, and the Rust core
 /// decrypts just those, in memory. No decrypted file is ever written. When the
@@ -245,10 +245,28 @@ private final class VaultSource: NSObject, AVAssetResourceLoaderDelegate {
     }
   }
 
-  /// QuickTime files say so near the start. Anything else is read as MP4.
   private func contentType() throws -> String {
-    let start = try VaultNative.read(id, at: 0, size: 12)
-    let quickTime = start.count == 12 && start.suffix(8) == Data("ftypqt  ".utf8)
-    return (quickTime ? UTType.quickTimeMovie : UTType.mpeg4Movie).identifier
+    Self.contentType(of: try VaultNative.read(id, at: 0, size: 12))
+  }
+
+  /// What a file is, by its first 12 bytes. iOS doesn't look itself, and plays
+  /// nothing that it was told wrong. What isn't known is read as MP4.
+  static func contentType(of start: Data) -> String {
+    let start = [UInt8](start)
+    func has(_ text: String, at position: Int = 0) -> Bool {
+      start.dropFirst(position).starts(with: text.utf8)
+    }
+    if has("ftypqt  ", at: 4) { return UTType.quickTimeMovie.identifier }
+    if has("ftypM4A", at: 4) { return UTType.mpeg4Audio.identifier }
+    if has("RIFF"), has("WAVE", at: 8) { return UTType.wav.identifier }
+    if has("FORM"), has("AIF", at: 8) { return UTType.aiff.identifier }
+    if has("fLaC") { return "org.xiph.flac" }
+    if has("#!AMR") { return "org.3gpp.adaptive-multi-rate-audio" }
+    if has("ID3") { return UTType.mp3.identifier }
+    // MPEG sound starts with 11 set bits. The layer says which: AAC has none.
+    if start.count > 1, start[0] == 0xFF, start[1] & 0xE0 == 0xE0 {
+      return start[1] & 0x06 == 0 ? "public.aac-audio" : UTType.mp3.identifier
+    }
+    return UTType.mpeg4Movie.identifier
   }
 }

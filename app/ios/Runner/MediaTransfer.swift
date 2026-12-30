@@ -423,7 +423,7 @@ final class MediaTransfer: NSObject {
       if cancelled { throw Failure.cancelled }
       // Each page's picture is large. Don't keep them all until the end.
       try autoreleasepool {
-        guard let picture = pdf.page(at: i).flatMap(Previews.ofPdfPage) else {
+        guard let picture = pdf.page(at: i).flatMap({ Previews.ofPdfPage($0) }) else {
           throw Failure.unreadable
         }
         try VaultNative.addPdfPage(session: session, jpeg: picture)

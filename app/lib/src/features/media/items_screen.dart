@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/camera/open_camera.dart';
 import 'package:vault/src/features/entitlements/free_usage.dart';
+import 'package:vault/src/features/files/file_type.dart';
 import 'package:vault/src/features/media/album_dialogs.dart';
 import 'package:vault/src/features/media/delete_items.dart';
 import 'package:vault/src/features/media/export_items.dart';
@@ -108,33 +109,15 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
     if (await confirmAndDeleteAlbum(context, album) && mounted) context.pop();
   }
 
-  void _open(VaultItem item) {
-    if (_files) {
-      showModalBottomSheet<void>(
-        context: context,
-        builder: (sheet) => _FileSheet(
-          file: item,
-          onExport: () {
-            Navigator.of(sheet).pop();
-            unawaited(_export([item]));
-          },
-          onDelete: () {
-            Navigator.of(sheet).pop();
-            unawaited(_delete([item]));
+  void _open(VaultItem item) => unawaited(
+        context.push(
+          switch (widget.source) {
+            InAlbum(:final albumId) => '/albums/$albumId/${item.id}',
+            PlainFiles() => '/files/${item.id}',
+            AllMedia() => '/photos/${item.id}',
           },
         ),
       );
-      return;
-    }
-    unawaited(
-      context.push(
-        switch (widget.source) {
-          InAlbum(:final albumId) => '/albums/$albumId/${item.id}',
-          _ => '/photos/${item.id}',
-        },
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +302,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             selected: selected,
             leading: Icon(
               switch ((_selecting, selected)) {
-                (false, _) => Icons.insert_drive_file_outlined,
+                (false, _) => FileType.ofName(item.name).icon,
                 (true, true) => Icons.check_circle,
                 (true, false) => Icons.radio_button_unchecked,
               },
@@ -349,44 +332,6 @@ String formatSize(int bytes) {
     value /= 1000;
   }
   return '${value.toStringAsFixed(1)} GB';
-}
-
-class _FileSheet extends StatelessWidget {
-  const _FileSheet({
-    required this.file,
-    required this.onExport,
-    required this.onDelete,
-  });
-
-  final VaultItem file;
-  final VoidCallback onExport;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            title: Text(file.name),
-            subtitle: Text(formatSize(file.size)),
-          ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.file_upload_outlined),
-            title: const Text('Export'),
-            onTap: onExport,
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline),
-            title: const Text('Delete'),
-            onTap: onDelete,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _MediaTile extends ConsumerWidget {

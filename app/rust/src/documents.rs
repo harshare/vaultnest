@@ -103,9 +103,11 @@ impl ScanPage {
 impl From<ScanError> for VaultError {
     fn from(e: ScanError) -> Self {
         match e {
-            ScanError::Image | ScanError::Corners | ScanError::Area | ScanError::NoPages => {
-                Self::InvalidInput
-            }
+            ScanError::Image
+            | ScanError::Corners
+            | ScanError::Area
+            | ScanError::NoPages
+            | ScanError::Office => Self::InvalidInput,
             ScanError::Model => Self::Internal,
             ScanError::Stopped => Self::Locked,
         }

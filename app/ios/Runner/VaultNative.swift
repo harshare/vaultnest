@@ -51,7 +51,10 @@ enum VaultNative {
   static func useHardwareKey() {
     vaultnest_set_hardware_key(
       { HardwareKey.ensure().rawValue },
-      { HardwareKey.mac(UnsafeMutableRawBufferPointer(start: $0, count: VaultNative.keySize)).rawValue })
+      {
+        HardwareKey.mac(UnsafeMutableRawBufferPointer(start: $0, count: VaultNative.keySize))
+          .rawValue
+      })
   }
 
   /// Unlocks the vault that has this platform key, of `keySize` bytes.
@@ -278,6 +281,13 @@ enum VaultNative {
   /// damaged.
   static func downloadBackup(from remote: BackupRemote) throws -> Int {
     try withRemote(remote) { vaultnest_download_backup($0) }
+  }
+
+  /// How many bytes an item has. Throws if the vault is locked.
+  static func size(_ id: String) throws -> Int64 {
+    let size = vaultnest_item_size(try idBytes(id))
+    guard size >= 0 else { throw Failure.failed }
+    return size
   }
 
   /// Decrypts up to `size` bytes, or `bufferSize` if that is less. Empty at the end.

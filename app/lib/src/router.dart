@@ -20,6 +20,7 @@ import 'package:vault/src/features/documents/new_document_screen.dart';
 import 'package:vault/src/features/documents/scan_screen.dart';
 import 'package:vault/src/features/entitlements/entitlements.dart';
 import 'package:vault/src/features/entitlements/paywall.dart';
+import 'package:vault/src/features/files/file_screen.dart';
 import 'package:vault/src/features/home/home_screen.dart';
 import 'package:vault/src/features/home/menu_screen.dart';
 import 'package:vault/src/features/media/albums_screen.dart';
@@ -225,6 +226,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/files',
         builder: (context, state) => const ItemsScreen(source: PlainFiles()),
+        routes: [
+          GoRoute(
+            path: ':id',
+            builder: (context, state) =>
+                FileScreen(id: state.pathParameters['id']!),
+          ),
+        ],
       ),
       GoRoute(
         path: '/albums',

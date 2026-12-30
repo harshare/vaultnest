@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:vault/src/rust/api/documents.dart';
 import 'package:vault/src/rust/api/documents.dart' as rust;
 import 'package:vault/src/rust/api/expiry.dart';
+import 'package:vault/src/rust/api/files.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/rust/api/vault.dart' as rust;
 
@@ -145,6 +146,14 @@ abstract interface class VaultRepository {
 
   /// Decrypted content in memory (for images). Never touches disk.
   Future<Uint8List> readBytes(String id);
+
+  /// The first [length] bytes of an item, or all if it is shorter. At most
+  /// 4 MiB.
+  Future<Uint8List> readStart(String id, int length);
+
+  /// What a Word, PowerPoint or Excel file says. Throws
+  /// [VaultError.invalidInput] if it can't be read.
+  Future<OfficeText> readOffice(String id);
 
   /// Checks that an item reads back in full. Call before the user deletes the
   /// original it was imported from.
@@ -479,6 +488,13 @@ class BridgeVaultRepository implements VaultRepository {
     }
     return builder.takeBytes();
   }
+
+  @override
+  Future<Uint8List> readStart(String id, int length) =>
+      _guard(_api.readStart(id: id, length: length));
+
+  @override
+  Future<OfficeText> readOffice(String id) => _guard(_api.readOffice(id: id));
 
   @override
   Future<void> verify(String id) => _guard(_api.verify(id: id));

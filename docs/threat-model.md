@@ -143,6 +143,7 @@ Every later change must meet these. A change that cannot meet one must say so an
    - Video plays from memory, a chunk at a time; no decrypted file is written.
    - The in-vault camera encrypts photos and videos as they are captured. `architecture.md` lists where they are in memory, and for how long.
    - Scans stay in memory until they are encrypted. PDFs are drawn in memory.
+   - Files are opened in the app, from memory. On Android, PDFs are drawn in a process that can't reach the vault. iOS doesn't allow that, so there they are drawn in the app.
    - **Export is the user's choice to leave the vault:** it writes an unencrypted copy to the gallery or Downloads, after a warning that says so.
    - **Sharing a safe copy is too:** it hands an unencrypted copy to the app the user chooses, after the same kind of warning, from memory and without a file.
 2. **R2 Metadata encrypted.** Names, albums, tags, dates, sizes where possible, and reminders. Use random ids on disk and generic notification text.

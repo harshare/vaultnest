@@ -39,6 +39,7 @@
 		5A17E0122EE0000000000002 /* DriveAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0122EE0000000000001 /* DriveAccess.swift */; };
 		5A17E0132EE0000000000002 /* Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0132EE0000000000001 /* Backup.swift */; };
 		5A17E0142EE0000000000002 /* FakeDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0142EE0000000000001 /* FakeDrive.swift */; };
+		5A17E0162EE0000000000002 /* VaultPdf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17E0162EE0000000000001 /* VaultPdf.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -112,6 +113,7 @@
 		5A17E0122EE0000000000001 /* DriveAccess.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DriveAccess.swift; sourceTree = "<group>"; };
 		5A17E0132EE0000000000001 /* Backup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		5A17E0142EE0000000000001 /* FakeDrive.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FakeDrive.swift; sourceTree = "<group>"; };
+		5A17E0162EE0000000000001 /* VaultPdf.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VaultPdf.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -231,6 +233,7 @@
 				5A17E0122EE0000000000001 /* DriveAccess.swift */,
 				5A17E0132EE0000000000001 /* Backup.swift */,
 				5A17E0142EE0000000000001 /* FakeDrive.swift */,
+				5A17E0162EE0000000000001 /* VaultPdf.swift */,
 				5A17E00D2EE0000000000001 /* PrivacyInfo.xcprivacy */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -478,6 +481,7 @@
 				5A17E0122EE0000000000002 /* DriveAccess.swift in Sources */,
 				5A17E0132EE0000000000002 /* Backup.swift in Sources */,
 				5A17E0142EE0000000000002 /* FakeDrive.swift in Sources */,
+				5A17E0162EE0000000000002 /* VaultPdf.swift in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
