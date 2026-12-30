@@ -15,11 +15,14 @@ use vault_core::backup::{self, RestoreSecret};
 use vault_core::store::{AlbumId, ImportRequest, ItemId, ItemMeta, ItemType, ListFilter};
 use vault_core::strength::{self, Strength};
 use vault_core::{CoreError, DeviceKeyError, KdfParams, RecoveryPhrase, VaultStore};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::api::expiry::ExpirySettings;
 use crate::frb_generated::StreamSink;
 use crate::shared::SharedStore;
+
+/// Limit of [`VaultApi::read_start`].
+const MAX_START: u64 = 4 * 1024 * 1024;
 
 /// `Debug` for types that hold names, text or secrets: says only the type.
 macro_rules! redacted_debug {
@@ -31,6 +34,7 @@ macro_rules! redacted_debug {
         }
     )+};
 }
+pub(crate) use redacted_debug;
 
 redacted_debug!(
     DocumentInfo,
@@ -609,6 +613,24 @@ impl VaultApi {
             error: result.err(),
             end: true,
         });
+    }
+
+    /// The start of an item's plaintext, for telling what a file is and for
+    /// showing text. At most 4 MiB.
+    pub fn read_start(&self, id: String, length: u32) -> Result<Vec<u8>, VaultError> {
+        let id = parse_item(&id)?;
+        let store = self.read()?;
+        let size = store.get(id)?.size;
+        let length = size.min(u64::from(length)).min(MAX_START);
+        let mut start = Zeroizing::new(vec![0; length as usize]);
+        let mut done = 0;
+        while done < start.len() {
+            match store.read_at(id, done as u64, &mut start[done..])? {
+                0 => return Err(VaultError::WrongSecretOrCorrupted),
+                n => done += n,
+            }
+        }
+        Ok(std::mem::take(&mut *start))
     }
 
     /// The decrypted thumbnail (JPEG), if any.

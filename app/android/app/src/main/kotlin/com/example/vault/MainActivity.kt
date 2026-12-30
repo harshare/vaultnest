@@ -8,7 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 
 /**
  * Hosts the Flutter UI, media import, export and playback ([MediaTransfer],
- * [VaultPlayer]), the camera ([VaultCamera]), backup ([Backup]), reminders
+ * [VaultPlayer]), PDFs ([VaultPdf]), the camera ([VaultCamera]), backup ([Backup]), reminders
  * ([Reminders]), sharing copies ([SafeCopy]), buying Pro ([ProStore]), crash
  * reports ([CrashReports]), and the security channel used by `biometric_unlock.dart` and `keep_awake.dart` in `lib/src/features/security/`.
  *
@@ -19,6 +19,7 @@ open class MainActivity : FlutterFragmentActivity() {
     private lateinit var biometrics: BiometricVault
     private lateinit var media: MediaTransfer
     private lateinit var player: VaultPlayer
+    private lateinit var pdfs: VaultPdf
     private lateinit var camera: VaultCamera
     private lateinit var backup: Backup
     private lateinit var reminders: Reminders
@@ -48,6 +49,7 @@ open class MainActivity : FlutterFragmentActivity() {
         VaultNative.setHardwareKey(HardwareKey())
         media = MediaTransfer(this, flutterEngine.dartExecutor.binaryMessenger)
         player = VaultPlayer(flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
+        pdfs = VaultPdf(this, flutterEngine.dartExecutor.binaryMessenger)
         camera = VaultCamera(this, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
         backup = Backup(this, flutterEngine.dartExecutor.binaryMessenger)
         reminders = Reminders(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -103,6 +105,7 @@ open class MainActivity : FlutterFragmentActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         media.close()
         player.close()
+        pdfs.close()
         camera.dispose()
         backup.close()
         reminders.close()

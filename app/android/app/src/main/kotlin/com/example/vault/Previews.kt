@@ -35,8 +35,8 @@ internal object Previews {
         jpeg(quality = 95) { decode(source, PAGE_SIDE) }
 
     /** A page of a PDF, as it would be printed. */
-    fun ofPdfPage(page: PdfRenderer.Page): ByteArray? = jpeg(quality = 90) {
-        val scale = PDF_PAGE_SIDE.toFloat() / maxOf(page.width, page.height, 1)
+    fun ofPdfPage(page: PdfRenderer.Page, side: Int = PDF_PAGE_SIDE): ByteArray? = jpeg(quality = 90) {
+        val scale = side.toFloat() / maxOf(page.width, page.height, 1)
         val bitmap = Bitmap.createBitmap(
             maxOf(1, (page.width * scale).toInt()),
             maxOf(1, (page.height * scale).toInt()),

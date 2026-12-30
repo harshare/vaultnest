@@ -8,7 +8,7 @@ No accounts, no ads, no third-party tracking SDKs. All content is encrypted on d
 ## Repo layout
 
 - `/core`: Rust crate `vault_core`. All crypto and encrypted storage. No UI, no platform code.
-- `/scan`: Rust crate `vault_scan`. Finds pages in photos, reads their text, recognises documents by it, blacks out parts of pages and writes PDFs. In memory only: no files, no network, no crypto.
+- `/scan`: Rust crate `vault_scan`. Finds pages in photos, reads their text, recognises documents by it, blacks out parts of pages, writes PDFs and reads Office files. In memory only: no files, no network, no crypto.
 - `/app`: Flutter app (Android first, iOS later). `/app/rust` is the `vault_bridge` crate that exposes `/core` and `/scan` to Dart through flutter_rust_bridge.
 - `/docs`: `threat-model.md`, `architecture.md`, `security-review.md` (findings, and what is still open), `privacy-policy.md` and `terms.md` (drafts), `ios-port.md`, and `release/` (checklist, Play listing, Data safety answers).
 
@@ -91,6 +91,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - **Documents:** no network anywhere in scanning, importing, reading or searching. `scan/tests/no_network.rs` and `app/test/no_network_test.dart` enforce it; don't loosen their lists. No ML Kit: it sends usage data to Google.
 - Unsaved scans live in `app/rust/src/documents.rs` and are wiped on lock. Anything slow there must take a `Session` first and check it before it stores a result, and must not hold the store's lock while it computes.
 - **Recognising documents** (`scan/src/recognise/`) works on `TextLine`s only, never on what read them. Document kinds are in `kind.rs` and `document_type.dart`; a test keeps them the same. Test with made-up documents, never real ones. A date that could be read in two ways is a question for the user, not a guess.
+- **Opening files** (`features/files/`): from memory only, and always free. PDFs are drawn in `PdfService.kt`, an isolated process: it must never load `vault_bridge` or get anything but the one PDF. `docs/architecture.md`, "Opening files", lists the types.
 - **Safe copies** (`features/safe_copy/`, `scan/src/redact.rs`): black out pixels before encoding, never draw over a finished file or PDF. Share only through `SafeCopyProvider`, from memory: `FileProvider` and sharing plugins need a plaintext file. Show the user the finished pages before they are shared.
 - **Pro** (`features/entitlements/`): call `requirePro` when something new that needs Pro is about to start. Never gate unlocking, viewing, exporting, backup, restore or turning something off. Limits come from `entitlementsProvider` and `roomFor`. It must look the same in every vault.
 - Payments go through Google Play's billing library only (`ProStore.kt`). No RevenueCat: it sends a lasting id and device details to its servers. The billing library's own usage reports are cut off in `AndroidManifest.xml`; check that they still are when raising its version. `--dart-define=DEMO_STORE=true` gives a debug build a store that takes no money. Only the one-time purchase is for sale for now (`proPlansProvider`); keep the subscription code working.

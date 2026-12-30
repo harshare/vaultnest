@@ -90,6 +90,11 @@
             android:authorities="${applicationId}.copies"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <!-- Draws PDFs in a process that can reach nothing else (PdfService.kt). -->
+        <service
+            android:name=".PdfService"
+            android:exported="false"
+            android:isolatedProcess="true" />
         <!-- Google Play's billing library reports how it is used to Google
              through "datatransport", which looks here for where to send it.
              Without this it drops every report before storing it. -->

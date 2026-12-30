@@ -8,12 +8,16 @@ import 'package:vault/src/features/security/keep_awake.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
 
-/// Shows a video's thumbnail, and plays the video when tapped. The
-/// screen stays on while it is open, and the idle lock waits while it plays.
+/// Shows a video's thumbnail, and plays the video when tapped. Also plays
+/// sound files. The screen stays on while it is open, and the idle lock waits
+/// while it plays.
 class VideoView extends ConsumerStatefulWidget {
-  const VideoView({required this.video, super.key});
+  const VideoView({required this.video, this.soundOnly = false, super.key});
 
   final VaultItem video;
+
+  /// Whether it is a sound file, which has no picture.
+  final bool soundOnly;
 
   @override
   ConsumerState<VideoView> createState() => _VideoViewState();
@@ -111,10 +115,12 @@ class _VideoViewState extends ConsumerState<VideoView> {
   @override
   Widget build(BuildContext context) {
     if (_failed) {
-      return const Center(
+      return Center(
         child: Text(
-          "This video can't be played.",
-          style: TextStyle(color: Colors.white70),
+          widget.soundOnly
+              ? "This file can't be played."
+              : "This video can't be played.",
+          style: const TextStyle(color: Colors.white70),
         ),
       );
     }
@@ -128,13 +134,19 @@ class _VideoViewState extends ConsumerState<VideoView> {
               behavior: HitTestBehavior.opaque,
               onTap: _playing ? _pause : _play,
               child: Center(
-                child: AspectRatio(
-                  aspectRatio: video.aspectRatio,
-                  child: RotatedBox(
-                    quarterTurns: video.quarterTurns,
-                    child: Texture(textureId: video.textureId),
-                  ),
-                ),
+                child: widget.soundOnly
+                    ? const Icon(
+                        Icons.music_note,
+                        size: 96,
+                        color: Colors.white70,
+                      )
+                    : AspectRatio(
+                        aspectRatio: video.aspectRatio,
+                        child: RotatedBox(
+                          quarterTurns: video.quarterTurns,
+                          child: Texture(textureId: video.textureId),
+                        ),
+                      ),
               ),
             ),
           ),
@@ -165,7 +177,7 @@ class _VideoViewState extends ConsumerState<VideoView> {
                   ? const CircularProgressIndicator()
                   : IconButton(
                       onPressed: _open,
-                      tooltip: 'Play video',
+                      tooltip: widget.soundOnly ? 'Play' : 'Play video',
                       iconSize: 72,
                       color: Colors.white,
                       icon: const Icon(
