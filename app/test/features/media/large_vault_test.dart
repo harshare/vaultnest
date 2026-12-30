@@ -79,7 +79,15 @@ void main() {
     );
 
     // Selecting only repaints what is on screen.
-    await tester.longPress(find.byType(InkWell).at(20));
+    await tester.longPress(
+      find
+          .descendant(
+            of: find.byType(GridView),
+            matching: find.byType(InkWell),
+          )
+          .hitTestable()
+          .at(5),
+    );
     await tester.pumpAndSettle();
     expect(find.text('1 selected'), findsOneWidget);
     expect(find.byType(InkWell).evaluate().length, lessThan(100));

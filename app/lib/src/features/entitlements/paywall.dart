@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/entitlements/entitlements.dart';
+import 'package:vault/src/features/entitlements/free_usage.dart';
 import 'package:vault/src/features/entitlements/pro_controller.dart';
 import 'package:vault/src/features/entitlements/pro_store.dart';
 import 'package:vault/src/features/vault/lock_button.dart';
@@ -43,7 +44,7 @@ class ProBadge extends ConsumerWidget {
           : Text('Pro', style: Theme.of(context).textTheme.labelMedium);
 }
 
-/// Menu entry, the same in every vault.
+/// Menu entry. Without Pro, it also says how much of the limits is used.
 class ProTile extends ConsumerWidget {
   const ProTile({super.key});
 
@@ -51,11 +52,18 @@ class ProTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => ListTile(
         leading: const Icon(Icons.workspace_premium_outlined),
         title: const Text('Pro'),
-        subtitle: Text(
-          ref.watch(entitlementsProvider).isPro
-              ? 'On. No limits, and every feature'
-              : 'No limits, and more ways to protect your vault',
-        ),
+        subtitle: ref.watch(entitlementsProvider).isPro
+            ? const Text('On. No limits, and every feature')
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('No limits, and more ways to protect your vault'),
+                  for (final documents in [false, true])
+                    if (watchFreeUsage(ref, documents: documents)
+                        case final usage?)
+                      Text(usageText(usage, documents: documents)),
+                ],
+              ),
         onTap: () => context.push('/pro'),
       );
 }
