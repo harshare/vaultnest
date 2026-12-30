@@ -75,6 +75,8 @@ void main() {
       ..physicalSize = const Size(1200, 2700)
       ..devicePixelRatio = 3;
     addTearDown(tester.view.reset);
+    tester.platformDispatcher.localesTestValue = const [Locale('en', 'GB')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     share = _FakeShare();
     repo = FakeVaultRepository(thumbnail: tinyPng)
       ..sensitive = sensitive
@@ -409,7 +411,7 @@ void main() {
   });
 
   test('the printed text names the purpose and the day', () {
-    final day = DateTime(2026, 12, 20);
+    const day = '20 Dec 2026';
     expect(
       stampText(' tenancy application ', day),
       'For tenancy application, 20 Dec 2026',

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/dates/dates.dart';
 import 'package:vault/src/features/documents/document_providers.dart';
 import 'package:vault/src/features/media/media_transfer.dart';
 import 'package:vault/src/features/media/progress_sheet.dart';
@@ -125,7 +126,10 @@ class _SafeCopyScreenState extends ConsumerState<SafeCopyScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final controller = ref.read(vaultControllerProvider.notifier);
     final redactions = _redactions;
-    final text = stampText(options.purpose, ref.read(clockProvider)());
+    final text = stampText(
+      options.purpose,
+      formatDate(context, ref.read(clockProvider)()),
+    );
     ProgressResult? result;
     final int copy;
     try {

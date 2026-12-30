@@ -76,6 +76,7 @@ One-time tool install: Rust via rustup (with clippy, rustfmt), Flutter stable, a
 - Generated code (`app/lib/src/rust/`, `app/rust/src/frb_generated.rs`) and the vendored `app/rust_builder/` are not edited by hand.
 - All vault access from Dart goes through `VaultRepository` (`app/lib/src/vault/`); widgets never call the generated bindings directly. Lock state comes from `vaultControllerProvider`.
 - Steps the user must finish before reaching an open vault (recovery phrase, new PIN after recovery) are `SetupStep`s in `lib/src/features/onboarding/setup.dart`; the router keeps them on `/setup`.
+- Show dates with `formatDate` or `formatDay`, never a format of your own: they follow the phone's region, and so does the date picker (`app/lib/src/features/dates/dates.dart`).
 - Screens shown while locked (`/unlock`, `/calculator`) use `NoTransitionPage`: a transition would still show the vault screen when the app is opened again. Keep page snapshots off in `app.dart`.
 - Errors and panics must not reach the system log: keep the silent panic hook in `init_app`, `guardBridgeCall`, `ThrowPlainly` in `android.rs` and `silenceLogs`. `app/test/no_leaks_test.dart` checks it. An uncaught Kotlin exception is the exception: Android logs its text before we can act, so never put a name, path or content in one. Bridge types that hold names, text or secrets go in `redacted_debug!`, not `derive(Debug)`.
 - Whatever adds something to the vault takes a `Session` (`VaultNative.session()` in Kotlin) when the user acts, before slow work, so it can't end in a vault opened later.

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vault/src/features/backup/backup_service.dart';
+import 'package:vault/src/features/dates/dates.dart';
 import 'package:vault/src/features/disguise/disguise.dart';
 import 'package:vault/src/features/entitlements/pro_controller.dart';
 import 'package:vault/src/features/reminders/reminders.dart';
@@ -52,6 +53,9 @@ class VaultApp extends ConsumerWidget {
         brightness: Brightness.dark,
         pageTransitionsTheme: _transitions,
       ),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: supportedLocales,
+      localeListResolutionCallback: resolveLocale,
       routerConfig: router,
       builder: (context, child) =>
           VaultLifecycleGuard(child: child ?? const SizedBox.shrink()),

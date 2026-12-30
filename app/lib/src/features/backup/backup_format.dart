@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/dates/dates.dart';
 
-/// Date and time of a backup, in the phone's own format.
+/// Date and time of a backup, in the format of the phone's region.
 String formatBackupTime(BuildContext context, int unixSeconds) {
   final time = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
-  final date = MaterialLocalizations.of(context).formatMediumDate(time);
   final clock = TimeOfDay.fromDateTime(time).format(context);
-  return '$date, ${time.year}, $clock';
+  return '${formatDate(context, time)}, $clock';
 }
 
 /// A size such as "1.4 GB".
