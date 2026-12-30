@@ -18,6 +18,7 @@ class IdleLock extends StatefulWidget {
     required this.onLock,
     required this.child,
     this.isSuspended,
+    this.restartOn,
     this.idleTimeout = kIdleLockTimeout,
     super.key,
   });
@@ -31,6 +32,10 @@ class IdleLock extends StatefulWidget {
   /// Checked when the timer fires. While true (a system picker is open, or a
   /// video plays, so no touches are expected) the timer starts over instead.
   final bool Function()? isSuspended;
+
+  /// Starts the timer over, e.g. when a system picker has closed: the user was
+  /// there, but their touches went to the picker.
+  final Listenable? restartOn;
 
   final Duration idleTimeout;
   final Widget child;
@@ -57,12 +62,17 @@ class _IdleLockState extends State<IdleLock> {
         }
       },
     );
+    widget.restartOn?.addListener(_restart);
     _restart();
   }
 
   @override
   void didUpdateWidget(IdleLock oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.restartOn != widget.restartOn) {
+      oldWidget.restartOn?.removeListener(_restart);
+      widget.restartOn?.addListener(_restart);
+    }
     if (oldWidget.unlocked != widget.unlocked ||
         oldWidget.idleTimeout != widget.idleTimeout) {
       _restart();
@@ -71,6 +81,7 @@ class _IdleLockState extends State<IdleLock> {
 
   @override
   void dispose() {
+    widget.restartOn?.removeListener(_restart);
     _idle?.cancel();
     _lifecycle.dispose();
     super.dispose();

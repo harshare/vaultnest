@@ -82,6 +82,7 @@ class _VaultLifecycleGuardState extends ConsumerState<VaultLifecycleGuard> {
       unlocked: unlocked,
       idleTimeout: copyingPhrase ? kPhraseIdleTimeout : widget.idleTimeout,
       isSuspended: () => controller.idleLockSuspended,
+      restartOn: controller.idleLockResumed,
       onLock: () => unawaited(controller.lock()),
       child: widget.child,
     );

@@ -190,6 +190,30 @@ void main() {
     expect(repository.lockCalls, 1);
   });
 
+  testWidgets('a wait that ends gives the user the full minute again', (
+    tester,
+  ) async {
+    final container = await pumpGuard(tester);
+    final controller = container.read(vaultControllerProvider.notifier);
+    await controller.unlock('correct horse');
+    await tester.pump();
+    final waits = [controller.whileAway<void>, controller.whileBusy<void>];
+
+    for (final wait in waits) {
+      final done = Completer<void>();
+      final waited = wait(() => done.future);
+      await tester.pump(const Duration(seconds: 50));
+      done.complete();
+      await waited;
+      await tester.pump(const Duration(seconds: 59));
+      expect(container.read(vaultControllerProvider), isA<VaultUnlocked>());
+    }
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(container.read(vaultControllerProvider), isA<VaultLocked>());
+  });
+
   testWidgets('biometric unlock outside Dart shows up after refresh', (
     tester,
   ) async {
