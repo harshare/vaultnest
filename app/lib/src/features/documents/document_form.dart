@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/dates/dates.dart';
 import 'package:vault/src/features/documents/document_type.dart';
 
 /// Text field for what is written on a document. The keyboard doesn't learn
@@ -101,6 +102,6 @@ DateTime secondsToDay(int seconds) {
   return DateTime(utc.year, utc.month, utc.day);
 }
 
-/// A stored day for people, such as "Dec 22, 2026".
+/// A stored day for people; see [formatDate].
 String formatDay(BuildContext context, int seconds) =>
-    MaterialLocalizations.of(context).formatShortDate(secondsToDay(seconds));
+    formatDate(context, secondsToDay(seconds));

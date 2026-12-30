@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/dates/dates.dart';
 
 /// Menu entry.
 class LicencesTile extends StatelessWidget {
@@ -23,37 +23,8 @@ class LicencesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Localizations.override(
         context: context,
-        delegates: const [_BritishSpelling()],
+        // Its texts are spelled like the rest of the app, also in the US.
+        locale: supportedLocales.first,
         child: const LicensePage(applicationName: 'Vaultberry'),
       );
-}
-
-/// Flutter's page spells its title and counts the American way, unlike the
-/// rest of the app.
-class _BritishSpelling extends LocalizationsDelegate<MaterialLocalizations> {
-  const _BritishSpelling();
-
-  @override
-  bool isSupported(Locale locale) => true;
-
-  @override
-  Future<MaterialLocalizations> load(Locale locale) =>
-      SynchronousFuture(const _BritishLocalizations());
-
-  @override
-  bool shouldReload(_BritishSpelling old) => false;
-}
-
-class _BritishLocalizations extends DefaultMaterialLocalizations {
-  const _BritishLocalizations();
-
-  @override
-  String get licensesPageTitle => 'Licences';
-
-  @override
-  String licensesPackageDetailText(int licenseCount) => switch (licenseCount) {
-        0 => 'No licences.',
-        1 => '1 licence.',
-        _ => '$licenseCount licences.',
-      };
 }

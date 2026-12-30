@@ -5,17 +5,12 @@ import 'package:flutter/painting.dart';
 import 'package:vault/src/rust/api/documents.dart';
 
 /// What is printed across a copy, such as "For tenancy application, 22 Dec
-/// 2026", or null without a [purpose].
-String? stampText(String purpose, DateTime day) {
+/// 2026", or null without a [purpose]. [day] is as `formatDate` writes it.
+String? stampText(String purpose, String day) {
   final text =
       purpose.trim().replaceFirst(RegExp(r'^for\s+', caseSensitive: false), '');
   if (text.isEmpty || text.toLowerCase() == 'for') return null;
-  // The month as a word, so that it can't be read in two ways.
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-  return 'For $text, ${day.day} ${months[day.month - 1]} ${day.year}';
+  return 'For $text, $day';
 }
 
 const _fontSize = 96.0;

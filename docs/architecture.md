@@ -46,6 +46,7 @@ UI ──> riverpod providers ──> VaultRepository ──> generated bindings
   - A fake in `test/`, for unit and widget tests.
 
   It turns the bridge's error enum into `VaultException(code)`. Codes are deliberately coarse: `wrongSecretOrCorrupted` never says which secret was wrong.
+- **Dates** follow the region the phone is set to (`app/lib/src/features/dates/dates.dart`): month first in the US, day first everywhere else, both when shown and when typed. The app's own texts are in British English everywhere. The vault stores days as midnight UTC, so changing the region or the time zone never moves a saved date.
 - **State:** `vaultControllerProvider` holds a `VaultState`: `VaultLocked(error?)`, `VaultUnlocking` or `VaultUnlocked(vaultId)`.
   - The item and album providers watch that state, so locking drops the metadata held in Dart.
   - Photos and thumbnails are loaded by `VaultImage`, an `ImageProvider`. It zeroes the decrypted bytes once Flutter has them, and the decoded pixels stay only in Flutter's image cache, which is limited in size and emptied on lock and delete.

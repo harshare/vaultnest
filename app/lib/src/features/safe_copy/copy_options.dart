@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vault/src/features/dates/dates.dart';
 import 'package:vault/src/features/documents/document_form.dart';
 import 'package:vault/src/features/safe_copy/stamp.dart';
 
@@ -90,7 +91,8 @@ class _OptionsSheetState extends State<_OptionsSheet> {
             ListenableBuilder(
               listenable: _purpose,
               builder: (context, _) => Text(
-                stampText(_purpose.text, widget.today) ?? 'Nothing is printed',
+                stampText(_purpose.text, formatDate(context, widget.today)) ??
+                    'Nothing is printed',
                 style: textTheme.titleMedium,
               ),
             ),

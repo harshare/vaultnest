@@ -145,7 +145,7 @@ second line
       expect(find.text('Vaultberry'), findsOneWidget);
       // Flutter's own texts say "Licenses".
       expect(find.widgetWithText(AppBar, 'Licences'), findsOneWidget);
-      expect(find.text('1 licence.'), findsOneWidget);
+      expect(find.text('1 licence'), findsOneWidget);
       expect(
         find.textContaining(RegExp('license', caseSensitive: false)),
         findsNothing,
