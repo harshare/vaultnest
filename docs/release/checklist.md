@@ -8,17 +8,15 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 
 - [x] **Application id:** `uk.co.emergys.vaultnest`, in `app/android/app/build.gradle.kts`. It can never change after the first upload.
 - [ ] **Name** checked for trade marks.
-- [ ] Play Console account for **Akshainie Limited**, of the type **Organization**. [Google asks for](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en):
-  - a **D-U-N-S number**. It is free from Dun & Bradstreet and can take up to 30 days. An existing company may already have one.
-  - the legal name and address exactly as in the Dun & Bradstreet record. Check that they also match [Companies House](https://find-and-update.company-information.service.gov.uk/company/11327657), the privacy policy and the terms.
-  - the company's website (https://www.emergys.co.uk/) and phone number, and a contact email address that is neither generic nor personal.
-  - Google Play shows everyone the legal name, address, D-U-N-S number, and the developer email address and phone number.
-  - Google states its rule about [a closed test](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) with at least 12 testers for 14 days in a row for personal accounts made after 13 November 2023. The page doesn't mention organization accounts, so check in Play Console that it asks for none.
+- [x] Play Console account for **Akshainie Limited**, of the type **Organization**, verified by Google. The company's name and address there have to stay the same as in the Dun & Bradstreet record, at [Companies House](https://find-and-update.company-information.service.gov.uk/company/11327657), and in the privacy policy and the terms.
+- [ ] Play Console doesn't ask for a closed test before production. Google states its rule about [at least 12 testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) only for new personal accounts.
+- [ ] Payments profile for the company, linked in Play Console. Selling Pro needs it.
 - [x] Price for Pro: **£34.99**, paid once. The first release sells **only the one-time purchase**. Subscriptions come later, if at all: contracts made from 1 January 2027 fall under the [UK's subscription rules](https://assets.publishing.service.gov.uk/media/6acf97da2de3184ccf8b814e/subscription-contracts-rules-guidance.pdf), so the terms, the privacy policy and the reminders need work first.
 - [ ] `docs/privacy-policy.md` and `docs/terms.md` are final, with nothing left in [square brackets], and have public pages on www.emergys.co.uk, not PDFs. No lawyer has reviewed them. A short paid review is recommended before the first sale, mainly of "Our responsibility" and refunds in the terms.
 - [x] www.emergys.co.uk shows the company's name, that it is registered in England and Wales, its number and its registered office. [The law asks for that](https://www.legislation.gov.uk/uksi/2015/17) on every company website.
 - [ ] **ICO data protection fee paid**, £52, before the production release. [The ICO's self-assessment](https://ico.org.uk/for-organisations/data-protection-fee/) says that the company must pay it.
-- [ ] Trader status declared in Play Console, with the link to the terms for the app. [Google's deadline](https://support.google.com/googleplay/android-developer/answer/17594752) for accounts that already exist is 1 February 2027.
+- [x] [Trader status](https://support.google.com/googleplay/android-developer/answer/17594752) declared in Play Console.
+- [ ] The link to the terms added for the app in Play Console, which Google asks of traders.
 - [ ] Before 1 March 2027, when Google plans to make Google Play a marketplace in the UK: check in Google's new terms who the seller is, who handles refunds, and **who asks buyers to agree that they lose the 14-day right to cancel** and confirms it to them. If Google doesn't, [the law](https://www.legislation.gov.uk/uksi/2013/3134/regulation/37) lets them cancel, and the app has to ask. Then update "Who sells it" in the terms.
 - [x] The public support email address, info@akshainielimited.co.uk, receives mail. It is in the Play listing, the privacy policy and the terms.
 - [ ] The public phone number, entered directly in Play Console. Don't write it in this repository.
@@ -35,23 +33,8 @@ Nothing goes to production while a box in "Before the first release" or "Every r
 
 Google makes and keeps the key that signs what users install ([Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)). You keep an *upload key*, which proves that a bundle comes from you. If it is lost, Google can replace it.
 
-1. Make it, outside of the repository:
-
-   ```bash
-   keytool -genkeypair -v -keystore ~/vaultnest-upload.jks -alias upload \
-     -keyalg RSA -keysize 4096 -validity 10000
-   ```
-
-2. Create `app/android/key.properties`. Git ignores it. **Never commit it or the key**, and don't paste them into a chat.
-
-   ```properties
-   storeFile=/home/you/vaultnest-upload.jks
-   storePassword=…
-   keyAlias=upload
-   keyPassword=…
-   ```
-
-3. Keep a copy of the key and its password in a password manager.
+1. Run `cd app && tool/make_upload_key.sh`. It makes the key, `~/vaultnest-upload.jks`, with a random password that it writes to `app/android/key.properties`. Git ignores both. It prints the key's SHA-1 for Google Cloud, and never the password.
+2. Keep a copy of both files in a password manager. **Never commit them**, and don't paste them into a chat.
 
 ### Google Cloud, for backup
 
@@ -62,12 +45,23 @@ Backup only works if the project knows the application id *and* the certificate 
 - [ ] **Google's app signing key**, for everyone who installs from Google Play. Its SHA-1 is in Play Console on the Play app signing page. On a current app that page can list more than one certificate: add every classical one. **Forgetting this breaks backup for all users, and only for them.**
 - [ ] Consent screen set to "In production". While it says "Testing", only listed test users can turn backup on, and their permission runs out. The only scope is `drive.appdata`, which Google counts as [non-sensitive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Showing a name or logo there needs [brand verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification), with a home page and privacy policy on a domain of yours.
 
+### First upload, to the internal test
+
+[An internal test](https://support.google.com/googleplay/android-developer/answer/9845334?hl=en) works before the listing, the declarations and the public policy are done. Purchases and backup can only be tested this way.
+
+1. Make the upload key (above) and the bundle: `cd app && tool/release.sh`.
+2. In Play Console, create the app with the package name `uk.co.emergys.vaultnest`, as a free app. The package name can never change.
+3. "Test and release > Testing > Internal testing": add the testers, upload `app-release.aab` and roll it out.
+4. Add Google's signing certificates to Google Cloud (above). They exist only after the first upload.
+5. Create and activate the product, and add the licence testers (below).
+6. Install the app from the test's link, and go through "On a real phone" below.
+
 ### Play Console
 
 - [ ] Store listing and graphics: `store-listing.md`
 - [ ] Data safety and the other declarations: `data-safety.md`
 - [ ] The one-time product `pro_lifetime`, at £34.99 as the price that buyers in the UK see. No subscription in the first release
-- [ ] Licence testers, to buy without paying
+- [ ] Licence testers, to buy without paying: "Play apps settings > Monetization settings > License testing"
 - [ ] Countries: **United Kingdom only** at first. Other countries need changes to the terms and the privacy policy
 
 ## Every release
