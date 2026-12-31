@@ -106,9 +106,11 @@ impl VaultApi {
 mod tests {
     use super::*;
     use crate::api::vault::{ImportOptions, ItemKind};
+    use crate::platform::only_vault;
 
     #[test]
     fn reads_only_what_it_can_from_an_open_vault() {
+        let _only = only_vault();
         let root = tempfile::tempdir().expect("tempdir");
         let api = VaultApi::open(root.path().to_string_lossy().into_owned()).expect("open");
         api.create_vault(b"secret".to_vec()).expect("create");
