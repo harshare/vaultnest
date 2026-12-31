@@ -107,7 +107,7 @@ Google reads the name and the descriptions; there is no keyword field. Repeating
 | What | Size | Note |
 |---|---|---|
 | App icon | 512 × 512 PNG | Done: [`play-icon.png`](play-icon.png). Google rounds the corners itself. The app has the same picture as an adaptive icon |
-| Feature graphic | 1024 × 500 | |
+| Feature graphic | 1024 × 500 PNG, no transparency | Draft: [`feature-graphic.png`](feature-graphic.png), in the colours of the icon |
 | Phone screenshots | At least 2, better 4 to 8 | The app blocks screenshots, so they need a build without `FLAG_SECURE`, made only for this. Use made-up documents and photos you may publish. Show at least one of the calculator setting, so that the disguise is documented |
 
 ## Developer and contact
