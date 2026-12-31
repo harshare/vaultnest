@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- An egg with a keyhole in a nest, inside the 66dp safe zone. The PNGs in
-     mipmap-* are the same picture for Android 7, and
-     docs/release/play-icon.png is the same for the Play listing. -->
+<!-- A berry that is a padlock, with its stem as the shackle, inside the 66dp
+     safe zone. The PNGs in mipmap-* are the same picture for Android 7,
+     docs/release/play-icon.png is the same for the Play listing, and
+     AppIcon.appiconset in app/ios is the same for iPhone and iPad. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -9,23 +10,34 @@
     android:viewportHeight="108">
     <group
         android:pivotX="54"
-        android:pivotY="51.5"
-        android:scaleX="0.92"
-        android:scaleY="0.92"
-        android:translateY="3">
+        android:pivotY="54"
+        android:scaleX="0.9"
+        android:scaleY="0.9"
+        android:translateX="-1.5"
+        android:translateY="0.5">
         <path
-            android:pathData="M54,22C63,22 71,35 71,45.5A17,17 0 0,1 37,45.5C37,35 45,22 54,22Z"
-            android:fillColor="#FFD98A" />
+            android:pathData="M43,48V37.5A11,11 0 0,1 65,37.5V48"
+            android:strokeColor="#7ED6A0"
+            android:strokeLineCap="round"
+            android:strokeWidth="6.5" />
+        <group
+            android:pivotX="66"
+            android:pivotY="34"
+            android:rotation="62">
+            <path
+                android:pathData="M66,34C58,28.05 60.4,20.4 66,17C71.6,20.4 74,28.05 66,34Z"
+                android:fillColor="#7ED6A0" />
+        </group>
         <path
-            android:pathData="M51.44,40.66a4.86,4.86 0 1,1 5.13,0l2.03,8.37a1.22,1.22 0 0,1 -1.22,1.49h-6.75a1.22,1.22 0 0,1 -1.22,-1.49z"
-            android:fillColor="@color/launcher_background" />
+            android:pathData="M54,41A21,21 0 1,1 54,83A21,21 0 1,1 54,41Z"
+            android:fillColor="#F0487F" />
         <path
-            android:pathData="M26.5,55.5C26.2,53.6 28,52.4 29.7,53.2Q54,64.5 78.3,53.2C80,52.4 81.8,53.6 81.5,55.5C79.5,71 68.5,81 54,81S28.5,71 26.5,55.5Z"
-            android:fillColor="#FFFFFF" />
-        <path
-            android:pathData="M36,64.5Q54,72.5 72,64.5M44,73.2Q54,76.4 64,73.2"
-            android:strokeColor="#8794E0"
+            android:pathData="M39.5,58A15.5,15.5 0 0,1 46,49.5"
+            android:strokeColor="#FF9DBD"
             android:strokeLineCap="round"
             android:strokeWidth="3" />
+        <path
+            android:pathData="M50.96,62.56a5.76,5.76 0 1,1 6.08,0l2.4,9.92a1.44,1.44 0 0,1 -1.44,1.76h-8a1.44,1.44 0 0,1 -1.44,-1.76z"
+            android:fillColor="@color/launcher_background" />
     </group>
 </vector>
