@@ -60,7 +60,7 @@ UI ──> riverpod providers ──> VaultRepository ──> generated bindings
   - The Dart side throws if it sees an error or the stream stops without that event.
   - Errors are deliberately not returned as Rust `Err`: flutter_rust_bridge delivers a stream function's `Err` *outside* the stream, so a failed or truncated read would look like a complete, shorter file. The integration tests caught this.
 - **`readBytes`** collects the stream in memory, for `Image.memory`. Images never touch disk.
-- **Video** is played by Android's own `MediaPlayer`, fed by a `MediaDataSource` (`VaultPlayer.kt`). The player asks for byte ranges, `VaultStore::read_at` decrypts just the 64 KiB chunks they touch, and the bytes go over JNI into the player. **No decrypted file is written.** The picture reaches Flutter as a texture.
+- **Video** is played by Android's own `MediaPlayer`, fed by a `MediaDataSource` (`VaultPlayer.kt`). The player asks for byte ranges, `VaultStore::read_at` decrypts just the 64 KiB chunks they touch, and the bytes go over JNI into the player. **No decrypted file is written.** The picture reaches Flutter as a texture. `VideoView` closes the player when the vault locks and pauses it when the app is left: otherwise Android plays on what it has read so far.
   - Every chunk is authenticated before the player sees it. When the vault locks, the next range fails and playback stops.
   - The core keeps the open item's file key and one decrypted chunk in memory, zeroized on lock, on delete or when another item is opened. The player's own buffers live in Android's media process and are not ours to wipe.
   - iOS has no player yet. It will need an `AVAssetResourceLoaderDelegate` on the same `read_at`.

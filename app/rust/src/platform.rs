@@ -29,6 +29,14 @@ use crate::shared::SharedStore;
 
 static ACTIVE: Mutex<Weak<SharedStore>> = Mutex::new(Weak::new());
 
+/// Held by every test that opens a `VaultApi`: tests run at the same time, and
+/// each open replaces [`ACTIVE`].
+#[cfg(test)]
+pub(crate) fn only_vault() -> std::sync::MutexGuard<'static, ()> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The video being recorded, if any. There is one camera screen.
 static RECORDING: Mutex<Option<Recording>> = Mutex::new(None);
 
@@ -267,6 +275,7 @@ mod tests {
     // ACTIVE is process-global, so the whole flow is one test.
     #[test]
     fn kotlin_reaches_the_store_dart_opened() {
+        let _only = only_vault();
         let key = PlatformKey::from_bytes([7; 32]);
         let wrong = PlatformKey::from_bytes([8; 32]);
 

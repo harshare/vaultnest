@@ -217,6 +217,68 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  for (final (name, play) in [
+    ('memo.m4a', 'Play'),
+    ('clip.mp4', 'Play video'),
+  ]) {
+    testWidgets('locking stops $name at once, without another frame', (
+      tester,
+    ) async {
+      await open(tester, name, [0, 0, 0, 24]);
+      await tester.tap(find.byTooltip(play));
+      await tester.pump();
+      await tester.pump();
+      expect(player.opened.single.playing, isTrue);
+      await container.read(vaultControllerProvider.notifier).lock();
+      expect(player.opened.single.closed, isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Vault locked'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$name that opens after the lock never plays', (tester) async {
+      final gate = Completer<void>();
+      await open(tester, name, [0, 0, 0, 24], before: () => player.gate = gate);
+      await tester.tap(find.byTooltip(play));
+      await tester.pump();
+      await container.read(vaultControllerProvider.notifier).lock();
+      // Still without a frame, as in the background.
+      gate.complete();
+      await tester.idle();
+      expect(player.opened.single.playing, isFalse);
+      expect(player.opened.single.closed, isTrue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('leaving the app pauses a sound, even if nothing locks', (
+    tester,
+  ) async {
+    await open(tester, 'memo.m4a', [0, 0, 0, 24]);
+    await tester.tap(find.byTooltip('Play'));
+    await tester.pump();
+    await tester.pump();
+    // As while a system screen of the app's own is open.
+    final back = Completer<void>();
+    final away = container
+        .read(vaultControllerProvider.notifier)
+        .whileAway(() => back.future);
+    void change(AppLifecycleState state) =>
+        tester.binding.handleAppLifecycleStateChanged(state);
+    change(AppLifecycleState.inactive);
+    expect(player.opened.single.playing, isTrue);
+    change(AppLifecycleState.hidden);
+    expect(player.opened.single.playing, isFalse);
+    change(AppLifecycleState.inactive);
+    change(AppLifecycleState.resumed);
+    back.complete();
+    await away;
+    await tester.pumpAndSettle();
+    expect(player.opened.single.closed, isFalse);
+    expect(find.byTooltip('Play'), findsOneWidget);
+  });
+
   testWidgets('a text file', (tester) async {
     await open(tester, 'notes.txt', utf8.encode('first line\ncafé'));
     expect(find.text('first line'), findsOneWidget);

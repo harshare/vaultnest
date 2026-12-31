@@ -7,10 +7,11 @@ import 'package:vault/src/features/media/vault_player.dart';
 import 'package:vault/src/features/security/keep_awake.dart';
 import 'package:vault/src/rust/api/vault.dart';
 import 'package:vault/src/vault/vault_providers.dart';
+import 'package:vault/src/vault/vault_state.dart';
 
 /// Shows a video's thumbnail, and plays the video when tapped. Also plays
 /// sound files. The screen stays on while it is open, and the idle lock waits
-/// while it plays.
+/// while it plays. It stops when the vault locks or the app is left.
 class VideoView extends ConsumerStatefulWidget {
   const VideoView({required this.video, this.soundOnly = false, super.key});
 
@@ -37,21 +38,53 @@ class _VideoViewState extends ConsumerState<VideoView> {
   /// Lets the idle lock run again.
   VoidCallback? _allowIdleLock;
 
+  late final AppLifecycleListener _lifecycle;
+
+  /// Whether the app is in the background.
+  bool _hidden = false;
+  bool _closed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // In the background nothing is drawn, so this widget would stay until the
+    // app is opened again, and Android would play on what it has read so far.
+    ref.listenManual(vaultControllerProvider, (previous, next) {
+      if (next is! VaultUnlocked) _close();
+    });
+    // Leaving the app doesn't always lock the vault at once, see `whileAway`.
+    _lifecycle = AppLifecycleListener(
+      onHide: () {
+        _hidden = true;
+        if (_playing) unawaited(_pause());
+      },
+      onShow: () => _hidden = false,
+    );
+  }
+
   @override
   void dispose() {
-    _stopTicking();
-    if (_video case final video?) {
-      video.ended.removeListener(_onEnded);
-      unawaited(video.close());
-    }
+    _lifecycle.dispose();
+    _close();
     super.dispose();
+  }
+
+  void _close() {
+    _closed = true;
+    _playing = false;
+    _stopTicking();
+    final video = _video;
+    _video = null;
+    if (video == null) return;
+    video.ended.removeListener(_onEnded);
+    unawaited(video.close());
   }
 
   Future<void> _open() async {
     setState(() => _opening = true);
     try {
       final video = await ref.read(vaultPlayerProvider).open(widget.video);
-      if (!mounted) {
+      if (_closed) {
         await video.close();
         return;
       }
@@ -60,7 +93,7 @@ class _VideoViewState extends ConsumerState<VideoView> {
         _video = video;
         _opening = false;
       });
-      await _play();
+      if (!_hidden) await _play();
     } on VideoException {
       if (mounted) {
         setState(() {

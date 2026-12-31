@@ -161,9 +161,13 @@ class FakeVaultPlayer implements VaultPlayer {
   bool broken = false;
   final List<FakeVideo> opened = [];
 
+  /// Holds up opening until it completes.
+  Completer<void>? gate;
+
   @override
   Future<OpenVideo> open(VaultItem video) async {
     if (broken) throw const VideoException();
+    await gate?.future;
     final open = FakeVideo();
     opened.add(open);
     return open;
