@@ -59,6 +59,8 @@ Backup only works if the project knows the application id *and* the certificate 
 
 Done on 30 December 2026 with 0.9.0+3: installing, a backup to Google Drive, buying Pro, and restoring every file after a reinstall all worked. The Pro badge next to Camera stayed after the reinstall, although the Pro page showed the purchase.
 
+Done on 31 December 2026 with a later build, asked for as 0.9.0+5 (the tester didn't note the version): a new backup, and a restore after a reinstall, worked. The Pro badge no longer showed afterwards. Opening pictures, videos and sound inside the vault is still to be tested on a phone.
+
 ### Play Console
 
 - [ ] Store listing and graphics: `store-listing.md`
